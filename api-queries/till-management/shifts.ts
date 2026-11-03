@@ -27,6 +27,19 @@ export type ShiftDetails = {
     companyWarehouseId?: string | null;
     companyId?: string;
     status?: string;
+    cashierUserId?: string | null;
+    userSessionId?: string | null;
+    cashier?: {
+        id?: string;
+        firstName?: string;
+        surname?: string;
+        staffNumber?: string | number;
+    } | null;
+    till?: {
+        id?: string;
+        name?: string;
+        tillNumber?: string;
+    } | null;
     createdAt: string;
     updatedAt: string;
     store?: {
@@ -56,10 +69,11 @@ export async function getShifts(props: ShiftFilterProps): Promise<GetShiftRespon
     ).data;
 }
 
-export const useGetShifts = (props: ShiftFilterProps) => {
+export const useGetShifts = (props: ShiftFilterProps, enabled = true) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.shift), props],
         queryFn: async () => await getShifts(props),
+        enabled,
     });
 };
 
@@ -143,16 +157,22 @@ export const useRemoveShift = () => {
 };
 
 
-export async function getCurrentShift(): Promise<any> {
+export interface CurrentShiftResponse {
+    success: boolean;
+    message?: string;
+    data?: ShiftDetails | { shift?: ShiftDetails | null; currentShift?: ShiftDetails | null } | null;
+}
+
+export async function getCurrentShift(): Promise<CurrentShiftResponse> {
     const res = await axiosInstance.post('/api/company/shift/current', {});
     return res.data;
 }
 
-export const useGetCurrentShift = (options: any = {}) => {
+export const useGetCurrentShift = () => {
     return useQuery({
         queryKey: ['shift', 'current'],
         queryFn: async () => await getCurrentShift(),
-        ...options,
+        refetchOnWindowFocus: true,
     });
 };
 

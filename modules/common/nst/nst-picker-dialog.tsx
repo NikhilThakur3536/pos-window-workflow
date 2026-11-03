@@ -23,6 +23,8 @@ interface NSTPickerDialogProps {
     // products, which is how the POS adds a new discounted-stock line ("Add Discounted
     // Stock" button) instead of attaching one to an existing cart line.
     all?: boolean;
+    inventoryScope: 'COMPANY' | 'STORE';
+    companyDebtorId: string | null;
     onClose: () => void;
     onSelect: (disposition: StockDisposition) => void;
 }
@@ -38,6 +40,8 @@ const NSTPickerDialog = ({
     quantity = 1,
     selectedId,
     all = false,
+    inventoryScope,
+    companyDebtorId,
     onClose,
     onSelect,
 }: NSTPickerDialogProps) => {
@@ -66,15 +70,38 @@ const NSTPickerDialog = ({
         setIsLoading(true);
         let cancelled = false;
 
+        if (inventoryScope === 'STORE' && !companyDebtorId) {
+            setRows([]);
+            setError('Store inventory is unavailable because this login has no authorised store assignment.');
+            setIsLoading(false);
+            return;
+        }
+        if (!all && !productId) {
+            setRows([]);
+            setError('Select a product before loading its discounted-stock allocations.');
+            setIsLoading(false);
+            return;
+        }
+
+        const isInRequestedScope = (disposition: StockDisposition) =>
+            inventoryScope === 'COMPANY'
+                ? disposition.companyDebtorId == null
+                : disposition.companyDebtorId === companyDebtorId;
         const load = all
             ? getStockDispositions({
                   limit: 50,
                   offset: 0,
+                  inventoryScope,
+                  companyDebtorId,
                   status: 'ACTIVE',
                   approvalStatus: 'APPROVED',
                   ...(debouncedSearch ? { search: debouncedSearch } : {}),
-              }).then((res) => (res?.data?.rows || []).filter((d) => isSellableNST(d)))
-            : getNSTOptionsForProduct({ companyStockDetailId: productId || '' });
+              }).then((res) => (res?.data?.rows || []).filter((d) => isSellableNST(d) && isInRequestedScope(d)))
+            : getNSTOptionsForProduct({
+                  companyStockDetailId: productId || '',
+                  inventoryScope,
+                  companyDebtorId,
+              }).then((dispositions) => dispositions.filter(isInRequestedScope));
 
         load.then((list) => {
             if (cancelled) return;
@@ -89,8 +116,13 @@ const NSTPickerDialog = ({
                 );
             }
         })
-            .catch(() => {
-                if (!cancelled) setError('Could not load discounted-stock allocations.');
+            .catch((cause: unknown) => {
+                if (!cancelled) {
+                    const error = cause as { response?: { data?: { message?: string } }; message?: string };
+                    setError(
+                        error.response?.data?.message || error.message || 'Could not load discounted-stock allocations.',
+                    );
+                }
             })
             .finally(() => {
                 if (!cancelled) setIsLoading(false);
@@ -99,7 +131,7 @@ const NSTPickerDialog = ({
         return () => {
             cancelled = true;
         };
-    }, [open, productId, selectedId, all, debouncedSearch]);
+    }, [open, productId, selectedId, all, debouncedSearch, inventoryScope, companyDebtorId]);
 
     const normalizedSearch = search.trim().toLowerCase();
     const visibleRows =

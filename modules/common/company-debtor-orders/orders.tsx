@@ -10,7 +10,6 @@ import {
     useGetCompanyDebtorOrderList,
     useGetCompanyDebtorOrderById,
     useCreateCompanyDebtorOrder,
-    useUpdateCompanyDebtorOrder,
     useScheduleDelivery,
     useAllocateInventory,
     useConfirmPicked,
@@ -60,7 +59,6 @@ import {
     XCircle,
     Eye,
     Loader2,
-    PenLine,
     CheckCircle2,
     AlertTriangle,
     History,
@@ -199,7 +197,6 @@ const Orders = () => {
 
     const [createOpen, setCreateOpen] = useState(false);
     const [viewTarget, setViewTarget] = useState<CompanyDebtorOrder | null>(null);
-    const [editTarget, setEditTarget] = useState<CompanyDebtorOrder | null>(null);
     const [actionTarget, setActionTarget] = useState<CompanyDebtorOrder | null>(null);
     const [actionKind, setActionKind] = useState<string>('');
     // Read-only view of a posted checking session opened from the row action (e.g. the
@@ -409,17 +406,6 @@ const Orders = () => {
                         >
                             <History className="h-4 w-4 text-gray-500" />
                         </Button>
-                        {status === 'REQUESTED' && (
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                className="h-8 w-8 p-0"
-                                title="Edit order"
-                                onClick={() => setEditTarget(r)}
-                            >
-                                <PenLine className="h-4 w-4 text-gray-600" />
-                            </Button>
-                        )}
                         {status === 'REQUESTED' && !isStoreUser && (
                             <Button
                                 variant="ghost"
@@ -609,8 +595,6 @@ const Orders = () => {
                 {viewTarget && (
                     <OrderViewDialog record={viewTarget} onClose={() => setViewTarget(null)} storeName={storeName} />
                 )}
-
-                {editTarget && <UpdateOrderDialog record={editTarget} onClose={() => setEditTarget(null)} />}
 
                 {actionTarget && (
                     <LifecycleActionDialog
@@ -810,120 +794,6 @@ const CreateOrderDialog = ({ open, onClose, stores, defaultStoreId, isStoreUser 
                     </Button>
                     <Button disabled={createMutation.isPending} onClick={handleCreate}>
                         Create Order
-                    </Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
-    );
-};
-
-// --------------------------------------- Update ---------------------------------------
-
-const UpdateOrderDialog = ({ record, onClose }: { record: CompanyDebtorOrder; onClose: () => void }) => {
-    const updateMutation = useUpdateCompanyDebtorOrder();
-    const saleOrderId = record.saleOrderId || record.id;
-    const { data: res, isLoading } = useGetCompanyDebtorOrderById(saleOrderId, record.companyDebtorId);
-    const liveOrder = res?.data || record;
-
-    const [date, setDate] = useState(
-        liveOrder.requestedDeliveryDate ? String(liveOrder.requestedDeliveryDate).slice(0, 10) : '',
-    );
-    const [memo, setMemo] = useState(liveOrder.salesMemo || '');
-    const [items, setItems] = useState<CompanyDebtorOrderItem[]>((liveOrder.items || []).map((i) => ({ ...i })));
-
-    const version = liveOrder.lifecycleVersion ?? 0;
-    // Stable per edit-session so a retry reuses the same clientEventId (idempotent updates).
-    const [clientEventId] = useState(() => `${liveOrder.clientDocumentId || saleOrderId}-UPDATE-${Date.now()}`);
-    const storeName = res?.data?.companyDebtorName || record.companyDebtorName || '—';
-
-    const handleUpdate = () => {
-        if (!date) return toast.error('Select a requested delivery date');
-        if (!items.length) return toast.error('Add at least one item');
-        updateMutation.mutate(
-            {
-                saleOrderId,
-                companyDebtorId: liveOrder.companyDebtorId,
-                ...(liveOrder.warehouseId ? { warehouseId: liveOrder.warehouseId } : {}),
-                lifecycleVersion: version,
-                clientEventId,
-                requestedDeliveryDate: date,
-                salesMemo: memo || undefined,
-                items: items.map((i) => ({
-                    id: i.id,
-                    companyStockDetailId: i.companyStockDetailId,
-                    quantity: i.quantity,
-                    unitPrice: i.unitPrice,
-                })),
-            },
-            {
-                onSuccess: (data) => {
-                    if (data?.success) {
-                        toast.success('Company debtor order updated');
-                        onClose();
-                    } else {
-                        toast.error(data?.message || 'Update failed');
-                    }
-                },
-                onError: (error) => {
-                    // @ts-ignore
-                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
-                },
-            },
-        );
-    };
-
-    return (
-        <Dialog open onOpenChange={onClose}>
-            <DialogContent className="w-[95vw] max-w-5xl">
-                <DialogHeader className="space-y-1">
-                    <DialogTitle>Edit Company Debtor Order</DialogTitle>
-                    <DialogDescription>
-                        Reference: <span className="font-mono">{liveOrder.clientDocumentId || '—'}</span> • v{version} →
-                        v{version + 1}
-                    </DialogDescription>
-                </DialogHeader>
-                <PageLoader isLoading={isLoading}>
-                    <div className="space-y-5">
-                        <div className="grid grid-cols-1 gap-x-6 gap-y-4 md:grid-cols-2">
-                            <div className="space-y-1.5">
-                                <Label className="text-sm font-medium">Debtor / Store</Label>
-                                <div className="bg-muted flex h-9 items-center rounded-md border px-3 text-sm">
-                                    {storeName}
-                                </div>
-                            </div>
-                            <div className="space-y-1.5">
-                                <Label className="text-sm font-medium">Requested Delivery Date</Label>
-                                <Input
-                                    type="date"
-                                    className="h-9"
-                                    value={date}
-                                    onChange={(e) => setDate(e.target.value)}
-                                />
-                            </div>
-                        </div>
-                        <div className="space-y-1.5">
-                            <Label className="text-sm font-medium">Sales Memo</Label>
-                            <Input
-                                className="h-9"
-                                value={memo}
-                                onChange={(e) => setMemo(e.target.value)}
-                                placeholder="Optional"
-                            />
-                        </div>
-                        <OrderItemsEditor
-                            items={items}
-                            onChange={setItems}
-                            companyDebtorId={liveOrder.companyDebtorId}
-                            warehouseId={(liveOrder as any).warehouseId}
-                        />
-                    </div>
-                </PageLoader>
-                <DialogFooter>
-                    <Button variant="outline" onClick={onClose}>
-                        Cancel
-                    </Button>
-                    <Button disabled={updateMutation.isPending} onClick={handleUpdate}>
-                        {updateMutation.isPending ? 'Saving…' : 'Save Changes'}
                     </Button>
                 </DialogFooter>
             </DialogContent>

@@ -175,6 +175,9 @@ export default function POSScreen() {
     // assignment. A user with no assignment is left alone and the checkout gate
     // surfaces the "contact your administrator" message instead.
     const authUser = useAuthUser((state) => state.user);
+    const nstInventoryScope = authUser?.userType === 'COMPANY-DEBTOR-USER' ? 'STORE' : 'COMPANY';
+    const nstCompanyDebtorId =
+        nstInventoryScope === 'STORE' ? authUser?.companyDebtorId || null : null;
     const hasActiveTillAssignment = (authUser?.eligibleTills?.length || 0) > 0;
     const storedTillSession = useTillSessionState((state) => state.tillSession);
     const hasOpenSessionForUi = isTillSessionActive(storedTillSession);
@@ -2772,6 +2775,8 @@ export default function POSScreen() {
                 itemCode={nstPickerLine?.itemCode}
                 quantity={nstPickerLine?.quantity}
                 selectedId={nstPickerLine?.stockDispositionId}
+                inventoryScope={nstInventoryScope}
+                companyDebtorId={nstCompanyDebtorId}
                 onClose={() => setNstPickerLine(null)}
                 onSelect={(disposition) => {
                     if (nstPickerLine) void handleNSTSelect(nstPickerLine, disposition);
@@ -2782,6 +2787,8 @@ export default function POSScreen() {
                 open={nstAllOpen}
                 all
                 quantity={1}
+                inventoryScope={nstInventoryScope}
+                companyDebtorId={nstCompanyDebtorId}
                 onClose={() => setNstAllOpen(false)}
                 onSelect={(disposition) => {
                     setNstAllOpen(false);

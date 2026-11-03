@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Edit, Trash2, Plus, RotateCcw } from 'lucide-react';
+import { Copy, Edit, Eye, Trash2, Plus, RotateCcw, UserPlus, UserRoundMinus } from 'lucide-react';
 import { useAuthUser } from '@/stores/auth-user.store';
 import TillForm from './till-form';
 import { TableHeaderToggle } from '@/components/table';
@@ -22,21 +22,55 @@ import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-g
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { Input } from '@/components/ui/input';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { getTerminalErrorMessage } from '@/utils/terminal-errors';
+import { AssignTillDialog, RemoveTillAssignmentDialog, TillAssignmentHistoryDialog } from './till-assignment-dialogs';
+
+const assignmentNames = (till: TillDetails) =>
+    (till.assignments || []).map((assignment) => {
+        const user = assignment.user;
+        const name = `${user?.firstName || ''} ${user?.surname || ''}`.trim() || 'Unknown cashier';
+        return `${name}${user?.staffNumber ? ` · Staff ${user.staffNumber}` : ''}`;
+    });
+
+const shiftName = (till: TillDetails) => {
+    const shiftUser = till.currentShift?.user || till.currentShift?.cashier || till.currentShift?.assignment?.user;
+    if (shiftUser) {
+        const name = `${shiftUser.firstName || ''} ${shiftUser.surname || ''}`.trim() || 'Unknown cashier';
+        return `${name}${shiftUser.staffNumber ? ` · Staff ${shiftUser.staffNumber}` : ''}`;
+    }
+    if (till.currentShift) return 'Open shift';
+    if (till.openShifts?.length) {
+        return till.openShifts
+            .map((shift) => {
+                const user = shift.user || shift.cashier || shift.assignment?.user;
+                return user
+                    ? `${user.firstName || ''} ${user.surname || ''}`.trim() || 'Unknown cashier'
+                    : 'Open shift';
+            })
+            .join(', ');
+    }
+    return 'No open shift';
+};
+
+const rosterNames = (rosters: TillDetails['currentRosters']) =>
+    rosters?.length
+        ? rosters
+              .map((roster) => {
+                  const user = roster.user || roster.cashier;
+                  const name = user ? `${user.firstName || ''} ${user.surname || ''}`.trim() : 'Scheduled cashier';
+                  const time = roster.startAt || roster.startTime || roster.date;
+                  return `${name}${time ? ` · ${new Date(time).toLocaleString()}` : ''}`;
+              })
+              .join(', ')
+        : '—';
 
 const TillsList = () => {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
-    const isAdmin = useAuthUser((state) => state.user?.companyUserGroups?.[0]?.group?.name?.toLowerCase() === 'admin');
+    const isAdministrator = useAuthUser((state) => state.user?.administrator === true);
     const userGroupPermissions = useUsersPermissions();
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
 
@@ -45,6 +79,11 @@ const TillsList = () => {
     const [isResetOpen, setIsResetOpen] = useState(false);
     const [registeredInstallationId, setRegisteredInstallationId] = useState('');
     const [resetReason, setResetReason] = useState('');
+    const [assignmentTill, setAssignmentTill] = useState<
+        (Pick<TillDetails, 'id' | 'name' | 'tillNumber'> & Partial<TillDetails>) | null
+    >(null);
+    const [removeAssignmentTill, setRemoveAssignmentTill] = useState<TillDetails | null>(null);
+    const [historyTill, setHistoryTill] = useState<TillDetails | null>(null);
     const resetInstallation = useResetTillInstallation();
 
     const initialFilters = {
@@ -68,9 +107,19 @@ const TillsList = () => {
         offset: pagination.pageIndex * pagination.pageSize,
         ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
         scope: appliedFilters?.scope || 'ALL',
+        ...(appliedFilters?.companyDebtorId ? { companyDebtorId: appliedFilters.companyDebtorId } : {}),
+        ...(appliedFilters?.assignedUserId ? { assignedUserId: appliedFilters.assignedUserId } : {}),
     });
     const { data: tills, isLoading } = query;
     const totalRowCount = query?.data?.data?.count || 0;
+    const access = tills?.data?.access;
+    const moduleCode = SYSTEM_MODULES.UTILITIES.SETUP.DEFAULT_TABLES.TILLS.code;
+    const canReadAssignments = hasPermission(userGroupPermissions, moduleCode, [SYSTEM_PERMISSIONS.READ]);
+    const canCreateAssignments = hasPermission(userGroupPermissions, moduleCode, [SYSTEM_PERMISSIONS.CREATE]);
+    const canUpdateAssignments = hasPermission(userGroupPermissions, moduleCode, [SYSTEM_PERMISSIONS.UPDATE]);
+    const canDeleteAssignments = hasPermission(userGroupPermissions, moduleCode, [SYSTEM_PERMISSIONS.DELETE]);
+    const canManageAssignments = !!access?.canManage && (canCreateAssignments || canUpdateAssignments);
+    const canViewAllTills = !!access?.canViewAll && canReadAssignments;
 
     const columns: ColumnDef<TillDetails>[] = [
         {
@@ -108,6 +157,121 @@ const TillsList = () => {
             cell: ({ row }) => <div>{row.original.companyDebtor?.name || '—'}</div>,
         },
         {
+            accessorKey: 'terminalId',
+            header: (data) => <TableHeaderToggle {...data}>Terminal ID</TableHeaderToggle>,
+            cell: ({ row }) => (
+                <div className="flex items-center gap-1">
+                    <span className="max-w-[150px] truncate" title={row.original.terminalId}>
+                        {row.original.terminalId || '—'}
+                    </span>
+                    {row.original.terminalId && (
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 w-7 p-0"
+                            aria-label="Copy Terminal ID"
+                            title="Copy Terminal ID"
+                            onClick={async (event) => {
+                                event.stopPropagation();
+                                try {
+                                    await navigator.clipboard.writeText(row.original.terminalId);
+                                    toast.success('Terminal ID copied');
+                                } catch {
+                                    toast.error('Unable to copy Terminal ID.');
+                                }
+                            }}
+                        >
+                            <Copy className="h-3.5 w-3.5" />
+                        </Button>
+                    )}
+                </div>
+            ),
+        },
+        {
+            id: 'assignedCashier',
+            header: (data) => <TableHeaderToggle {...data}>Assigned Cashier</TableHeaderToggle>,
+            cell: ({ row }) => {
+                const names = assignmentNames(row.original);
+                return names.length ? (
+                    <div className="max-w-[220px] whitespace-normal">
+                        {names.map((name, index) => (
+                            <div key={`${row.original.id}-assignment-${index}`} className="text-sm">
+                                {name}
+                            </div>
+                        ))}
+                    </div>
+                ) : (
+                    <span className="text-muted-foreground">Unassigned</span>
+                );
+            },
+        },
+        {
+            id: 'currentUsage',
+            header: (data) => <TableHeaderToggle {...data}>Current Usage</TableHeaderToggle>,
+            cell: ({ row }) => (
+                <div>
+                    <div>
+                        {row.original.currentShift || row.original.openShifts?.length
+                            ? shiftName(row.original)
+                            : 'No open shift'}
+                    </div>
+                    {row.original.currentShift?.openedAt && (
+                        <div className="text-muted-foreground text-xs">
+                            Since {new Date(row.original.currentShift.openedAt).toLocaleString()}
+                        </div>
+                    )}
+                </div>
+            ),
+        },
+        {
+            id: 'availability',
+            header: (data) => <TableHeaderToggle {...data}>Availability</TableHeaderToggle>,
+            cell: ({ row }) => {
+                const availability =
+                    row.original.availability || (row.original.assignmentCount ? 'ASSIGNED' : 'UNASSIGNED');
+                const variants: Record<string, string> = {
+                    UNASSIGNED: 'bg-gray-50 text-gray-700',
+                    ASSIGNED: 'bg-blue-50 text-blue-700',
+                    IN_USE: 'bg-amber-50 text-amber-800',
+                    CONFLICT: 'bg-red-50 text-red-700',
+                };
+                return (
+                    <div className="space-y-1">
+                        <span title={row.original.actions?.reason}>
+                            <Badge variant="outline" className={variants[availability] || ''}>
+                                {availability}
+                            </Badge>
+                        </span>
+                        {availability === 'IN_USE' && (
+                            <div className="max-w-[180px] text-xs text-amber-800">
+                                Cash-up / handover required before reassignment.
+                            </div>
+                        )}
+                        {availability === 'CONFLICT' && (
+                            <div className="max-w-[180px] text-xs text-red-700">
+                                Review and explicitly remove conflicting assignments.
+                            </div>
+                        )}
+                    </div>
+                );
+            },
+        },
+        {
+            id: 'roster',
+            header: (data) => <TableHeaderToggle {...data}>Roster</TableHeaderToggle>,
+            cell: ({ row }) => (
+                <div className="min-w-[170px] space-y-1 text-xs">
+                    <div>
+                        <span className="font-medium">Current:</span> {rosterNames(row.original.currentRosters)}
+                    </div>
+                    <div>
+                        <span className="font-medium">Upcoming:</span> {rosterNames(row.original.upcomingRosters)}
+                    </div>
+                </div>
+            ),
+        },
+        {
             accessorKey: 'cashThreshold',
             header: (data) => <TableHeaderToggle {...data}>Cash Threshold</TableHeaderToggle>,
             cell: ({ row }) => {
@@ -136,7 +300,10 @@ const TillsList = () => {
                     return (
                         <Badge variant="outline" className="bg-red-50 text-red-700">
                             {displayValue || '—'} · +{currencySymbol}
-                            {Number(balance.excess || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            {Number(balance.excess || 0).toLocaleString(undefined, {
+                                minimumFractionDigits: 2,
+                                maximumFractionDigits: 2,
+                            })}
                         </Badge>
                     );
                 }
@@ -152,7 +319,71 @@ const TillsList = () => {
             header: ({ column }) => <div className="text-center">Actions</div>,
             cell: ({ row }) => (
                 <div className="flex items-center justify-center gap-1">
-                    {isAdmin && (
+                    {canReadAssignments &&
+                        (row.original.actions?.canViewAssignments || row.original.actions?.canViewHistory) && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                title={row.original.actions.reason || 'View assignments and history'}
+                                onClick={(event) => {
+                                    event.stopPropagation();
+                                    setHistoryTill(row.original);
+                                }}
+                            >
+                                <Eye className="mr-1 h-4 w-4" /> View
+                            </Button>
+                        )}
+                    {canManageAssignments &&
+                        row.original.availability === 'UNASSIGNED' &&
+                        row.original.actions?.canAssign && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                title={row.original.actions.reason || 'Assign a cashier'}
+                                onClick={(event) => {
+                                    event.stopPropagation();
+                                    setAssignmentTill(row.original);
+                                }}
+                            >
+                                <UserPlus className="mr-1 h-4 w-4" /> Assign
+                            </Button>
+                        )}
+                    {canManageAssignments &&
+                        row.original.availability === 'ASSIGNED' &&
+                        row.original.actions?.canReassign && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                title={row.original.actions.reason || 'Reassign cashier'}
+                                onClick={(event) => {
+                                    event.stopPropagation();
+                                    setAssignmentTill(row.original);
+                                }}
+                            >
+                                <UserPlus className="mr-1 h-4 w-4" /> Reassign
+                            </Button>
+                        )}
+                    {canManageAssignments &&
+                        canDeleteAssignments &&
+                        row.original.actions?.canRemoveAssignments &&
+                        (row.original.assignments?.length || 0) > 0 && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                title={row.original.actions.reason || 'Remove an assignment'}
+                                onClick={(event) => {
+                                    event.stopPropagation();
+                                    setRemoveAssignmentTill(row.original);
+                                }}
+                            >
+                                <UserRoundMinus className="mr-1 h-4 w-4" /> Remove Assignment
+                            </Button>
+                        )}
+                    {isAdministrator && (
                         <Button
                             variant="ghost"
                             size="sm"
@@ -174,13 +405,7 @@ const TillsList = () => {
                         variant="ghost"
                         size="sm"
                         onClick={(e) => {
-                            if (
-                                hasPermission(
-                                    userGroupPermissions,
-                                    SYSTEM_MODULES.UTILITIES.SETUP.DEFAULT_TABLES.TILLS.code,
-                                    [SYSTEM_PERMISSIONS.UPDATE],
-                                )
-                            ) {
+                            if (hasPermission(userGroupPermissions, moduleCode, [SYSTEM_PERMISSIONS.UPDATE])) {
                                 e.stopPropagation();
                                 onEditData(row.original);
                             } else {
@@ -197,13 +422,7 @@ const TillsList = () => {
                         variant="ghost"
                         size="sm"
                         onClick={(e) => {
-                            if (
-                                hasPermission(
-                                    userGroupPermissions,
-                                    SYSTEM_MODULES.UTILITIES.SETUP.DEFAULT_TABLES.TILLS.code,
-                                    [SYSTEM_PERMISSIONS.DELETE],
-                                )
-                            ) {
+                            if (hasPermission(userGroupPermissions, moduleCode, [SYSTEM_PERMISSIONS.DELETE])) {
                                 e.preventDefault();
                                 setSelectedItem(row.original);
                                 setIsDeleteOpen(true);
@@ -240,6 +459,11 @@ const TillsList = () => {
         setEditData(null);
         setSelectedItem(null);
         setOpen(false);
+    };
+
+    const handleAssignNow = (till: Pick<TillDetails, 'id' | 'name' | 'tillNumber'> & Partial<TillDetails>) => {
+        setAssignmentTill(till);
+        onClose();
     };
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -333,19 +557,23 @@ const TillsList = () => {
                                 onKeyDown={handleKeyDown}
                                 className="!max-w-sm"
                             />
-                            <Select
-                                value={filters.scope || 'ALL'}
-                                onValueChange={(value) => setFilters({ ...filters, scope: value as FilterProps['scope'] })}
-                            >
-                                <SelectTrigger className="h-9 w-[150px]">
-                                    <SelectValue placeholder="All scopes" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="ALL">All scopes</SelectItem>
-                                    <SelectItem value="COMPANY">Company</SelectItem>
-                                    <SelectItem value="STORE">Store</SelectItem>
-                                </SelectContent>
-                            </Select>
+                            {canViewAllTills && (
+                                <Select
+                                    value={filters.scope || 'ALL'}
+                                    onValueChange={(value) =>
+                                        setFilters({ ...filters, scope: value as FilterProps['scope'] })
+                                    }
+                                >
+                                    <SelectTrigger className="h-9 w-[150px]">
+                                        <SelectValue placeholder="All scopes" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="ALL">All scopes</SelectItem>
+                                        <SelectItem value="COMPANY">Company</SelectItem>
+                                        <SelectItem value="STORE">Store</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            )}
                             <FilterActionButtons
                                 onApplyFilters={handleApplyFilters}
                                 onClearClick={handleClearSearch}
@@ -375,7 +603,32 @@ const TillsList = () => {
                     </div>
                 </DataTable>
 
-                <TillForm open={open} onClose={onClose} editData={editData} key={editData?.id || null} />
+                <TillForm
+                    open={open}
+                    onClose={onClose}
+                    canAssignNow={canManageAssignments}
+                    onAssignNow={handleAssignNow}
+                    editData={editData}
+                    key={editData?.id || null}
+                />
+
+                <AssignTillDialog
+                    till={assignmentTill}
+                    open={!!assignmentTill}
+                    onClose={() => setAssignmentTill(null)}
+                    onRefreshRequired={() => void query.refetch()}
+                />
+                <RemoveTillAssignmentDialog
+                    till={removeAssignmentTill}
+                    open={!!removeAssignmentTill}
+                    onClose={() => setRemoveAssignmentTill(null)}
+                    onRemoved={() => void query.refetch()}
+                />
+                <TillAssignmentHistoryDialog
+                    till={historyTill}
+                    open={!!historyTill}
+                    onClose={() => setHistoryTill(null)}
+                />
 
                 <DeleteConfirmation
                     open={isDeleteOpen}
@@ -390,7 +643,7 @@ const TillsList = () => {
                             <DialogTitle>Reset EXE Installation</DialogTitle>
                         </DialogHeader>
                         <div className="space-y-4">
-                            <p className="text-sm text-muted-foreground">
+                            <p className="text-muted-foreground text-sm">
                                 Complete cashier handover and logout before resetting this terminal registration.
                             </p>
                             <div className="space-y-2">
@@ -407,7 +660,9 @@ const TillsList = () => {
                                 />
                             </div>
                             <div className="space-y-2">
-                                <Label htmlFor="reset-installation-reason">Reason (required, maximum 200 characters)</Label>
+                                <Label htmlFor="reset-installation-reason">
+                                    Reason (required, maximum 200 characters)
+                                </Label>
                                 <Input
                                     id="reset-installation-reason"
                                     value={resetReason}

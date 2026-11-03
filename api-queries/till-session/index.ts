@@ -52,6 +52,9 @@ export async function getActiveTillSession(): Promise<GetActiveTillSessionRespon
 
 export interface CurrentUserSession {
     sessionId?: string;
+    id?: string;
+    userId?: string;
+    status?: string;
     clientType?: string;
     terminalId?: string;
     installationId?: string;
@@ -72,6 +75,14 @@ export async function getCurrentUserSession(): Promise<{
         })
     ).data;
 }
+
+export const useGetCurrentUserSession = (enabled = true) =>
+    useQuery({
+        queryKey: ['userMonitoring', 'sessions', 'current'],
+        queryFn: getCurrentUserSession,
+        enabled,
+        refetchOnWindowFocus: true,
+    });
 
 export const useActiveTillSession = (enabled: boolean) => {
     return useQuery({

@@ -1343,14 +1343,24 @@ export const getMenuData = (
                                         label: 'Cash-Up',
                                         icon: Calculator,
                                         subMenuItems: [
+                                            ...(process.env.NEXT_PUBLIC_CLIENT_TYPE === 'APP'
+                                                ? []
+                                                : [
+                                                      {
+                                                          label: 'Cash-Up',
+                                                          href: '/point-of-sale/cash-up',
+                                                          icon: Calculator,
+                                                      },
+                                                  ]),
                                             {
-                                                label: 'Cash-Up',
-                                                href: '/point-of-sale/cash-up',
-                                                icon: Calculator,
+                                                label: 'My Shift / Cash-Up',
+                                                href: '/point-of-sale/my-shift',
+                                                icon: Clock,
                                             },
-                                            ...(isMenuPermission(
+                                            ...(process.env.NEXT_PUBLIC_CLIENT_TYPE !== 'APP' &&
+                                            (isMenuPermission(
                                                 SYSTEM_MODULES.POINT_OF_SALE.CASH_UP.CASHUP_TENDERS.code,
-                                            ) || isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.CASH_UP.code)
+                                            ) || isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.CASH_UP.code))
                                                 ? [
                                                       {
                                                           label: 'Cash Tenders',
@@ -2786,14 +2796,24 @@ export const getMenuData = (
                                         label: 'Cash-Up',
                                         icon: Calculator,
                                         subMenuItems: [
+                                            ...(process.env.NEXT_PUBLIC_CLIENT_TYPE === 'APP'
+                                                ? []
+                                                : [
+                                                      {
+                                                          label: 'Cash-Up',
+                                                          href: '/point-of-sale/cash-up',
+                                                          icon: Calculator,
+                                                      },
+                                                  ]),
                                             {
-                                                label: 'Cash-Up',
-                                                href: '/point-of-sale/cash-up',
-                                                icon: Calculator,
+                                                label: 'My Shift / Cash-Up',
+                                                href: '/point-of-sale/my-shift',
+                                                icon: Clock,
                                             },
-                                            ...(isMenuPermission(
+                                            ...(process.env.NEXT_PUBLIC_CLIENT_TYPE !== 'APP' &&
+                                            (isMenuPermission(
                                                 SYSTEM_MODULES.POINT_OF_SALE.CASH_UP.CASHUP_TENDERS.code,
-                                            ) || isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.CASH_UP.code)
+                                            ) || isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.CASH_UP.code))
                                                 ? [
                                                       {
                                                           label: 'Cash Tenders',

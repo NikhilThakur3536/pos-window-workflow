@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { apiUrls, axiosInstance } from '@/api-queries';
 import { getApiKey } from '@/utils/helpers';
+import { useAuthUser } from '@/stores/auth-user.store';
 
 // --------------------------------------- SECURITY ---------------------------------------
 //
@@ -295,6 +296,18 @@ export const useGetEffectivePermissions = (groupId: string | null) => {
         enabled: !!groupId,
         queryFn: async () => await getEffectivePermissions(groupId as string),
     });
+};
+
+export const useHasCashUpViewAll = () => {
+    const userGroupId = useAuthUser((state) => state.user?.companyUserGroups?.[0]?.groupId || null);
+    const query = useGetEffectivePermissions(userGroupId);
+    const canViewAll = (query.data?.data || []).some(
+        (permission) => permission.actionCode === 'CASHUP_VIEW_ALL' && permission.canExecute,
+    );
+    const canApprove = (query.data?.data || []).some(
+        (permission) => permission.actionCode === 'CASHUP_APPROVE' && permission.canApprove,
+    );
+    return { canViewAll, canApprove, isLoading: query.isLoading, error: query.error };
 };
 
 // --------------------------------------- Authorize / Approvals ---------------------------------------

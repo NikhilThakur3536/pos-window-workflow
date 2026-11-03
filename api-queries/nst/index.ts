@@ -523,9 +523,9 @@ export interface GetStockDispositionListResponse {
 }
 
 export interface GetStockDispositionProps {
-    // Blank / omitted means company-DC stock. Store users must not send another store id:
-    // the backend resolves the logged-in store itself.
-    companyDebtorId?: string;
+    inventoryScope?: 'COMPANY' | 'STORE';
+    // COMPANY uses null; STORE is pinned to the authorized selling store.
+    companyDebtorId?: string | null;
     companyStockDetailId?: string;
     companyStockInventoryId?: string;
     warehouseId?: string;
@@ -1148,12 +1148,12 @@ export const pickSellableNST = (rows?: StockDisposition[] | null): StockDisposit
 
 // ------------------------- Pre-sale lookup payload -------------------------
 // The NST check is mandatory once a product resolves, so it is a per-product request
-// rather than one big page load. companyDebtorId is omitted on purpose: a store user must
-// not name another store, and the backend resolves company/DC stock itself.
+// rather than one big page load. The caller must pass the explicit inventory owner scope.
 
 export interface NSTProductLookupProps {
     companyStockDetailId: string;
-    companyDebtorId?: string;
+    inventoryScope: 'COMPANY' | 'STORE';
+    companyDebtorId: string | null;
 }
 
 // Called only when the cashier explicitly opens the NST choice for a product. A normal
@@ -1162,7 +1162,8 @@ export interface NSTProductLookupProps {
 export async function getNSTOptionsForProduct(props: NSTProductLookupProps): Promise<StockDisposition[]> {
     const res = await getStockDispositions({
         companyStockDetailId: props.companyStockDetailId,
-        ...(props.companyDebtorId ? { companyDebtorId: props.companyDebtorId } : {}),
+        inventoryScope: props.inventoryScope,
+        companyDebtorId: props.companyDebtorId,
         status: NST_SELLABLE_STATUS,
         approvalStatus: NST_SELLABLE_APPROVAL_STATUS,
         limit: 50,

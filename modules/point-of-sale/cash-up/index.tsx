@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Eye, Trash2, Plus, ShieldCheck, ArrowLeftRight, Edit, Send, UserCheck } from 'lucide-react';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Eye, Trash2, Plus, ShieldCheck, Edit, Send } from 'lucide-react';
 import { hasPermission } from '@/components/permission-guards';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
@@ -16,30 +18,48 @@ import {
     CashUpFilterProps,
     CashUpDetails,
     CashUpUser,
+    getCashUpById,
     useGetCashUps,
     useRemoveCashUp,
     useSubmitCashUp,
-    useSendCashUpForApproval,
 } from '@/api-queries/till-management/cash-up';
-import { useCloseTillSession } from '@/api-queries/till-session';
-import { useShiftHandover } from '@/api-queries/till-management/shifts';
+import { useGetCurrentUserSession } from '@/api-queries/till-session';
+import {
+    shiftHandover,
+    useGetCurrentShift,
+    useRecoverShiftHandover,
+} from '@/api-queries/till-management/shifts';
 import { useTillSessionState } from '@/stores/till-session.store';
 import DeleteConfirmation from '@/components/custom-components/DeleteConfirmation';
 import { toast } from 'sonner';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { Input } from '@/components/ui/input';
+import { useHasCashUpViewAll } from '@/api-queries/security';
 import { useAuthUser } from '@/stores/auth-user.store';
 import moment from 'moment';
 import { generateUUIDForData } from '@/utils/helpers';
-import { getTerminalErrorMessage } from '@/utils/terminal-errors';
+import { AUTH_TOKEN_KEY } from '@/lib/constant';
+import { clearDB } from '@/offline/db';
 
-interface CashUpListProps {
-    moduleCode: string;
-}
-
-const CashUpList = ({ moduleCode }: CashUpListProps) => {
+const CashUpList = () => {
+    const queryClient = useQueryClient();
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
+    const currentUser = useAuthUser((state) => state.user);
+    const logout = useAuthUser((state) => state.logout);
+    const currentShiftQuery = useGetCurrentShift();
+    const currentSessionQuery = useGetCurrentUserSession(!!currentUser?.token);
+    const currentShiftPayload = currentShiftQuery.data?.data;
+    const currentShift = currentShiftPayload
+        ? 'id' in currentShiftPayload
+            ? currentShiftPayload
+            : currentShiftPayload.shift || currentShiftPayload.currentShift || null
+        : null;
+    const currentSessionId =
+        currentSessionQuery.data?.data?.sessionId ||
+        currentSessionQuery.data?.data?.id;
+    const currentSessionVerified = currentSessionQuery.isSuccess && !currentSessionQuery.isFetching;
+    const currentShiftVerified = currentShiftQuery.isSuccess && !currentShiftQuery.isFetching;
 
     const [selectedItem, setSelectedItem] = useState<CashUpDetails | null>(null);
     const [isDeleteOpen, setIsDeleteOpen] = useState(false);
@@ -47,9 +67,10 @@ const CashUpList = ({ moduleCode }: CashUpListProps) => {
     const [decisionData, setDecisionData] = useState<CashUpDetails | null>(null);
     const [closingCashUpId, setClosingCashUpId] = useState<string | null>(null);
     const [submitId, setSubmitId] = useState<string | null>(null);
-
-    const { mutateAsync: closeTillSession, isPending: isClosingSession } = useCloseTillSession();
-    const { mutateAsync: handoverShift, isPending: isHandingOver } = useShiftHandover();
+    const [recoveryData, setRecoveryData] = useState<CashUpDetails | null>(null);
+    const [recoveryReason, setRecoveryReason] = useState('');
+    const { mutateAsync: recoverHandover, isPending: isRecovering } = useRecoverShiftHandover();
+    const { canViewAll: canViewAllConfigured, canApprove } = useHasCashUpViewAll();
 
     // The cash-up lifecycle is split across three permissions so a user group can hold
     // only part of it (e.g. a cashier may manage + submit but never approve).
@@ -71,98 +92,152 @@ const CashUpList = ({ moduleCode }: CashUpListProps) => {
             SYSTEM_PERMISSIONS.READ,
             SYSTEM_PERMISSIONS.UPDATE,
         ]) || hasPermission(userGroupPermissions, CASH_UP_CODE, [SYSTEM_PERMISSIONS.UPDATE]);
-    const canApprove = hasPermission(userGroupPermissions, SYSTEM_MODULES.POINT_OF_SALE.CASH_UP.CASHUP_APPROVE.code, [
-        SYSTEM_PERMISSIONS.READ,
-        SYSTEM_PERMISSIONS.UPDATE,
-    ]);
+    const canRecover = hasPermission(
+        userGroupPermissions,
+        SYSTEM_MODULES.UTILITIES.USER_MONITORING.USER_SESSIONS.code,
+        [SYSTEM_PERMISSIONS.UPDATE],
+    );
     const canDelete =
         hasPermission(userGroupPermissions, SYSTEM_MODULES.POINT_OF_SALE.CASH_UP.CASHUP_MANAGE.code, [
             SYSTEM_PERMISSIONS.DELETE,
         ]) || hasPermission(userGroupPermissions, CASH_UP_CODE, [SYSTEM_PERMISSIONS.DELETE]);
 
     const { mutate: submitCashUp } = useSubmitCashUp();
-    const { mutate: sendForApproval } = useSendCashUpForApproval();
-
     const handleSubmitCashUp = (row: CashUpDetails) => {
         setSubmitId(row.id);
-        // Submit only finalises the cashier's own count. It never approves, zero variance
-        // or not - handing it to a supervisor is a separate, explicit step.
         submitCashUp(
             { id: row.id, status: 'SUBMITTED' },
             {
-                onSuccess: (res) => {
-                    setSubmitId(null);
+                onSuccess: async (res) => {
                     if (res?.success) {
-                        toast.success('Cash up submitted.');
+                        try {
+                            await getCashUpById(row.id);
+                            toast.success('Cash-up submitted. Awaiting supervisor review.');
+                        } catch (error) {
+                            const apiError = error as {
+                                response?: { data?: { message?: string } };
+                                message?: string;
+                            };
+                            toast.error(
+                                `Cash-up submitted, but refresh failed: ${apiError.response?.data?.message || apiError.message || 'Please refresh the list.'}`,
+                            );
+                        }
                     } else {
                         toast.error(res?.message || 'Failed to submit cash up.');
                     }
+                    setSubmitId(null);
                 },
                 onError: (error) => {
                     setSubmitId(null);
-                    // @ts-ignore
-                    toast.error(error?.response?.data?.message || 'Failed to submit cash up.');
-                },
-            },
-        );
-    };
-
-    const handleSendForApproval = (row: CashUpDetails) => {
-        setSubmitId(row.id);
-        sendForApproval(
-            { id: row.id, status: 'APPROVED' },
-            {
-                onSuccess: (res) => {
-                    setSubmitId(null);
-                    if (res?.success) {
-                        toast.success('Cash up sent for approval.');
-                    } else {
-                        toast.error(res?.message || 'Failed to send cash up for approval.');
-                    }
-                },
-                onError: (error) => {
-                    setSubmitId(null);
-                    // @ts-ignore
-                    toast.error(error?.response?.data?.message || 'Failed to send cash up for approval.');
+                    const apiError = error as { response?: { data?: { message?: string } }; message?: string };
+                    toast.error(apiError.response?.data?.message || apiError.message || 'Failed to submit cash-up.');
                 },
             },
         );
     };
 
     const handleCloseSession = async (row: CashUpDetails) => {
-        const terminalId = useAuthUser.getState().user?.terminalId;
-        if (!terminalId) {
-            toast.error('This login has no terminal assignment. Sign in again after correcting the assignment.');
+        const shift = row.shift;
+        const isCurrentSessionShift =
+            currentSessionVerified &&
+            currentShiftVerified &&
+            row.status === 'APPROVED' &&
+            !['RECOUNT', 'INVESTIGATE'].includes(row.resolution || '') &&
+            shift?.status === 'OPEN' &&
+            !!currentShift?.id &&
+            currentShift.status === 'OPEN' &&
+            currentShift.id === shift.id &&
+            !!currentUser?.id &&
+            shift.cashierUserId === currentUser.id &&
+            !!currentSessionId &&
+            shift.userSessionId === currentSessionId &&
+            row.shiftId === shift.id;
+        if (!isCurrentSessionShift) {
+            toast.error('This approved cash-up is not linked to your current open shift and login session.');
             return;
         }
+        if (!window.confirm('Close your shift and sign out? The next cashier will need to log in.')) return;
         setClosingCashUpId(row.id);
-        const requestKey = `pending-shift-handover:${row.id}`;
-        const handoverRequestId = localStorage.getItem(requestKey) || generateUUIDForData();
-        localStorage.setItem(requestKey, handoverRequestId);
+        const requestKey = `pending-shift-handover:${shift.id}:${row.id}`;
+        const handoverRequestId = window.localStorage.getItem(requestKey) || generateUUIDForData();
+        window.localStorage.setItem(requestKey, handoverRequestId);
         try {
-            const handover = await handoverShift({ cashUpId: row.id, handoverRequestId });
+            const handover = await shiftHandover({ cashUpId: row.id, handoverRequestId });
             if (!handover?.success) {
                 throw new Error(handover?.message || 'Shift handover failed.');
             }
-            const closeResponse = await closeTillSession({ data: { cashUpId: row.id }, terminalId });
-            if (!closeResponse?.success) {
-                throw new Error(closeResponse?.message || 'Shift was handed over, but the till session could not be closed.');
+            window.localStorage.removeItem(requestKey);
+            try {
+                await clearDB();
+            } catch (error) {
+                console.error('Failed to clear offline user data after shift closure:', error);
+                toast.error('Shift closed. Some offline user data could not be cleared.');
             }
-            localStorage.removeItem(requestKey);
+            window.localStorage.removeItem(AUTH_TOKEN_KEY);
+            window.localStorage.removeItem('companyContext');
             useTillSessionState.getState().clearTillSession();
-            toast.success('Shift handed over and till session closed. Log out before the next cashier signs in.');
+            logout();
+            queryClient.clear();
+            window.location.replace('/auth/login');
         } catch (error) {
-            const apiError = error as Error & {
-                response?: { data?: { message?: string; error?: string } };
-            };
-            toast.error(
-                getTerminalErrorMessage(
-                    apiError.response?.data?.message || apiError.response?.data?.error || apiError.message,
-                    'Shift handover failed. Retry the same approved cash-up.',
-                ),
-            );
+            const apiError = error as { response?: { data?: { message?: string } }; message?: string };
+            toast.error(apiError.response?.data?.message || apiError.message || 'Shift handover failed.');
         } finally {
             setClosingCashUpId(null);
+        }
+    };
+
+    const handleRecoverShift = async () => {
+        const row = recoveryData;
+        if (!row?.shift?.id || !row.id || !recoveryReason.trim() || !currentSessionVerified) {
+            toast.error('The current login session could not be verified. Refresh before recovering a shift.');
+            return;
+        }
+        const requestKey = `pending-manager-handover:${row.shift.id}:${row.id}`;
+        const storedRequest = window.localStorage.getItem(requestKey);
+        const storedReason = window.localStorage.getItem(`${requestKey}:reason`);
+        const handoverRequestId =
+            storedRequest && storedReason === recoveryReason.trim() ? storedRequest : generateUUIDForData();
+        window.localStorage.setItem(requestKey, handoverRequestId);
+        window.localStorage.setItem(`${requestKey}:reason`, recoveryReason.trim());
+        try {
+            const response = await recoverHandover({
+                shiftId: row.shift.id,
+                cashUpId: row.id,
+                handoverRequestId,
+                reason: recoveryReason.trim(),
+            });
+            if (!response?.success) {
+                toast.error(response?.message || 'Manager handover failed.');
+                return;
+            }
+            window.localStorage.removeItem(requestKey);
+            window.localStorage.removeItem(`${requestKey}:reason`);
+            toast.success('Manager handover completed.');
+            setRecoveryData(null);
+            setRecoveryReason('');
+            await Promise.all([
+                queryClient.invalidateQueries({ queryKey: ['shift'] }),
+                queryClient.invalidateQueries({ queryKey: ['userMonitoring', 'sessions'] }),
+                queryClient.invalidateQueries(),
+            ]);
+            if (row.shift.userSessionId && row.shift.userSessionId === currentSessionId) {
+                try {
+                    await clearDB();
+                } catch (error) {
+                    console.error('Failed to clear offline user data after manager handover:', error);
+                    toast.error('Handover completed. Some offline user data could not be cleared.');
+                }
+                window.localStorage.removeItem(AUTH_TOKEN_KEY);
+                window.localStorage.removeItem('companyContext');
+                useTillSessionState.getState().clearTillSession();
+                logout();
+                queryClient.clear();
+                window.location.replace('/auth/login');
+            }
+        } catch (error) {
+            const apiError = error as { response?: { data?: { message?: string } }; message?: string };
+            toast.error(apiError.response?.data?.message || apiError.message || 'Manager handover failed.');
         }
     };
 
@@ -187,7 +262,17 @@ const CashUpList = ({ moduleCode }: CashUpListProps) => {
         ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
     });
     const { data: cashUps, isLoading } = query;
-    const totalRowCount = query?.data?.data?.count || 0;
+    const access = cashUps?.data?.access;
+    const canSeeOtherCashUps = !!access?.canViewAll && canViewAllConfigured;
+    const totalRowCount =
+        typeof access?.canViewAll === 'boolean' ? query?.data?.data?.count || 0 : 0;
+    const visibleCashUps = useMemo(() => {
+        const rows = cashUps?.data?.rows || [];
+        if (typeof access?.canViewAll !== 'boolean') return [];
+        if (!access.canViewAll || canSeeOtherCashUps) return rows;
+        const ownerUserId = access.ownerUserId || currentUser?.id;
+        return ownerUserId ? rows.filter((item) => item.shift?.cashierUserId === ownerUserId) : [];
+    }, [access?.canViewAll, access?.ownerUserId, canSeeOtherCashUps, cashUps?.data?.rows, currentUser?.id]);
 
     const formatMoney = (value?: string | number | null) => {
         const num = Number(value || 0) || 0;
@@ -200,8 +285,31 @@ const CashUpList = ({ moduleCode }: CashUpListProps) => {
 
     const fullName = (user?: CashUpUser | null) => {
         if (!user) return null;
-        return [user.firstName, user.lastName].filter(Boolean).join(' ') || user.id;
+        return [user.firstName, user.lastName || user.surname].filter(Boolean).join(' ') || user.id;
     };
+
+    const isCurrentLoginShift = (row: CashUpDetails) =>
+        currentSessionVerified &&
+        currentShiftVerified &&
+        row.shift?.status === 'OPEN' &&
+        !!currentShift?.id &&
+        currentShift.status === 'OPEN' &&
+        row.shift.id === currentShift.id &&
+        row.shiftId === row.shift.id &&
+        !!currentUser?.id &&
+        row.shift.cashierUserId === currentUser.id &&
+        !!currentSessionId &&
+        row.shift.userSessionId === currentSessionId;
+
+    const canStartCashUp =
+        canManage &&
+        currentSessionVerified &&
+        currentShiftVerified &&
+        currentShift?.status === 'OPEN' &&
+        !!currentUser?.id &&
+        currentShift.cashierUserId === currentUser.id &&
+        !!currentSessionId &&
+        currentShift.userSessionId === currentSessionId;
 
     const platformDisplay = (row: CashUpDetails) =>
         row.till?.name || row.till?.tillNumber || row.till?.terminalId || row.tillId || 'N/A';
@@ -221,6 +329,29 @@ const CashUpList = ({ moduleCode }: CashUpListProps) => {
                     )}
                 </div>
             ),
+        },
+        {
+            id: 'cashier',
+            header: (data) => <TableHeaderToggle {...data}>Shift Cashier / Session</TableHeaderToggle>,
+            cell: ({ row }) => {
+                const cashier = row.original.shift?.cashier;
+                const name = cashier
+                    ? [cashier.firstName, cashier.lastName || cashier.surname].filter(Boolean).join(' ')
+                    : row.original.shift?.cashierUserId;
+                return (
+                    <div>
+                        {name || 'N/A'}
+                        {cashier?.staffNumber != null && (
+                            <div className="text-muted-foreground text-xs">Staff {cashier.staffNumber}</div>
+                        )}
+                        {row.original.shift?.userSessionId && (
+                            <div className="text-muted-foreground text-xs">
+                                Login {row.original.shift.userSessionId}
+                            </div>
+                        )}
+                    </div>
+                );
+            },
         },
         {
             accessorKey: 'cashUpDate',
@@ -306,11 +437,11 @@ const CashUpList = ({ moduleCode }: CashUpListProps) => {
                         ? 'bg-green-50 text-green-700'
                         : status === 'REJECTED'
                           ? 'bg-red-50 text-red-700'
-                          : status === 'APPROVED'
-                            ? 'bg-amber-50 text-amber-700'
-                            : status === 'SUBMITTED'
+                          : status === 'SUBMITTED' || status === 'PENDING_APPROVAL'
                               ? 'bg-cyan-50 text-cyan-700'
-                              : 'bg-blue-50 text-blue-700';
+                              : status === 'DRAFT'
+                                ? 'bg-blue-50 text-blue-700'
+                                : 'bg-amber-50 text-amber-700';
                 return (
                     <Badge variant="outline" className={className}>
                         {status || '—'}
@@ -328,9 +459,22 @@ const CashUpList = ({ moduleCode }: CashUpListProps) => {
             header: () => <div className="text-center">Actions</div>,
             cell: ({ row }) => {
                 const status = row.original.status || '';
-                // Edit and submit are only ever offered on a DRAFT - a rejected or
-                // submitted cash-up is locked for the managing user.
                 const isDraft = status === 'DRAFT';
+                const shift = row.original.shift;
+                const isOwnCurrentShift =
+                    status === 'APPROVED' &&
+                    !['RECOUNT', 'INVESTIGATE'].includes(row.original.resolution || '') &&
+                    isCurrentLoginShift(row.original);
+                const isOtherOpenShift =
+                    currentSessionVerified &&
+                    status === 'APPROVED' &&
+                    !['RECOUNT', 'INVESTIGATE'].includes(row.original.resolution || '') &&
+                    shift?.status === 'OPEN' &&
+                    !!shift.id &&
+                    !!shift.cashierUserId &&
+                    !!shift.userSessionId &&
+                    row.original.shiftId === shift.id &&
+                    (shift.cashierUserId !== currentUser?.id || shift.userSessionId !== currentSessionId);
                 return (
                     <div className="flex items-center justify-center gap-1">
                         <Button
@@ -338,21 +482,23 @@ const CashUpList = ({ moduleCode }: CashUpListProps) => {
                             size="sm"
                             onClick={() => setViewData(row.original)}
                             className="h-8 w-8 p-0"
+                            title="View cash-up"
+                            aria-label="View cash-up"
                         >
                             <Eye className="h-4 w-4" />
                         </Button>
-                        {status === 'APPROVED' && canApprove && (
+                        {status === 'SUBMITTED' && canApprove && (
                             <Button
                                 variant="ghost"
                                 size="sm"
                                 onClick={() => setDecisionData(row.original)}
-                                title="Review / Approve"
+                                title="Review submitted cash-up"
                                 className="h-8 w-8 p-0 text-cyan-700 hover:bg-cyan-50"
                             >
                                 <ShieldCheck className="h-4 w-4" />
                             </Button>
                         )}
-                        {isDraft && canManage && (
+                        {isDraft && canManage && isCurrentLoginShift(row.original) && (
                             <Button
                                 variant="ghost"
                                 size="sm"
@@ -367,7 +513,7 @@ const CashUpList = ({ moduleCode }: CashUpListProps) => {
                                 <Edit className="h-4 w-4" />
                             </Button>
                         )}
-                        {isDraft && canSubmit && (
+                        {isDraft && canSubmit && isCurrentLoginShift(row.original) && (
                             <Button
                                 variant="ghost"
                                 size="sm"
@@ -379,28 +525,30 @@ const CashUpList = ({ moduleCode }: CashUpListProps) => {
                                 <Send className="h-4 w-4" />
                             </Button>
                         )}
-                        {status === 'SUBMITTED' && canSubmit && (
+                        {isOwnCurrentShift && (
                             <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => handleSendForApproval(row.original)}
-                                disabled={submitId === row.original.id}
-                                title="Send Cash Up for approval"
-                                className="h-8 w-8 p-0 text-indigo-700 hover:bg-indigo-50"
-                            >
-                                <UserCheck className="h-4 w-4" />
-                            </Button>
-                        )}
-                        {row.original.status === 'APPROVED' && (
-                            <Button
-                                variant="ghost"
+                                variant="outline"
                                 size="sm"
                                 onClick={() => handleCloseSession(row.original)}
-                                disabled={(isClosingSession || isHandingOver) && closingCashUpId === row.original.id}
-                                title="Handover Shift and Close Till Session"
-                                className="h-8 w-8 p-0 text-purple-700 hover:bg-purple-50"
+                                disabled={closingCashUpId === row.original.id}
+                                title="Close your own approved shift and sign out"
+                                className="h-8"
                             >
-                                <ArrowLeftRight className="h-4 w-4" />
+                                Close My Shift
+                            </Button>
+                        )}
+                        {isOtherOpenShift && canRecover && canSeeOtherCashUps && (
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                    setRecoveryData(row.original);
+                                    setRecoveryReason('');
+                                }}
+                                title="Recover another cashier's approved open shift"
+                                className="h-8"
+                            >
+                                Manager Handover
                             </Button>
                         )}
                         {isDraft && canDelete && (
@@ -469,9 +617,15 @@ const CashUpList = ({ moduleCode }: CashUpListProps) => {
         <PageLoader isLoading={isLoading}>
             <div className="space-y-2 p-4">
                 <div className="text-lg font-bold">Cash-Up</div>
+                {cashUps && typeof access?.canViewAll !== 'boolean' && (
+                    <p className="text-sm text-destructive">
+                        Assignment visibility could not be confirmed by the server. Refresh after the backend visibility
+                        update is deployed.
+                    </p>
+                )}
                 <DataTable
                     query={query}
-                    data={cashUps?.data?.rows || []}
+                    data={visibleCashUps}
                     columns={columns}
                     pagination={pagination}
                     setPagination={setPagination}
@@ -492,7 +646,7 @@ const CashUpList = ({ moduleCode }: CashUpListProps) => {
                                 showClearButton={showClearButton}
                             />
                         </div>
-                        {canManage && (
+                        {canStartCashUp && (
                             <Button onClick={onAddData} className="flex items-center gap-2">
                                 <Plus className="h-4 w-4" />
                                 New Cash Up
@@ -501,11 +655,80 @@ const CashUpList = ({ moduleCode }: CashUpListProps) => {
                     </div>
                 </DataTable>
 
-                <CashUpForm open={open} onClose={onClose} editData={editData} key={editData?.id || null} />
+                <CashUpForm
+                    open={open}
+                    onClose={onClose}
+                    editData={editData}
+                    currentShift={currentShift}
+                    key={editData?.id || null}
+                />
 
                 <CashUpViewDialog data={viewData} onClose={() => setViewData(null)} />
 
                 <CashUpDecisionDialog open={!!decisionData} data={decisionData} onClose={() => setDecisionData(null)} />
+
+                <Dialog
+                    open={!!recoveryData}
+                    onOpenChange={(open) => {
+                        if (!open && !isRecovering) {
+                            setRecoveryData(null);
+                            setRecoveryReason('');
+                        }
+                    }}
+                >
+                    <DialogContent>
+                        <DialogHeader>
+                            <DialogTitle>Manager Handover</DialogTitle>
+                            <DialogDescription>
+                                Recover the target cashier&apos;s open financial shift. This does not open the next
+                                cashier&apos;s shift or check out attendance.
+                            </DialogDescription>
+                        </DialogHeader>
+                        {recoveryData && (
+                            <div className="space-y-2 text-sm">
+                                <p>
+                                    Cashier:{' '}
+                                    {fullName(recoveryData.shift?.cashier) ||
+                                        recoveryData.shift?.cashierUserId ||
+                                        'Unknown'}
+                                </p>
+                                <p>Till: {platformDisplay(recoveryData)}</p>
+                                <p>
+                                    Shift:{' '}
+                                    {recoveryData.shift?.currentShiftNumber ??
+                                        recoveryData.shift?.id ??
+                                        'Missing'}
+                                </p>
+                                <p>
+                                    Approved cash-up: {formatMoney(declaredTotal(recoveryData))} ·{' '}
+                                    {recoveryData.status}
+                                </p>
+                                <Input
+                                    value={recoveryReason}
+                                    onChange={(event) => setRecoveryReason(event.target.value)}
+                                    placeholder="Required reason for manager handover"
+                                    aria-label="Manager handover reason"
+                                    maxLength={500}
+                                />
+                            </div>
+                        )}
+                        <DialogFooter>
+                            <Button
+                                variant="outline"
+                                onClick={() => setRecoveryData(null)}
+                                disabled={isRecovering}
+                            >
+                                Cancel
+                            </Button>
+                            <Button
+                                onClick={() => void handleRecoverShift()}
+                                disabled={isRecovering || !recoveryReason.trim()}
+                            >
+                                {isRecovering ? 'Recovering…' : 'Confirm Manager Handover'}
+                            </Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
 
                 <DeleteConfirmation
                     open={isDeleteOpen}

@@ -32,9 +32,10 @@ interface CashUpFormProps {
     open: boolean;
     onClose: () => void;
     editData: CashUpDetails | null;
+    currentShift?: ShiftDetails | null;
 }
 
-const CashUpForm = ({ open, editData, onClose }: CashUpFormProps) => {
+const CashUpForm = ({ open, editData, onClose, currentShift }: CashUpFormProps) => {
     const createItemData = useCreateCashUp();
     const updateItemData = useUpdateCashUp();
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
@@ -45,23 +46,42 @@ const CashUpForm = ({ open, editData, onClose }: CashUpFormProps) => {
     const tillSession = useTillSessionState((state) => state.tillSession);
 
     const denominationsList = useGetDenominations({})?.data?.data?.rows;
-    const tillsList = useGetTills({})?.data?.data?.rows;
+    const tillsQuery = useGetTills({}, { enabled: !currentShift });
+    const tillsList = currentShift ? [] : tillsQuery.data?.data?.rows || [];
 
     const isEditing = !!editData;
 
     // A cashier may only cash up a till that is actively assigned to them. Editing an
     // existing cash-up still needs the full list, because the till on a submitted or
     // approved cash-up may belong to a different cashier by then.
-    const userTillsQuery = useGetUserTills({ userId: authUser?.id, status: 'ACTIVE', limit: 500 });
+    const userTillsQuery = useGetUserTills(
+        { userId: authUser?.id, status: 'ACTIVE', limit: 500 },
+        !currentShift,
+    );
     const assignedTills = useMemo(
         () => (userTillsQuery.data?.data?.rows || []).map((row) => row.till).filter(Boolean) as TillDetails[],
         [userTillsQuery.data],
     );
 
+    const currentTill = currentShift?.till?.id
+        ? {
+              id: currentShift.till.id,
+              name: currentShift.till.name,
+              tillNumber: currentShift.till.tillNumber,
+          }
+        : tillSession?.till
+          ? {
+                id: tillSession.till.id,
+                name: tillSession.till.name,
+                tillNumber: tillSession.till.tillNumber,
+            }
+          : null;
+
     const assignableTills = useMemo(() => {
-        if (isEditing || assignedTills.length === 0) return tillsList || [];
+        if (currentShift) return currentTill ? [currentTill] : [];
+        if (isEditing || assignedTills.length === 0) return tillsList;
         return assignedTills;
-    }, [isEditing, assignedTills, tillsList]);
+    }, [currentShift, currentTill, isEditing, assignedTills, tillsList]);
 
     const defaultDenominations = () =>
         (denominationsList || []).map((d: DenominationDetails) => ({
@@ -72,8 +92,8 @@ const CashUpForm = ({ open, editData, onClose }: CashUpFormProps) => {
     const form = useForm<CashUpSchema>({
         resolver: zodResolver(cashUpSchema),
         defaultValues: {
-            tillId: editData?.tillId || tillSession?.tillId || '',
-            shiftId: editData?.shiftId || '',
+            tillId: editData?.tillId || currentShift?.till?.id || tillSession?.tillId || '',
+            shiftId: editData?.shiftId || currentShift?.id || '',
             cashUpDate: editData?.cashUpDate
                 ? moment(editData.cashUpDate).format('YYYY-MM-DD')
                 : moment().format('YYYY-MM-DD'),
@@ -86,15 +106,20 @@ const CashUpForm = ({ open, editData, onClose }: CashUpFormProps) => {
 
     const watchedTillId = watch('tillId');
 
-    const selectedTill = tillsList?.find((t: TillDetails) => t.id === watchedTillId);
+    const selectedTill = currentShift
+        ? currentTill
+        : tillsList.find((t: TillDetails) => t.id === watchedTillId);
 
     const selectedShiftId = watch('shiftId');
 
-    const shiftsList = useGetShifts(
+    const shiftsQuery = useGetShifts(
         selectedTill?.tillNumber ? { tillNumber: selectedTill.tillNumber, limit: 100 } : { tillNumber: '', limit: 0 },
-    )?.data?.data?.rows;
+        !currentShift,
+    );
+    const shiftsList = shiftsQuery.data?.data?.rows;
 
     useEffect(() => {
+        if (currentShift) return;
         if (selectedTill?.tillNumber && shiftsList && selectedShiftId) {
             const stillAvailable = shiftsList?.some((s) => s.id === selectedShiftId);
             if (!stillAvailable) form.setValue('shiftId', '');
@@ -109,9 +134,14 @@ const CashUpForm = ({ open, editData, onClose }: CashUpFormProps) => {
     // nothing has been picked yet.
     useEffect(() => {
         if (isEditing) return;
+        if (currentShift) {
+            form.setValue('tillId', currentShift.till?.id || tillSession?.tillId || '');
+            form.setValue('shiftId', currentShift.id);
+            return;
+        }
         if (form.getValues('tillId')) return;
         if (tillSession?.tillId) form.setValue('tillId', tillSession.tillId);
-    }, [open, isEditing, tillSession?.tillId, form]);
+    }, [open, isEditing, currentShift, tillSession?.tillId, form]);
 
     useEffect(() => {
         if (denominationsList?.length) {
@@ -238,12 +268,13 @@ const CashUpForm = ({ open, editData, onClose }: CashUpFormProps) => {
                                                     <Select
                                                         onValueChange={field.onChange}
                                                         value={field.value || undefined}
+                                                        disabled={!!currentShift}
                                                     >
                                                         <SelectTrigger>
                                                             <SelectValue placeholder="Select a till" />
                                                         </SelectTrigger>
                                                         <SelectContent>
-                                                            {assignableTills.map((data: TillDetails) => (
+                                                            {assignableTills.map((data) => (
                                                                 <SelectItem key={data.id} value={data.id}>
                                                                     {data.name} ({data.tillNumber})
                                                                 </SelectItem>
@@ -278,6 +309,7 @@ const CashUpForm = ({ open, editData, onClose }: CashUpFormProps) => {
                                                     <Select
                                                         onValueChange={field.onChange}
                                                         value={field.value || undefined}
+                                                        disabled={!!currentShift}
                                                     >
                                                         <SelectTrigger>
                                                             <SelectValue placeholder="Select a shift" />

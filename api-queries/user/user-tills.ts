@@ -54,10 +54,11 @@ export async function getUserTills(props: FilterProps): Promise<GetUserTillRespo
     ).data;
 }
 
-export const useGetUserTills = (props: FilterProps) => {
+export const useGetUserTills = (props: FilterProps, enabled = true) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.userTills), props],
         queryFn: async () => await getUserTills(props),
+        enabled,
     });
 };
 

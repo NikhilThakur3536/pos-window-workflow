@@ -2355,8 +2355,11 @@ const AccountSales = () => {
               : watch('invoiceInclusive') === 'Yes';
 
     // A normal sale never touches the NST API. The allocation is loaded only when the
-    // cashier picks the near-expiry option on a line, and re-checked before submit.
-    // companyDebtorId is not sent to the lookup so the backend resolves the user's store scope.
+    // cashier picks the near-expiry option on a line, and re-checked before submit. The
+    // sale picker explicitly scopes its lookup to company/DC or this authorized store.
+    const nstInventoryScope = authUser?.userType === 'COMPANY-DEBTOR-USER' ? 'STORE' : 'COMPANY';
+    const nstCompanyDebtorId =
+        nstInventoryScope === 'STORE' ? authUser?.companyDebtorId || null : null;
     const [nstPickerLine, setNstPickerLine] = useState<AccountSaleCartItem | null>(null);
     // Opens the "Add Discounted Stock" picker (all sellable allocations, no cart line).
     const [nstAllOpen, setNstAllOpen] = useState(false);
@@ -4538,6 +4541,8 @@ const AccountSales = () => {
                     itemCode={nstPickerLine?.itemCode}
                     quantity={nstPickerLine?.quantity}
                     selectedId={nstPickerLine?.stockDispositionId}
+                    inventoryScope={nstInventoryScope}
+                    companyDebtorId={nstCompanyDebtorId}
                     onClose={() => setNstPickerLine(null)}
                     onSelect={(disposition) => {
                         if (nstPickerLine) void handleNSTSelect(nstPickerLine, disposition);
@@ -4548,6 +4553,8 @@ const AccountSales = () => {
                     open={nstAllOpen}
                     all
                     quantity={1}
+                    inventoryScope={nstInventoryScope}
+                    companyDebtorId={nstCompanyDebtorId}
                     onClose={() => setNstAllOpen(false)}
                     onSelect={(disposition) => {
                         setNstAllOpen(false);

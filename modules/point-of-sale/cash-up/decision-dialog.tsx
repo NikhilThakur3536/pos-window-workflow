@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2, RefreshCcw, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, RefreshCcw, SearchCheck, XCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -11,7 +11,12 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
-import { useDecideCashUp, type CashUpDecision, type CashUpDetails } from '@/api-queries/till-management/cash-up';
+import {
+    getCashUpById,
+    useDecideCashUp,
+    type CashUpDecision,
+    type CashUpDetails,
+} from '@/api-queries/till-management/cash-up';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { toast } from 'sonner';
 
@@ -33,8 +38,8 @@ const DECISIONS: Array<{
 }> = [
     {
         key: 'APPROVE',
-        label: 'Approve',
-        description: 'Accept the counted cash and approve this cash-up.',
+        label: 'Accept variance',
+        description: 'Accept the counted amount and approve this cash-up.',
         icon: CheckCircle2,
         className: 'bg-green-600 hover:bg-green-700',
     },
@@ -46,6 +51,13 @@ const DECISIONS: Array<{
         className: 'bg-amber-600 hover:bg-amber-700',
     },
     {
+        key: 'INVESTIGATE',
+        label: 'Investigate',
+        description: 'Keep this cash-up under review while the variance is investigated.',
+        icon: SearchCheck,
+        className: 'bg-indigo-600 hover:bg-indigo-700',
+    },
+    {
         key: 'REJECT',
         label: 'Reject',
         description: 'Reject this cash-up. The cashier cannot resubmit it.',
@@ -54,9 +66,6 @@ const DECISIONS: Array<{
     },
 ];
 
-// Approve / Recount / Reject are three distinct outcomes, each with its own payload.
-// A recount is a rejection of the count but not of the cash-up, so it is sent as an
-// APPROVED + RECOUNT pair rather than as a REJECTED status.
 const CashUpDecisionDialog = ({ open, data, onClose }: CashUpDecisionDialogProps) => {
     const decideMutation = useDecideCashUp();
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
@@ -71,30 +80,36 @@ const CashUpDecisionDialog = ({ open, data, onClose }: CashUpDecisionDialogProps
 
     const variance = Number(data.variance || 0) || 0;
 
-    const runDecision = (decision: CashUpDecision) => {
-        decideMutation.mutate(
-            { id: data.id, decision, ...(notes.trim() ? { notes: notes.trim() } : {}) },
-            {
-                onSuccess: (res) => {
-                    if (res?.success) {
-                        const verb =
-                            decision === 'APPROVE'
-                                ? 'approved'
-                                : decision === 'RECOUNT'
-                                  ? 'sent for recount'
-                                  : 'rejected';
-                        toast.success(`Cash up ${verb}`);
-                        onClose();
-                    } else {
-                        toast.error(res?.message || 'Update failed');
-                    }
-                },
-                onError: (error) => {
-                    // @ts-ignore
-                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
-                },
-            },
-        );
+    const runDecision = async (decision: CashUpDecision) => {
+        if (decision !== 'APPROVE' && !notes.trim()) {
+            toast.error('Enter notes explaining this decision.');
+            return;
+        }
+        try {
+            const response = await decideMutation.mutateAsync({
+                id: data.id,
+                decision,
+                ...(notes.trim() ? { notes: notes.trim() } : {}),
+            });
+            if (!response?.success) {
+                toast.error(response?.message || 'Update failed');
+                return;
+            }
+            await getCashUpById(data.id);
+            const verb =
+                decision === 'APPROVE'
+                    ? 'updated'
+                    : decision === 'RECOUNT'
+                      ? 'sent for recount'
+                      : decision === 'INVESTIGATE'
+                        ? 'sent for investigation'
+                        : 'rejected';
+            toast.success(`Cash-up ${verb}.`);
+            onClose();
+        } catch (error) {
+            const apiError = error as { response?: { data?: { message?: string } }; message?: string };
+            toast.error(apiError.response?.data?.message || apiError.message || 'Update failed');
+        }
     };
 
     return (
@@ -141,7 +156,7 @@ const CashUpDecisionDialog = ({ open, data, onClose }: CashUpDecisionDialogProps
                     <Label className="text-sm font-medium">Notes</Label>
                     <Input
                         className="mt-1"
-                        placeholder="Reason for the decision (optional)"
+                        placeholder="Reason for the decision"
                         value={notes}
                         onChange={(e) => setNotes(e.target.value)}
                     />
@@ -156,8 +171,8 @@ const CashUpDecisionDialog = ({ open, data, onClose }: CashUpDecisionDialogProps
                                 type="button"
                                 title={item.description}
                                 className={`flex-1 ${item.className}`}
-                                onClick={() => runDecision(item.key)}
-                                disabled={decideMutation.isPending}
+                                onClick={() => void runDecision(item.key)}
+                                disabled={decideMutation.isPending || (item.key !== 'APPROVE' && !notes.trim())}
                             >
                                 <Icon className="mr-1 h-4 w-4" />
                                 {item.label}

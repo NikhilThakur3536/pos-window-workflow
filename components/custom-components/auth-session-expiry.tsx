@@ -5,6 +5,9 @@ import { useTillSessionState } from '@/stores/till-session.store';
 import { getActiveTillSession, getCurrentUserSession, isTillSessionActive } from '@/api-queries/till-session';
 import { queryClient } from '@/components/query-client';
 import { toast } from 'sonner';
+import { isAxiosError } from 'axios';
+import { getCurrentShift } from '@/api-queries/till-management/shifts';
+import { clearDB } from '@/offline/db';
 
 const MAX_TIMEOUT = 2_147_000_000;
 
@@ -24,6 +27,10 @@ export default function AuthSessionExpiry() {
                 if (cancelled) return;
                 const current = response.data;
                 const storedUser = useAuthUser.getState().user;
+                if (!current || ['REVOKED', 'EXPIRED', 'ENDED', 'LOGOUT'].includes(current.status || '')) {
+                    mustEndSession = true;
+                    throw new Error('Your login session has ended. Please sign in again.');
+                }
                 if (
                     current?.terminalId &&
                     storedUser?.terminalId &&
@@ -34,7 +41,7 @@ export default function AuthSessionExpiry() {
                 }
                 if (current) {
                     useAuthUser.getState().updateSession({
-                        sessionId: current.sessionId || storedUser?.sessionId,
+                        sessionId: current.sessionId || current.id || storedUser?.sessionId,
                         clientType: current.clientType || storedUser?.clientType,
                         terminalId: current.terminalId || storedUser?.terminalId,
                         installationId: current.installationId || storedUser?.installationId,
@@ -45,12 +52,22 @@ export default function AuthSessionExpiry() {
                 if (!current?.terminalId && !storedUser?.terminalId) {
                     throw new Error('This login has no terminal assignment. Ask an admin to configure it and sign in again.');
                 }
+                const shiftResponse = await getCurrentShift();
+                if (!cancelled) queryClient.setQueryData(['shift', 'current'], shiftResponse);
             } catch (error) {
                 if (cancelled) return;
                 console.error('Failed to restore current login session:', error);
                 const storedUser = useAuthUser.getState().user;
-                if (mustEndSession || !storedUser?.terminalId) {
+                if (
+                    mustEndSession ||
+                    !storedUser?.terminalId ||
+                    (isAxiosError(error) && [401, 403].includes(error.response?.status || 0))
+                ) {
+                    void clearDB().catch((clearError) =>
+                        console.error('Failed to clear offline user data after session expiry:', clearError),
+                    );
                     window.localStorage.removeItem(AUTH_TOKEN_KEY);
+                    window.localStorage.removeItem('companyContext');
                     useTillSessionState.getState().clearTillSession();
                     useAuthUser.getState().logout();
                     queryClient.clear();
@@ -82,6 +99,61 @@ export default function AuthSessionExpiry() {
     }, [token]);
 
     useEffect(() => {
+        if (!token) return;
+        let checking = false;
+        const checkSessionOnResume = async () => {
+            if (document.visibilityState !== 'visible' || checking) return;
+            checking = true;
+            try {
+                const response = await getCurrentUserSession();
+                const current = response.data;
+                if (!current || ['REVOKED', 'EXPIRED', 'ENDED', 'LOGOUT'].includes(current.status || '')) {
+                    throw new Error('Your login session has ended. Please sign in again.');
+                }
+                const storedUser = useAuthUser.getState().user;
+                useAuthUser.getState().updateSession({
+                    sessionId: current.sessionId || current.id || storedUser?.sessionId,
+                    clientType: current.clientType || storedUser?.clientType,
+                    terminalId: current.terminalId || storedUser?.terminalId,
+                    installationId: current.installationId || storedUser?.installationId,
+                    eligibleTills: current.eligibleTills || storedUser?.eligibleTills,
+                });
+                const shiftResponse = await getCurrentShift();
+                queryClient.setQueryData(['shift', 'current'], shiftResponse);
+            } catch (error) {
+                const sessionEnded = error instanceof Error && error.message.startsWith('Your login session has ended');
+                const authorizationFailed =
+                    isAxiosError(error) && [401, 403].includes(error.response?.status || 0);
+                if (!sessionEnded && !authorizationFailed) {
+                    console.error('Failed to verify current login session on resume:', error);
+                    return;
+                }
+                console.error('Current login session is no longer available:', error);
+                void clearDB().catch((clearError) =>
+                    console.error('Failed to clear offline user data after session expiry:', clearError),
+                );
+                window.localStorage.removeItem(AUTH_TOKEN_KEY);
+                window.localStorage.removeItem('companyContext');
+                useTillSessionState.getState().clearTillSession();
+                logout();
+                queryClient.clear();
+                toast.error(error instanceof Error ? error.message : 'Your login session has ended.');
+                if (window.location.pathname !== '/auth/login') {
+                    window.location.replace('/auth/login');
+                }
+            } finally {
+                checking = false;
+            }
+        };
+        window.addEventListener('focus', checkSessionOnResume);
+        document.addEventListener('visibilitychange', checkSessionOnResume);
+        return () => {
+            window.removeEventListener('focus', checkSessionOnResume);
+            document.removeEventListener('visibilitychange', checkSessionOnResume);
+        };
+    }, [token, logout]);
+
+    useEffect(() => {
         if (!token || !sessionExpiresAt) return;
 
         const expiresAt = Date.parse(sessionExpiresAt);
@@ -100,6 +172,9 @@ export default function AuthSessionExpiry() {
             }
 
             sessionEnded = true;
+            void clearDB().catch((clearError) =>
+                console.error('Failed to clear offline user data after session expiry:', clearError),
+            );
             window.localStorage.removeItem(AUTH_TOKEN_KEY);
             window.localStorage.removeItem('companyContext');
             useTillSessionState.getState().clearTillSession();

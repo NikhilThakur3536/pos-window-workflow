@@ -27,8 +27,12 @@ export type CashUpTill = {
 export type CashUpShift = {
     id: string;
     tillNumber?: string;
+    tillId?: string;
     currentShiftNumber?: number;
     status?: string;
+    cashierUserId?: string | null;
+    userSessionId?: string | null;
+    cashier?: CashUpUser | null;
 };
 
 export type CashUpStore = {
@@ -54,6 +58,8 @@ export type CashUpUser = {
     id: string;
     firstName?: string;
     lastName?: string;
+    surname?: string;
+    staffNumber?: string | number;
     email?: string;
 };
 
@@ -94,6 +100,8 @@ export type CashUpDetails = {
     CashUpDenominations?: CashUpDenomination[];
     status?: string;
     resolution?: string | null;
+    reviewMessage?: string | null;
+    notes?: string | null;
     declaredTotal?: string | number | null;
     declaredTotals?: string | number | null;
     expectedTotal?: string | number | null;
@@ -108,8 +116,13 @@ export interface GetCashUpResponse {
     success: boolean;
     message: string;
     data: {
-        count: number;
-        rows: CashUpDetails[];
+        count?: number;
+        rows?: CashUpDetails[];
+        access?: {
+            canViewAll?: boolean;
+            ownerUserId?: string;
+        };
+        [key: string]: unknown;
     };
 }
 
@@ -130,7 +143,13 @@ export const useGetCashUps = (props: CashUpFilterProps) => {
     });
 };
 
-export async function getCashUpById(id: string): Promise<GetCashUpResponse> {
+export interface GetCashUpByIdResponse {
+    success: boolean;
+    message?: string;
+    data: CashUpDetails;
+}
+
+export async function getCashUpById(id: string): Promise<GetCashUpByIdResponse> {
     return (
         await axiosInstance({
             url: apiUrls.cashUp.get.url,
@@ -147,6 +166,14 @@ export const useGetCashUp = (id?: string) => {
         enabled: !!id,
     });
 };
+
+export const useGetShiftCashUps = (shiftId?: string, enabled = true) =>
+    useQuery({
+        queryKey: [getApiKey(apiUrls.cashUp), 'shift', shiftId],
+        queryFn: () => getCashUps({ shiftId, limit: 25, offset: 0 }),
+        enabled: !!shiftId && enabled,
+        refetchOnWindowFocus: true,
+    });
 
 export const cashUpDenominationItem = z.object({
     denominationId: z.string().min(1, 'Denomination is required'),
@@ -186,6 +213,7 @@ export type CreateCashUpPayload = Omit<CashUpSchema, 'status'> & { id?: string }
 export type MutateCashUpResponse = {
     success: boolean;
     message?: string;
+    data?: CashUpDetails;
 };
 
 export interface CashUpUpdatePayload extends Partial<CashUpSchema> {
@@ -215,7 +243,7 @@ export const useCreateCashUp = () => {
     });
 };
 
-export async function updateCashUp(data: CashUpUpdatePayload | any): Promise<MutateCashUpResponse> {
+export async function updateCashUp(data: CashUpUpdatePayload): Promise<MutateCashUpResponse> {
     return (
         await axiosInstance({
             url: apiUrls.cashUp.update.url,
@@ -384,13 +412,10 @@ export function toNonBankableRows(data: GetCashUpTendersResponse['data']): CashU
 // Status is never set by the create call; the backend opens every cash-up as DRAFT and
 // the only way forward is one of the actions below, each gated by its own permission:
 //
-//   DRAFT            -> SUBMITTED         CASHUP_SUBMIT   submit
-//   SUBMITTED        -> PENDING_APPROVAL  CASHUP_SUBMIT   send for approval
-//   PENDING_APPROVAL -> APPROVED/REJECTED CASHUP_APPROVE  approve / recount / reject
-//
-// Submit and send-for-approval are deliberately separate: a cashier finalises their own
-// count first, and only then hands it to a supervisor. Submitting never auto-approves,
-// regardless of whether a variance exists.
+//   DRAFT -> SUBMITTED                  CASHUP_SUBMIT
+//   SUBMITTED -> review resolution      CASHUP_APPROVE
+// A submitted cash-up is reviewed directly. The server may auto-approve a zero-variance
+// cash-up; clients must always refresh the saved record and never infer approval locally.
 
 export interface SubmitCashUpPayload {
     id: string;
@@ -418,36 +443,7 @@ export const useSubmitCashUp = () => {
     });
 };
 
-// Hand a submitted cash-up to a supervisor. This is the step that actually queues it for
-// approval - a submitted cash-up is still the cashier's own draft until this is called.
-
-export interface SendForApprovalPayload {
-    id: string;
-    status: 'APPROVED';
-    notes?: string;
-}
-
-export async function sendCashUpForApproval(data: SendForApprovalPayload): Promise<MutateCashUpResponse> {
-    return (
-        await axiosInstance({
-            url: apiUrls.cashUp.update.url,
-            method: apiUrls.cashUp.update.method,
-            data,
-        })
-    ).data;
-}
-
-export const useSendCashUpForApproval = () => {
-    const queryClient = useQueryClient();
-    return useMutation({
-        mutationFn: sendCashUpForApproval,
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashUp)] });
-        },
-    });
-};
-
-export type CashUpDecision = 'APPROVE' | 'RECOUNT' | 'REJECT';
+export type CashUpDecision = 'APPROVE' | 'RECOUNT' | 'INVESTIGATE' | 'REJECT';
 
 export interface DecideCashUpPayload {
     id: string;
@@ -460,6 +456,7 @@ const DECISION_PAYLOADS: Record<CashUpDecision, Omit<CashUpUpdatePayload, 'id'>>
     APPROVE: { status: 'APPROVED', resolution: 'ACCEPTED' },
     // Approve but send it back for a recount.
     RECOUNT: { status: 'APPROVED', resolution: 'RECOUNT' },
+    INVESTIGATE: { status: 'APPROVED', resolution: 'INVESTIGATE' },
     // A rejection carries no resolution.
     REJECT: { status: 'REJECTED' },
 };

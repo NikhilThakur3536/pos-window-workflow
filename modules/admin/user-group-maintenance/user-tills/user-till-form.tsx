@@ -1,5 +1,7 @@
 import moment from 'moment-timezone';
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Form, FormItem, FormField, FormControl, FormMessage } from '@/components/ui/form';
@@ -10,12 +12,21 @@ import {
     UserTillDetails,
     UserTillCreateSchema,
     userTillCreateSchema,
-    useCreateUserTill,
 } from '@/api-queries/user/user-tills';
 import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { toast } from 'sonner';
-import { TillDetails, useGetTills } from '@/api-queries/masters/tills';
+import {
+    createTillAssignment,
+    CreateTillAssignmentInput,
+    TillDetails,
+    useGetEligibleTillUsers,
+    useGetTills,
+} from '@/api-queries/masters/tills';
 import { AxiosError } from 'axios';
+import { apiUrls } from '@/api-queries';
+import { getApiKey } from '@/utils/helpers';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 
 interface UserTillFormProps {
     open: boolean;
@@ -24,9 +35,18 @@ interface UserTillFormProps {
     userId: string;
     userType: string;
     companyDebtorId?: string;
+    canManageAssignments: boolean;
 }
 
-const UserTillForm = ({ open, editData, onClose, userId, userType, companyDebtorId }: UserTillFormProps) => {
+const UserTillForm = ({
+    open,
+    editData,
+    onClose,
+    userId,
+    userType,
+    companyDebtorId,
+    canManageAssignments,
+}: UserTillFormProps) => {
     const tillsList = useGetTills({ scope: 'ALL' })?.data?.data?.rows;
 
     const isStoreCashier = userType === 'COMPANY-DEBTOR-USER';
@@ -37,7 +57,9 @@ const UserTillForm = ({ open, editData, onClose, userId, userType, companyDebtor
         isStoreCashier ? till.companyDebtorId === companyDebtorId : !till.companyDebtorId,
     );
 
-    const createItemData = useCreateUserTill();
+    const queryClient = useQueryClient();
+    const [reason, setReason] = useState('');
+    const [confirmOpen, setConfirmOpen] = useState(false);
 
     const isEditing = !!editData;
 
@@ -54,42 +76,125 @@ const UserTillForm = ({ open, editData, onClose, userId, userType, companyDebtor
         },
     });
 
-    const { handleSubmit, control, formState } = form;
+    const { handleSubmit, control, formState, watch } = form;
+    const selectedTillId = watch('tillId');
+    const eligibleQuery = useGetEligibleTillUsers({ tillId: selectedTillId, limit: 25, offset: 0 });
+    const selectedTill = assignableTills.find((till: TillDetails) => till.id === selectedTillId);
+    const selectedUser = eligibleQuery.data?.data.rows.find((eligibleUser) => eligibleUser.id === userId);
+    const tillAssignments = selectedTill?.assignments || [];
+    const canChangeAssignment = tillAssignments.length
+        ? selectedTill?.actions?.canReassign
+        : selectedTill?.actions?.canAssign;
+    const needsConfirmation = tillAssignments.length > 0 || !!selectedUser?.requiresReassignment;
+    const hasOpenShift = selectedTill?.availability === 'IN_USE' || (selectedTill?.openShifts?.length || 0) > 0;
+    const assignmentMutation = useMutation({
+        mutationFn: createTillAssignment,
+        onSuccess: async (response) => {
+            if (!response.success) {
+                toast.error(response.message || 'Till assignment failed.');
+                return;
+            }
+            toast.success(isEditing ? 'Till assignment updated.' : 'Till assigned successfully.');
+            await Promise.all([
+                queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.userTills)] }),
+                queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.masters.tills)] }),
+                queryClient.invalidateQueries({ queryKey: ['eligible-till-users'] }),
+            ]);
+            form.reset();
+            setReason('');
+            setConfirmOpen(false);
+            onClose();
+        },
+        onError: async (error) => {
+            const axiosError = error as AxiosError<{ message?: string; code?: string }>;
+            const message = axiosError.response?.data?.message || 'Till assignment failed.';
+            const code = axiosError.response?.data?.code;
+            if (code === 'TILL_ASSIGNMENT_CHANGED') {
+                await Promise.all([
+                    queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.userTills)] }),
+                    queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.masters.tills)] }),
+                    queryClient.invalidateQueries({ queryKey: ['eligible-till-users'] }),
+                ]);
+                toast.error(message, { description: 'Assignments were refreshed. Review and confirm again.' });
+                setConfirmOpen(false);
+                void eligibleQuery.refetch();
+                return;
+            }
+            if (code === 'TILL_IN_USE') {
+                toast.error(message, { description: 'Cash-up and cashier handover must finish first.' });
+                return;
+            }
+            if (code === 'TILL_ASSIGNMENT_CONFLICT') {
+                toast.error(message, { description: 'Resolve the conflicting assignments explicitly first.' });
+                return;
+            }
+            if (code === 'TILL_ROSTER_ACTIVE') {
+                toast.error(message, { description: 'Update the standing assignment in Staff Roster first.' });
+                return;
+            }
+            toast.error(message);
+        },
+    });
 
     function onSubmit(values: UserTillCreateSchema) {
-        const isReassign = isEditing && editData?.tillId !== values.tillId;
+        if (!canManageAssignments || !canChangeAssignment) {
+            toast.error('The current permissions do not allow this till assignment change.');
+            return;
+        }
+        if (!selectedTill || !selectedUser) {
+            toast.error('This cashier is not available for the selected till.');
+            return;
+        }
+        if (!selectedUser.canAssign) {
+            toast.error(selectedUser.reason || 'This cashier cannot be assigned to the selected till.');
+            return;
+        }
+        if (!reason.trim()) {
+            toast.error('Enter a reason for this assignment.');
+            return;
+        }
+        if (tillAssignments.length > 1 || (selectedUser.assignments?.length || 0) > 1) {
+            toast.error('Conflicting assignments must be resolved explicitly before reassigning.');
+            return;
+        }
+        if ((selectedTill.assignmentCount || tillAssignments.length) > 0 && !tillAssignments[0]?.id) {
+            toast.error('The current till assignment could not be verified. Refresh and confirm again.');
+            return;
+        }
+        if (
+            (selectedUser.assignments?.length || selectedUser.requiresReassignment) &&
+            !selectedUser.expectedUserAssignmentId
+        ) {
+            toast.error('The current cashier assignment could not be verified. Refresh and confirm again.');
+            void eligibleQuery.refetch();
+            return;
+        }
+        if (hasOpenShift) {
+            toast.error('Cash-up and cashier handover must finish before reassignment.');
+            return;
+        }
+        if (needsConfirmation) {
+            setConfirmOpen(true);
+            return;
+        }
+        saveAssignment(values);
+    }
 
-        createItemData.mutate(values, {
-            onSuccess: (data) => {
-                if (data.success) {
-                    toast.success(
-                        isReassign
-                            ? `${editData?.till?.name || 'Till'} reassigned successfully`
-                            : 'Till assigned successfully',
-                    );
-                    form.reset();
-                    onClose();
-                } else {
-                    toast.error('Till assignment failed');
-                }
-            },
-            onError: (error) => {
-                // A till that still has an open cashier session cannot be reassigned.
-                // Surface the backend message and keep the dialog open so the current
-                // cashier assignment is never silently overwritten.
-                const axiosError = error as AxiosError<{ message?: string }>;
-                const message = axiosError?.response?.data?.message;
-                if (axiosError?.response?.status === 409) {
-                    toast.error(message || 'This till has an open cashier session. Close it before reassigning.');
-                    return;
-                }
-                toast.error(message || 'Internal Server Error!');
-            },
-        });
+    function saveAssignment(values: UserTillCreateSchema) {
+        const payload: CreateTillAssignmentInput = {
+            tillId: values.tillId,
+            userId,
+            expectedAssignmentId: tillAssignments.length === 1 ? tillAssignments[0].id : null,
+            expectedUserAssignmentId: selectedUser?.expectedUserAssignmentId ?? null,
+            reason: reason.trim(),
+        };
+        assignmentMutation.mutate(payload);
     }
 
     function onOpenChange() {
         form.reset();
+        setReason('');
+        setConfirmOpen(false);
         onClose();
     }
 
@@ -139,6 +244,21 @@ const UserTillForm = ({ open, editData, onClose, userId, userType, companyDebtor
                     once the new till has no open cashier session.
                 </p>
             )}
+            {selectedUser?.reason && (
+                <p className={`text-xs ${selectedUser.canAssign ? 'text-muted-foreground' : 'text-destructive'}`}>
+                    {selectedUser.reason}
+                </p>
+            )}
+            <div className="space-y-2">
+                <Label htmlFor="profile-till-assignment-reason">Reason (required)</Label>
+                <Textarea
+                    id="profile-till-assignment-reason"
+                    value={reason}
+                    onChange={(event) => setReason(event.target.value)}
+                    maxLength={500}
+                    placeholder="Why is this cashier being assigned?"
+                />
+            </div>
         </div>
 
         <div className="flex justify-end gap-3">
@@ -148,9 +268,16 @@ const UserTillForm = ({ open, editData, onClose, userId, userType, companyDebtor
             <Button
                 type="submit"
                 className="bg-blue-600 hover:bg-blue-700"
-                disabled={createItemData.isPending || formState.isSubmitting}
+                disabled={
+                    assignmentMutation.isPending ||
+                    formState.isSubmitting ||
+                    !canManageAssignments ||
+                    !canChangeAssignment ||
+                    !selectedUser?.canAssign ||
+                    hasOpenShift
+                }
             >
-                {createItemData.isPending
+                {assignmentMutation.isPending
                     ? 'Saving...'
                     : isEditing
                       ? 'Reassign Till'
@@ -160,6 +287,35 @@ const UserTillForm = ({ open, editData, onClose, userId, userType, companyDebtor
     </form>
 
                 </Form>
+                <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+                    <DialogContent className="sm:max-w-[480px]">
+                        <DialogHeader>
+                            <DialogTitle>Confirm assignment replacement</DialogTitle>
+                        </DialogHeader>
+                        <p className="text-sm">
+                            {selectedTill && tillAssignments[0]?.user
+                                ? `${selectedTill.name} is assigned to ${tillAssignments[0].user.firstName || ''} ${tillAssignments[0].user.surname || ''}. `
+                                : ''}
+                            {selectedUser?.assignments?.[0]?.till?.name
+                                ? `${selectedUser.firstName} ${selectedUser.surname} is currently assigned to ${selectedUser.assignments[0].till.name}. `
+                                : ''}
+                            Replace these assignments?
+                        </p>
+                        <div className="flex justify-end gap-2">
+                            <Button type="button" variant="outline" onClick={() => setConfirmOpen(false)}>
+                                Cancel
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="destructive"
+                                disabled={assignmentMutation.isPending || hasOpenShift}
+                                onClick={() => saveAssignment(form.getValues())}
+                            >
+                                Confirm Replacement
+                            </Button>
+                        </div>
+                    </DialogContent>
+                </Dialog>
             </DialogContent>
         </Dialog>
     );

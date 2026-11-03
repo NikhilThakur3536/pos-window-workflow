@@ -17,7 +17,53 @@ export type FilterProps = {
     status?: string;
     scope?: 'ALL' | 'COMPANY' | 'STORE';
     companyDebtorId?: string;
+    assignedUserId?: string;
 };
+
+export interface TillAssignmentUser {
+    id: string;
+    firstName?: string;
+    surname?: string;
+    staffNumber?: string | number;
+}
+
+export interface TillAssignment {
+    id: string;
+    user?: TillAssignmentUser | null;
+    status?: string;
+    createdAt?: string;
+    updatedAt?: string;
+    deletedAt?: string | null;
+}
+
+export interface TillShift {
+    id?: string;
+    user?: TillAssignmentUser | null;
+    assignment?: TillAssignment | null;
+    cashier?: TillAssignmentUser | null;
+    status?: string;
+    openedAt?: string;
+    createdAt?: string;
+}
+
+export interface TillRoster {
+    id?: string;
+    user?: TillAssignmentUser | null;
+    cashier?: TillAssignmentUser | null;
+    status?: string;
+    startAt?: string;
+    startTime?: string;
+    date?: string;
+}
+
+export interface TillActions {
+    canAssign?: boolean;
+    canReassign?: boolean;
+    canRemoveAssignments?: boolean;
+    canViewAssignments?: boolean;
+    canViewHistory?: boolean;
+    reason?: string;
+}
 
 export interface TillDetails {
     id: string;
@@ -49,6 +95,14 @@ export interface TillDetails {
         excess: number;
         message?: string;
     } | null;
+    assignments?: TillAssignment[];
+    assignmentCount?: number;
+    currentShift?: TillShift | null;
+    openShifts?: TillShift[];
+    currentRosters?: TillRoster[];
+    upcomingRosters?: TillRoster[];
+    availability?: 'UNASSIGNED' | 'ASSIGNED' | 'IN_USE' | 'CONFLICT' | string;
+    actions?: TillActions;
 }
 
 export interface GetTillResponse {
@@ -57,23 +111,39 @@ export interface GetTillResponse {
     data: {
         count: number;
         rows: TillDetails[];
+        access?: {
+            canManage?: boolean;
+            canViewAll?: boolean;
+        };
     };
 }
 
 export async function getTills(props: FilterProps): Promise<GetTillResponse> {
+    const { limit, offset, search, status, scope, companyDebtorId, assignedUserId } = props;
     return (
         await axiosInstance({
             url: apiUrls.masters.tills.list.url,
             method: apiUrls.masters.tills.list.method,
-            data: { filters: props },
+            data: {
+                limit,
+                offset,
+                filters: {
+                    search: search || '',
+                    ...(status ? { status } : {}),
+                    ...(scope && scope !== 'ALL' ? { scope } : {}),
+                    ...(companyDebtorId ? { companyDebtorId } : {}),
+                    ...(assignedUserId ? { assignedUserId } : {}),
+                },
+            },
         })
     ).data;
 }
 
-export const useGetTills = (props: FilterProps) => {
+export const useGetTills = (props: FilterProps, options?: { enabled?: boolean }) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.masters.tills), props],
         queryFn: async () => await getTills(props),
+        enabled: options?.enabled ?? true,
     });
 };
 
@@ -180,7 +250,7 @@ export type MutateTillResponse = {
     success: boolean;
     message?: string;
     terminalId?: string;
-    data?: Partial<TillDetails> & { terminalId?: string };
+    data?: Partial<TillDetails> & { id?: string; terminalId?: string };
 };
 
 export async function createTill(data: TillCreateSchema): Promise<MutateTillResponse> {
@@ -238,9 +308,7 @@ export interface ResetTillInstallationInput {
 export async function resetTillInstallation(
     data: ResetTillInstallationInput,
 ): Promise<{ success: boolean; message?: string }> {
-    return (
-        await axiosInstance.post('/api/company/till/installation/reset', data)
-    ).data;
+    return (await axiosInstance.post('/api/company/till/installation/reset', data)).data;
 }
 
 export const useResetTillInstallation = () => {
@@ -318,3 +386,119 @@ export const useGetTillCashCustodyStatus = (id?: string | null) => {
         staleTime: 60 * 1000,
     });
 };
+
+export interface EligibleTillUser extends TillAssignmentUser {
+    assignments?: Array<
+        TillAssignment & {
+            till?: Pick<TillDetails, 'id' | 'name' | 'tillNumber'> | null;
+        }
+    >;
+    openShifts?: TillShift[];
+    requiresReassignment?: boolean;
+    expectedUserAssignmentId?: string | null;
+    canAssign: boolean;
+    reason?: string;
+}
+
+export interface EligibleTillUsersResponse {
+    success: boolean;
+    message?: string;
+    data: {
+        count: number;
+        rows: EligibleTillUser[];
+    };
+}
+
+export async function getEligibleTillUsers(params: {
+    tillId: string;
+    search?: string;
+    limit?: number;
+    offset?: number;
+}): Promise<EligibleTillUsersResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.userTills.eligibleUsers.url,
+            method: apiUrls.userTills.eligibleUsers.method,
+            data: {
+                tillId: params.tillId,
+                search: params.search || '',
+                limit: params.limit ?? 25,
+                offset: params.offset ?? 0,
+            },
+        })
+    ).data;
+}
+
+export const useGetEligibleTillUsers = (params: {
+    tillId?: string;
+    search?: string;
+    limit?: number;
+    offset?: number;
+}) =>
+    useQuery({
+        queryKey: ['eligible-till-users', params],
+        queryFn: () => {
+            if (!params.tillId) throw new Error('Till is required to load eligible cashiers.');
+            return getEligibleTillUsers({ ...params, tillId: params.tillId });
+        },
+        enabled: !!params.tillId,
+    });
+
+export interface CreateTillAssignmentInput {
+    tillId: string;
+    userId: string;
+    expectedAssignmentId: string | null;
+    expectedUserAssignmentId: string | null;
+    reason: string;
+}
+
+export async function createTillAssignment(
+    payload: CreateTillAssignmentInput,
+): Promise<{ success: boolean; message?: string; data?: TillAssignment }> {
+    return (
+        await axiosInstance({
+            url: apiUrls.userTills.create.url,
+            method: apiUrls.userTills.create.method,
+            data: payload,
+        })
+    ).data;
+}
+
+export async function removeTillAssignment(id: string): Promise<{ success: boolean; message?: string }> {
+    return (
+        await axiosInstance({
+            url: apiUrls.userTills.delete.url,
+            method: apiUrls.userTills.delete.method,
+            data: { id },
+        })
+    ).data;
+}
+
+export interface TillAssignmentHistoryResponse {
+    success: boolean;
+    message?: string;
+    data: {
+        count: number;
+        rows: TillAssignment[];
+    };
+}
+
+export async function getTillAssignmentHistory(params: {
+    tillId: string;
+    status: 'ACTIVE' | 'DELETED';
+    limit: number;
+    offset: number;
+}): Promise<TillAssignmentHistoryResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.userTills.list.url,
+            method: apiUrls.userTills.list.method,
+            data: {
+                tillId: params.tillId,
+                limit: params.limit,
+                offset: params.offset,
+                filter: { status: params.status },
+            },
+        })
+    ).data;
+}

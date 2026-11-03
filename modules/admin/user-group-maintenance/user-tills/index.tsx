@@ -6,11 +6,15 @@ import { type ColumnDef } from '@tanstack/react-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { DataTable } from '@/components/dynamic-table/data-table';
 import { toast } from 'sonner';
+import DeleteConfirmation from '@/components/custom-components/DeleteConfirmation';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { Input } from '@/components/ui/input';
 import { useGetUserTills, FilterProps, UserTillDetails, useRemoveUserTill } from '@/api-queries/user/user-tills';
 import { UserDetails } from '@/api-queries/user';
+import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
+import { hasPermission } from '@/components/permission-guards';
+import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 
 interface UserTillsProp {
     user: UserDetails;
@@ -18,6 +22,13 @@ interface UserTillsProp {
 }
 
 const UserTills = ({ user, onBack }: UserTillsProp) => {
+    const userGroupPermissions = useUsersPermissions();
+    const moduleCode = SYSTEM_MODULES.UTILITIES.SETUP.DEFAULT_TABLES.TILLS.code;
+    const canCreateAssignments = hasPermission(userGroupPermissions, moduleCode, [SYSTEM_PERMISSIONS.CREATE]);
+    const canUpdateAssignments = hasPermission(userGroupPermissions, moduleCode, [SYSTEM_PERMISSIONS.UPDATE]);
+    const canDeleteAssignments = hasPermission(userGroupPermissions, moduleCode, [SYSTEM_PERMISSIONS.DELETE]);
+    const canManageAssignments = canCreateAssignments || canUpdateAssignments;
+    const [assignmentToRemove, setAssignmentToRemove] = useState<UserTillDetails | null>(null);
     const initialFilters = {
         search: '',
     };
@@ -64,18 +75,30 @@ const UserTills = ({ user, onBack }: UserTillsProp) => {
             header: () => <div className="text-center">Actions</div>,
             cell: ({ row }) => (
                 <div className="flex items-center justify-center gap-1">
-                    <Button variant="ghost" size="sm" onClick={(e) => onEditData(row.original)} className="h-8 w-8 p-0">
-                        <Edit className="h-4 w-4" />
-                    </Button>
-
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => handleDelete(row.original.id)}
-                        className="h-8 w-8 p-0 text-red-600 hover:bg-red-50 hover:text-red-700"
-                    >
-                        <Trash2 className="h-4 w-4" />
-                    </Button>
+                    {canManageAssignments && row.original.till.actions?.canReassign && (
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={(e) => onEditData(row.original)}
+                            className="h-8 w-8 p-0"
+                            title={row.original.till.actions.reason || 'Reassign till'}
+                        >
+                            <Edit className="h-4 w-4" />
+                        </Button>
+                    )}
+                    {canManageAssignments &&
+                        canDeleteAssignments &&
+                        row.original.till.actions?.canRemoveAssignments && (
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => setAssignmentToRemove(row.original)}
+                                className="h-8 w-8 p-0 text-red-600 hover:bg-red-50 hover:text-red-700"
+                                title={row.original.till.actions.reason || 'Remove assignment'}
+                            >
+                                <Trash2 className="h-4 w-4" />
+                            </Button>
+                        )}
                 </div>
             ),
         },
@@ -113,15 +136,18 @@ const UserTills = ({ user, onBack }: UserTillsProp) => {
 
     const { mutate: removeUserTills } = useRemoveUserTill();
 
-    const handleDelete = (id: string) => {
-        if (id)
-            removeUserTills(id, {
+    const handleDelete = () => {
+        if (assignmentToRemove?.id)
+            removeUserTills(assignmentToRemove.id, {
                 onSuccess: () => {
-                    toast.success('User Till deleted successfully');
+                    toast.success('Assignment removed. Till and financial history were not changed.');
+                    setAssignmentToRemove(null);
                 },
                 onError: (error) => {
-                    // @ts-ignore
-                    toast.error(error?.response.data.message || 'Internal Server Error!');
+                    const apiError = error as typeof error & {
+                        response?: { data?: { message?: string } };
+                    };
+                    toast.error(apiError.response?.data?.message || 'Assignment removal failed.');
                 },
             });
     };
@@ -158,10 +184,12 @@ const UserTills = ({ user, onBack }: UserTillsProp) => {
                                 <ArrowLeft /> Back
                             </Button>
 
-                            <Button onClick={onAddData} className="flex items-center gap-2">
-                                <Plus className="h-4 w-4" />
-                                Assign Till to {user?.firstName}
-                            </Button>
+                            {canManageAssignments && canCreateAssignments && (
+                                <Button onClick={onAddData} className="flex items-center gap-2">
+                                    <Plus className="h-4 w-4" />
+                                    Assign Till to {user?.firstName}
+                                </Button>
+                            )}
                         </div>
                     </div>
                 </DataTable>
@@ -173,10 +201,18 @@ const UserTills = ({ user, onBack }: UserTillsProp) => {
                         userId={user?.id}
                         userType={user?.userType}
                         companyDebtorId={user?.companyDebtorId}
+                        canManageAssignments={canManageAssignments}
                         editData={editData}
                         key={editData?.id || null}
                     />
                 )}
+                <DeleteConfirmation
+                    open={!!assignmentToRemove}
+                    onClose={() => setAssignmentToRemove(null)}
+                    title={`Remove ${assignmentToRemove?.user?.firstName || user.firstName}'s till assignment?`}
+                    description="This removes the assignment only. The till, cash balance, and financial history remain unchanged."
+                    onConfirm={handleDelete}
+                />
             </div>
         </PageLoader>
     );

@@ -21,6 +21,9 @@ import { useDebounce } from '@/modules/common/hooks/usedebounce';
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Check, ChevronsUpDown, Loader2 } from 'lucide-react';
+import { hasPermission } from '@/components/permission-guards';
+import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
+import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 const statusColors: Record<string, string> = {
     ACTIVE: 'bg-green-100 text-green-800',
     INACTIVE: 'bg-yellow-100 text-yellow-800',
@@ -33,6 +36,12 @@ const statusColors: Record<string, string> = {
 const UserSessionsModule = () => {
     const queryClient = useQueryClient();
     const currentUser = useAuthUser((state) => state.user);
+    const userGroupPermissions = useUsersPermissions();
+    const canRevokeSessions = hasPermission(
+        userGroupPermissions,
+        SYSTEM_MODULES.UTILITIES.USER_MONITORING.USER_SESSIONS.code,
+        [SYSTEM_PERMISSIONS.UPDATE],
+    );
     const { filters, handleFilters, pagination, setPagination } =
         useTableFilters<any>({});
     const [statusFilter, setStatusFilter] = useState<string>('');
@@ -176,11 +185,19 @@ const UserSessionsModule = () => {
                 const displayStatus = getDisplayStatus(r);
                 return (
                     <div className="flex items-center justify-center gap-1">
-                        {(displayStatus === 'ACTIVE' || displayStatus === 'INACTIVE') && r.userId !== currentUser?.id && (
-                            <Button size="sm" variant="destructive" onClick={() => handleRevoke(r.id)} disabled={revokeMutation.isPending} className="h-7">
-                                Revoke
-                            </Button>
-                        )}
+                        {canRevokeSessions &&
+                            (displayStatus === 'ACTIVE' || displayStatus === 'INACTIVE') &&
+                            r.userId !== currentUser?.id && (
+                                <Button
+                                    size="sm"
+                                    variant="destructive"
+                                    onClick={() => handleRevoke(r.id)}
+                                    disabled={revokeMutation.isPending}
+                                    className="h-7"
+                                >
+                                    Revoke
+                                </Button>
+                            )}
                     </div>
                 );
             },
