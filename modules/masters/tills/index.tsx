@@ -32,14 +32,15 @@ import { AssignTillDialog, RemoveTillAssignmentDialog, TillAssignmentHistoryDial
 const assignmentNames = (till: TillDetails) =>
     (till.assignments || []).map((assignment) => {
         const user = assignment.user;
-        const name = `${user?.firstName || ''} ${user?.surname || ''}`.trim() || 'Unknown cashier';
+        const name = user?.name || `${user?.firstName || ''} ${user?.surname || ''}`.trim() || 'Unknown cashier';
         return `${name}${user?.staffNumber ? ` · Staff ${user.staffNumber}` : ''}`;
     });
 
 const shiftName = (till: TillDetails) => {
     const shiftUser = till.currentShift?.user || till.currentShift?.cashier || till.currentShift?.assignment?.user;
     if (shiftUser) {
-        const name = `${shiftUser.firstName || ''} ${shiftUser.surname || ''}`.trim() || 'Unknown cashier';
+        const name =
+            shiftUser.name || `${shiftUser.firstName || ''} ${shiftUser.surname || ''}`.trim() || 'Unknown cashier';
         return `${name}${shiftUser.staffNumber ? ` · Staff ${shiftUser.staffNumber}` : ''}`;
     }
     if (till.currentShift) return 'Open shift';
@@ -48,7 +49,7 @@ const shiftName = (till: TillDetails) => {
             .map((shift) => {
                 const user = shift.user || shift.cashier || shift.assignment?.user;
                 return user
-                    ? `${user.firstName || ''} ${user.surname || ''}`.trim() || 'Unknown cashier'
+                    ? user.name || `${user.firstName || ''} ${user.surname || ''}`.trim() || 'Unknown cashier'
                     : 'Open shift';
             })
             .join(', ');
@@ -124,19 +125,30 @@ const TillsList = () => {
     const columns: ColumnDef<TillDetails>[] = [
         {
             accessorKey: 'tillNumber',
+            size: 125,
             header: (data) => <TableHeaderToggle {...data}>Till Number</TableHeaderToggle>,
-            cell: ({ row }) => <div>{row.getValue('tillNumber')}</div>,
+            cell: ({ row }) => (
+                <div className="truncate" title={row.original.tillNumber}>
+                    {row.getValue('tillNumber')}
+                </div>
+            ),
         },
         {
             accessorKey: 'name',
+            size: 150,
             header: (data) => <TableHeaderToggle {...data}>Till Name</TableHeaderToggle>,
             cell: ({ row }) => {
                 const value = row.getValue('name') as string;
-                return <div>{value || 'N/A'}</div>;
+                return (
+                    <div className="truncate" title={value}>
+                        {value || 'N/A'}
+                    </div>
+                );
             },
         },
         {
             id: 'scope',
+            size: 100,
             header: (data) => <TableHeaderToggle {...data}>Scope</TableHeaderToggle>,
             cell: ({ row }) => {
                 const isStore = !!row.original.companyDebtorId;
@@ -153,15 +165,21 @@ const TillsList = () => {
         },
         {
             id: 'companyDebtor',
+            size: 170,
             header: (data) => <TableHeaderToggle {...data}>Store</TableHeaderToggle>,
-            cell: ({ row }) => <div>{row.original.companyDebtor?.name || '—'}</div>,
+            cell: ({ row }) => (
+                <div className="truncate" title={row.original.companyDebtor?.name || undefined}>
+                    {row.original.companyDebtor?.name || '—'}
+                </div>
+            ),
         },
         {
             accessorKey: 'terminalId',
+            size: 180,
             header: (data) => <TableHeaderToggle {...data}>Terminal ID</TableHeaderToggle>,
             cell: ({ row }) => (
-                <div className="flex items-center gap-1">
-                    <span className="max-w-[150px] truncate" title={row.original.terminalId}>
+                <div className="flex min-w-0 items-center gap-1">
+                    <span className="min-w-0 flex-1 truncate" title={row.original.terminalId}>
                         {row.original.terminalId || '—'}
                     </span>
                     {row.original.terminalId && (
@@ -190,11 +208,12 @@ const TillsList = () => {
         },
         {
             id: 'assignedCashier',
+            size: 190,
             header: (data) => <TableHeaderToggle {...data}>Assigned Cashier</TableHeaderToggle>,
             cell: ({ row }) => {
                 const names = assignmentNames(row.original);
                 return names.length ? (
-                    <div className="max-w-[220px] whitespace-normal">
+                    <div className="max-w-full whitespace-normal break-words">
                         {names.map((name, index) => (
                             <div key={`${row.original.id}-assignment-${index}`} className="text-sm">
                                 {name}
@@ -208,9 +227,10 @@ const TillsList = () => {
         },
         {
             id: 'currentUsage',
+            size: 205,
             header: (data) => <TableHeaderToggle {...data}>Current Usage</TableHeaderToggle>,
             cell: ({ row }) => (
-                <div>
+                <div className="max-w-full whitespace-normal break-words">
                     <div>
                         {row.original.currentShift || row.original.openShifts?.length
                             ? shiftName(row.original)
@@ -226,6 +246,7 @@ const TillsList = () => {
         },
         {
             id: 'availability',
+            size: 190,
             header: (data) => <TableHeaderToggle {...data}>Availability</TableHeaderToggle>,
             cell: ({ row }) => {
                 const availability =
@@ -237,19 +258,19 @@ const TillsList = () => {
                     CONFLICT: 'bg-red-50 text-red-700',
                 };
                 return (
-                    <div className="space-y-1">
+                    <div className="space-y-1 whitespace-normal">
                         <span title={row.original.actions?.reason}>
                             <Badge variant="outline" className={variants[availability] || ''}>
                                 {availability}
                             </Badge>
                         </span>
                         {availability === 'IN_USE' && (
-                            <div className="max-w-[180px] text-xs text-amber-800">
+                            <div className="max-w-full break-words text-xs text-amber-800">
                                 Cash-up / handover required before reassignment.
                             </div>
                         )}
                         {availability === 'CONFLICT' && (
-                            <div className="max-w-[180px] text-xs text-red-700">
+                            <div className="max-w-full break-words text-xs text-red-700">
                                 Review and explicitly remove conflicting assignments.
                             </div>
                         )}
@@ -259,9 +280,10 @@ const TillsList = () => {
         },
         {
             id: 'roster',
+            size: 235,
             header: (data) => <TableHeaderToggle {...data}>Roster</TableHeaderToggle>,
             cell: ({ row }) => (
-                <div className="min-w-[170px] space-y-1 text-xs">
+                <div className="max-w-full whitespace-normal break-words text-xs">
                     <div>
                         <span className="font-medium">Current:</span> {rosterNames(row.original.currentRosters)}
                     </div>
@@ -273,6 +295,7 @@ const TillsList = () => {
         },
         {
             accessorKey: 'cashThreshold',
+            size: 150,
             header: (data) => <TableHeaderToggle {...data}>Cash Threshold</TableHeaderToggle>,
             cell: ({ row }) => {
                 const threshold = row.original.cashThreshold;
@@ -287,6 +310,7 @@ const TillsList = () => {
         },
         {
             accessorKey: 'balanceStatus',
+            size: 180,
             header: (data) => <TableHeaderToggle {...data}>Balance</TableHeaderToggle>,
             cell: ({ row }) => {
                 const balance = row.original.balanceStatus;
@@ -298,7 +322,7 @@ const TillsList = () => {
                 if (!balance && !displayValue) return <div className="text-muted-foreground">—</div>;
                 if (balance?.isAboveThreshold) {
                     return (
-                        <Badge variant="outline" className="bg-red-50 text-red-700">
+                        <Badge variant="outline" className="max-w-full whitespace-normal break-words bg-red-50 text-red-700">
                             {displayValue || '—'} · +{currencySymbol}
                             {Number(balance.excess || 0).toLocaleString(undefined, {
                                 minimumFractionDigits: 2,
@@ -308,7 +332,7 @@ const TillsList = () => {
                     );
                 }
                 return (
-                    <Badge variant="outline" className="bg-green-50 text-green-700">
+                    <Badge variant="outline" className="max-w-full whitespace-normal break-words bg-green-50 text-green-700">
                         {displayValue || 'OK'}
                     </Badge>
                 );
@@ -316,9 +340,10 @@ const TillsList = () => {
         },
         {
             id: 'actions',
-            header: ({ column }) => <div className="text-center">Actions</div>,
+            size: 300,
+            header: () => <div className="text-center">Actions</div>,
             cell: ({ row }) => (
-                <div className="flex items-center justify-center gap-1">
+                <div className="flex flex-wrap items-center justify-center gap-1">
                     {canReadAssignments &&
                         (row.original.actions?.canViewAssignments || row.original.actions?.canViewHistory) && (
                             <Button
@@ -544,6 +569,7 @@ const TillsList = () => {
                     query={query}
                     data={tills?.data?.rows || []}
                     columns={columns}
+                    tableClassName="table-fixed min-w-[2175px]"
                     pagination={pagination}
                     setPagination={setPagination}
                     totalRowCount={totalRowCount}

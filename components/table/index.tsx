@@ -27,6 +27,7 @@ type TableContentProps<TData, TQuery> = {
     columns: ColumnDef<TData>[];
     onRowClick?: (row: Row<TData>) => void;
     rowClassName?: (rowData: TData, row: Row<TData>) => string;
+    tableClassName?: string;
     // Shown in place of the default "No results." when the table has no rows.
     emptyMessage?: ReactNode;
 };
@@ -38,6 +39,7 @@ export function TableContent<TData, TQuery>({
     onRowClick,
     rowClassName,
     emptyMessage,
+    tableClassName,
 }: TableContentProps<TData, TQuery>) {
     const isOnline = useNetworkStore((state) => state.online);
     const isLoading = query?.isLoading;
@@ -47,12 +49,20 @@ export function TableContent<TData, TQuery>({
         <div className="rounded-md border">
             {isLoading ? (
                 <>
-                    <Table>
+                    <Table className={tableClassName}>
                         <TableHeader>
                             {table.getHeaderGroups().map((headerGroup) => (
                                 <TableRow key={headerGroup.id}>
                                     {headerGroup.headers.map((header) => (
-                                        <TableHead key={header.id} className="!text-sm">
+                                        <TableHead
+                                            key={header.id}
+                                            className="!text-sm"
+                                            style={
+                                                typeof header.column.columnDef.size === 'number'
+                                                    ? { width: header.column.getSize() }
+                                                    : undefined
+                                            }
+                                        >
                                             {header.isPlaceholder
                                                 ? null
                                                 : flexRender(header.column.columnDef.header, header.getContext())}
@@ -67,12 +77,20 @@ export function TableContent<TData, TQuery>({
             ) : isError ? (
                 <TableError query={query} message="Error fetching items. Please try again." />
             ) : (
-                <Table>
+                <Table className={tableClassName}>
                     <TableHeader>
                         {table.getHeaderGroups().map((headerGroup) => (
                             <TableRow key={headerGroup.id}>
                                 {headerGroup.headers.map((header) => (
-                                    <TableHead key={header.id} className="!text-sm">
+                                    <TableHead
+                                        key={header.id}
+                                        className="!text-sm"
+                                        style={
+                                            typeof header.column.columnDef.size === 'number'
+                                                ? { width: header.column.getSize() }
+                                                : undefined
+                                        }
+                                    >
                                         {header.isPlaceholder
                                             ? null
                                             : flexRender(header.column.columnDef.header, header.getContext())}
@@ -95,7 +113,14 @@ export function TableContent<TData, TQuery>({
                                     onClick={() => onRowClick && onRowClick(row)}
                                 >
                                     {row.getVisibleCells().map((cell) => (
-                                        <TableCell key={cell.id}>
+                                        <TableCell
+                                            key={cell.id}
+                                            style={
+                                                typeof cell.column.columnDef.size === 'number'
+                                                    ? { width: cell.column.getSize() }
+                                                    : undefined
+                                            }
+                                        >
                                             {flexRender(cell.column.columnDef.cell, cell.getContext())}
                                         </TableCell>
                                     ))}

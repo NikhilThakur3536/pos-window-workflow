@@ -143,6 +143,7 @@ interface DataTableProps<TData, TQuery> {
     viewColumns?: boolean;
     children?: ReactNode;
     rowClassName?: (rowData: TData, row: Row<TData>) => string;
+    tableClassName?: string;
     // Replaces the default "No results." row so a screen can explain why the list is
     // empty (e.g. no stock for the selected pricing type) instead of a generic message.
     emptyMessage?: ReactNode;
@@ -170,6 +171,7 @@ export function DataTable<TData, TQuery>({
     globalFilter = '',
     viewColumns = true,
     rowClassName,
+    tableClassName,
     children,
     getRowId,
     emptyMessage,
@@ -237,6 +239,7 @@ export function DataTable<TData, TQuery>({
                 onRowClick={onRowClick}
                 rowClassName={rowClassName}
                 emptyMessage={emptyMessage}
+                tableClassName={tableClassName}
             />
 
             <div className="flex items-center justify-between pb-4">

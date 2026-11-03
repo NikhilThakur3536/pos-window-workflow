@@ -23,7 +23,9 @@ import { getApiKey } from '@/utils/helpers';
 const PAGE_SIZE = 25;
 
 const userName = (user?: TillAssignment['user'] | null) =>
-    user ? `${user.firstName || ''} ${user.surname || ''}`.trim() || 'Unknown cashier' : 'Unknown cashier';
+    user
+        ? user.name || `${user.firstName || ''} ${user.surname || ''}`.trim() || 'Unknown cashier'
+        : 'Unknown cashier';
 
 const tillScope = (till: Pick<TillDetails, 'id' | 'name' | 'tillNumber'> & Partial<TillDetails>) =>
     till.companyDebtorId ? `Store${till.companyDebtor?.name ? ` · ${till.companyDebtor.name}` : ''}` : 'Company';

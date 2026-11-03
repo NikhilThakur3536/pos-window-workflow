@@ -22,13 +22,17 @@ export type FilterProps = {
 
 export interface TillAssignmentUser {
     id: string;
+    name?: string;
     firstName?: string;
     surname?: string;
     staffNumber?: string | number;
+    status?: string;
 }
 
 export interface TillAssignment {
     id: string;
+    tillId?: string;
+    userId?: string;
     user?: TillAssignmentUser | null;
     status?: string;
     createdAt?: string;
@@ -38,6 +42,10 @@ export interface TillAssignment {
 
 export interface TillShift {
     id?: string;
+    tillId?: string;
+    cashierUserId?: string;
+    userSessionId?: string;
+    currentShiftNumber?: number;
     user?: TillAssignmentUser | null;
     assignment?: TillAssignment | null;
     cashier?: TillAssignmentUser | null;
@@ -72,7 +80,11 @@ export interface TillDetails {
     name: string;
     tillNumber: string;
     terminalId: string;
-    timezone: string;
+    timezone?: string;
+    installationId?: string | null;
+    installationRegisteredAt?: string | null;
+    installationRegisteredById?: string | null;
+    terminalRegistrationVersion?: number;
     createdAt: string;
     updatedAt: string;
     status: 'ACTIVE' | 'INACTIVE';
@@ -89,6 +101,7 @@ export interface TillDetails {
     companyDebtor?: {
         id?: string;
         name?: string;
+        accountNumber?: string;
     } | null;
     balanceStatus?: {
         isAboveThreshold: boolean;
