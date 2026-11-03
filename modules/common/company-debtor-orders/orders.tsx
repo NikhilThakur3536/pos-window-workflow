@@ -750,16 +750,18 @@ const CreateOrderDialog = ({ open, onClose, stores, defaultStoreId, isStoreUser 
                                 onSelect={(value) => setSource(String(value || 'MANUAL'))}
                             />
                         </div>
-                        <div className="space-y-1.5">
-                            <Label className="text-sm font-medium">Destination Warehouse</Label>
-                            <SelectPopover
-                                title="Warehouse"
-                                onlyTitle="Use store default"
-                                selectedValue={warehouseId}
-                                options={[{ label: 'Use store default', value: '' }, ...warehouseOptions]}
-                                onSelect={handleWarehouseChange}
-                            />
-                        </div>
+                        {!isStoreUser && (
+                            <div className="space-y-1.5">
+                                <Label className="text-sm font-medium">Destination Warehouse</Label>
+                                <SelectPopover
+                                    title="Warehouse"
+                                    onlyTitle="Use store default"
+                                    selectedValue={warehouseId}
+                                    options={[{ label: 'Use store default', value: '' }, ...warehouseOptions]}
+                                    onSelect={handleWarehouseChange}
+                                />
+                            </div>
+                        )}
                         <div className="space-y-1.5">
                             <Label className="text-sm font-medium">Requested Delivery Date</Label>
                             <Input
