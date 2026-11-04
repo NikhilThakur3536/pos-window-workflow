@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState, type ReactElement } from 'react';
+import { useQueries } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -40,7 +41,9 @@ import {
     type RequestHandoverInput,
 } from '@/api-queries/cash-office';
 import { useAuthUser } from '@/stores/auth-user.store';
-import { useGetTills, type TillDetails } from '@/api-queries/masters/tills';
+import { getTillById, useGetTills, type TillDetails } from '@/api-queries/masters/tills';
+import { apiUrls } from '@/api-queries';
+import { getApiKey } from '@/utils/helpers';
 import {
     CashOfficeStatusBadge,
     CashOfficeHandoverReceiptDialog,
@@ -69,16 +72,41 @@ const TillHandoverModule = () => {
     });
     const configs: CashOfficeConfiguration[] = configsQuery?.data?.data?.rows || [];
 
-    const tillsRes = useGetTills({ limit: 1000, offset: 0 });
+    const tillsRes = useGetTills({
+        ...(isDebtorUser ? { companyDebtorId: myDebtorId } : {}),
+        limit: 1000,
+        offset: 0,
+    });
     const tills: TillDetails[] = tillsRes?.data?.data?.rows || [];
     const activeTills = tills.filter((t) => t.status === 'ACTIVE');
     const tillLabelById = useMemo(() => {
         const map: Record<string, string> = {};
         tills.forEach((t) => {
-            if (t.id) map[t.id] = t.tillNumber ? `${t.name} (${t.tillNumber})` : t.name;
+            const label =
+                t.name && t.tillNumber
+                    ? `${t.name} (${t.tillNumber})`
+                    : t.name || t.tillNumber;
+            if (t.id && label) map[t.id] = label;
         });
         return map;
     }, [tills]);
+    const tillLabelByCashOfficeId = useMemo(() => {
+        const labelCounts: Record<string, { label: string; count: number }> = {};
+        tills.forEach((till) => {
+            if (!till.cashOfficeId) return;
+            const label = tillLabelById[till.id];
+            if (!label) return;
+            const current = labelCounts[till.cashOfficeId];
+            labelCounts[till.cashOfficeId] = current
+                ? { ...current, count: current.count + 1 }
+                : { label, count: 1 };
+        });
+        return Object.fromEntries(
+            Object.entries(labelCounts)
+                .filter(([, value]) => value.count === 1)
+                .map(([cashOfficeId, value]) => [cashOfficeId, value.label]),
+        );
+    }, [tillLabelById, tills]);
 
     const listQuery = useGetCashOfficeHandovers({
         ...(appliedFilters.cashOfficeId ? { cashOfficeId: appliedFilters.cashOfficeId } : {}),
@@ -88,8 +116,43 @@ const TillHandoverModule = () => {
         limit: pagination.pageSize,
         offset: pagination.pageIndex * pagination.pageSize,
     });
+    const refreshHandoverList = async () => {
+        const result = await listQuery.refetch();
+        if (result.isError) {
+            toast.error('The operation completed, but the till handover list could not be refreshed.');
+        }
+    };
     const rows: CashOfficeHandover[] = listQuery?.data?.data?.rows || [];
     const totalRowCount = listQuery?.data?.data?.count || 0;
+    const unresolvedTillIds = useMemo(
+        () =>
+            Array.from(
+                new Set(
+                    rows
+                        .map((handover) => handover.tillId)
+                        .filter((tillId): tillId is string => !!tillId && !tillLabelById[tillId]),
+                ),
+            ),
+        [rows, tillLabelById],
+    );
+    const missingTillQueries = useQueries({
+        queries: unresolvedTillIds.map((tillId) => ({
+            queryKey: [getApiKey(apiUrls.masters.tills), tillId],
+            queryFn: () => getTillById(tillId),
+        })),
+    });
+    const fetchedTillLabelById = useMemo(() => {
+        const map: Record<string, string> = {};
+        unresolvedTillIds.forEach((tillId, index) => {
+            const till = missingTillQueries[index]?.data?.data;
+            if (till?.name) {
+                map[tillId] = till.tillNumber ? `${till.name} (${till.tillNumber})` : till.name;
+            } else if (till?.tillNumber) {
+                map[tillId] = till.tillNumber;
+            }
+        });
+        return map;
+    }, [missingTillQueries, unresolvedTillIds]);
 
     const currentSession = useGetCashOfficeSessionCurrent(appliedFilters.cashOfficeId);
     const openSessionId = currentSession?.data?.data?.status === 'OPEN' ? currentSession.data.data.id : null;
@@ -132,12 +195,13 @@ const TillHandoverModule = () => {
         onSuccess: (data: { success: boolean; message: string }) => void,
     ) => {
         mutate(payload)
-            .then((data) => {
+            .then(async (data) => {
                 if (data?.success === false) {
                     toast.error(data?.message || 'Action failed');
                     return;
                 }
                 onSuccess(data);
+                await refreshHandoverList();
             })
             .catch((error: unknown) => {
                 const info = isApprovalRequiredError(error);
@@ -170,7 +234,7 @@ const TillHandoverModule = () => {
         const payload = { ...meta, approvalToken: token } as Record<string, unknown>;
         delete payload.__action;
         run(payload)
-            .then((data: { success: boolean; message: string }) => {
+            .then(async (data: { success: boolean; message: string }) => {
                 closeApproval();
                 pendingMetaRef.current = null;
                 if (data?.success === false) {
@@ -178,6 +242,7 @@ const TillHandoverModule = () => {
                     return;
                 }
                 toast.success(String(meta.__label || 'Action completed'));
+                await refreshHandoverList();
             })
             .catch((error: unknown) => {
                 const info = isApprovalRequiredError(error);
@@ -219,7 +284,7 @@ const TillHandoverModule = () => {
             clientDocumentId: generateCashOfficeDocumentId('CO-HO'),
         } as RequestHandoverInput;
         requestMut.mutate(payload, {
-            onSuccess: (data) => {
+            onSuccess: async (data) => {
                 if (data?.success === false) {
                     toast.error(data?.message || 'Request failed');
                     return;
@@ -227,6 +292,7 @@ const TillHandoverModule = () => {
                 toast.success('Handover requested');
                 setRequestOpen(false);
                 setRequestForm({ tillId: '', requestType: 'MANUAL', declaredCashAmount: '', declaredChequeAmount: '' });
+                await refreshHandoverList();
             },
             onError: (error) => {
                 // @ts-ignore
@@ -310,7 +376,7 @@ const TillHandoverModule = () => {
         rejectMut.mutate(
             { cashOfficeHandoverId: rejectTarget.id, reason: rejectReason.trim() || undefined },
             {
-                onSuccess: (data) => {
+                onSuccess: async (data) => {
                     if (data?.success === false) {
                         toast.error(data?.message || 'Reject failed');
                         return;
@@ -319,6 +385,7 @@ const TillHandoverModule = () => {
                     setRejectOpen(false);
                     setRejectTarget(null);
                     setRejectReason('');
+                    await refreshHandoverList();
                 },
                 onError: (error) => {
                     // @ts-ignore
@@ -407,7 +474,22 @@ const TillHandoverModule = () => {
 
     const columns: ColumnDef<CashOfficeHandover>[] = [
         { accessorKey: 'receiptNumber', header: 'Receipt', cell: ({ row }) => <div className="font-semibold">{row.original.receiptNumber || row.original.clientDocumentId || '—'}</div> },
-        { accessorKey: 'tillId', header: 'Till', cell: ({ row }) => <div>{row.original.tillId ? tillLabelById[row.original.tillId] || row.original.tillId : '—'}</div> },
+        {
+            accessorKey: 'tillId',
+            header: 'Till',
+            cell: ({ row }) => {
+                const handover = row.original;
+                const tillLabel =
+                    handover.tillName ||
+                    handover.till?.name ||
+                    tillLabelById[handover.tillId || ''] ||
+                    fetchedTillLabelById[handover.tillId || ''] ||
+                    handover.till?.tillNumber ||
+                    tillLabelByCashOfficeId[handover.cashOfficeId || ''] ||
+                    'Till unavailable';
+                return <div>{tillLabel}</div>;
+            },
+        },
         { accessorKey: 'clerkName', header: 'Clerk', cell: ({ row }) => <div>{row.original.clerkName || '—'}</div> },
         {
             accessorKey: 'declaredAmount',

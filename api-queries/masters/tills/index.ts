@@ -176,6 +176,7 @@ export async function getTillById(id: string): Promise<GetTillByIdResponse> {
         await axiosInstance({
             url: apiUrls.masters.tills.get.url,
             method: apiUrls.masters.tills.get.method,
+            data: { id },
         })
     ).data;
 }

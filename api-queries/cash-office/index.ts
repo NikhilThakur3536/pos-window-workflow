@@ -59,7 +59,13 @@ export interface CashOfficeSession {
 export interface CashOfficeHandover {
     id: string;
     cashOfficeSessionId?: string;
+    cashOfficeId?: string | null;
     tillId?: string | null;
+    tillName?: string | null;
+    till?: {
+        name?: string | null;
+        tillNumber?: string | null;
+    } | null;
     shiftId?: string | null;
     requestType?: 'MANUAL' | 'AUTO';
     declaredCashAmount?: number;
