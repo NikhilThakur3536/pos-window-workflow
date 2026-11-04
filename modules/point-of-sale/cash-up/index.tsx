@@ -2,7 +2,14 @@ import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { Eye, Trash2, Plus, ShieldCheck, Edit, Send } from 'lucide-react';
 import { hasPermission } from '@/components/permission-guards';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
@@ -24,11 +31,7 @@ import {
     useSubmitCashUp,
 } from '@/api-queries/till-management/cash-up';
 import { useGetCurrentUserSession } from '@/api-queries/till-session';
-import {
-    shiftHandover,
-    useGetCurrentShift,
-    useRecoverShiftHandover,
-} from '@/api-queries/till-management/shifts';
+import { shiftHandover, useGetCurrentShift, useRecoverShiftHandover } from '@/api-queries/till-management/shifts';
 import { useTillSessionState } from '@/stores/till-session.store';
 import DeleteConfirmation from '@/components/custom-components/DeleteConfirmation';
 import { toast } from 'sonner';
@@ -55,9 +58,7 @@ const CashUpList = () => {
             ? currentShiftPayload
             : currentShiftPayload.shift || currentShiftPayload.currentShift || null
         : null;
-    const currentSessionId =
-        currentSessionQuery.data?.data?.sessionId ||
-        currentSessionQuery.data?.data?.id;
+    const currentSessionId = currentSessionQuery.data?.data?.sessionId || currentSessionQuery.data?.data?.id;
     const currentSessionVerified = currentSessionQuery.isSuccess && !currentSessionQuery.isFetching;
     const currentShiftVerified = currentShiftQuery.isSuccess && !currentShiftQuery.isFetching;
 
@@ -264,14 +265,19 @@ const CashUpList = () => {
     const { data: cashUps, isLoading } = query;
     const access = cashUps?.data?.access;
     const canSeeOtherCashUps = !!access?.canViewAll && canViewAllConfigured;
-    const totalRowCount =
-        typeof access?.canViewAll === 'boolean' ? query?.data?.data?.count || 0 : 0;
+    const totalRowCount = query?.data?.data?.count || 0;
     const visibleCashUps = useMemo(() => {
         const rows = cashUps?.data?.rows || [];
-        if (typeof access?.canViewAll !== 'boolean') return [];
-        if (!access.canViewAll || canSeeOtherCashUps) return rows;
+        if (access?.canViewAll !== true || canSeeOtherCashUps) return rows;
         const ownerUserId = access.ownerUserId || currentUser?.id;
-        return ownerUserId ? rows.filter((item) => item.shift?.cashierUserId === ownerUserId) : [];
+        return ownerUserId
+            ? rows.filter(
+                  (item) =>
+                      item.shift?.cashierUserId === ownerUserId ||
+                      item.submittedById === ownerUserId ||
+                      item.createdById === ownerUserId,
+              )
+            : [];
     }, [access?.canViewAll, access?.ownerUserId, canSeeOtherCashUps, cashUps?.data?.rows, currentUser?.id]);
 
     const formatMoney = (value?: string | number | null) => {
@@ -282,6 +288,11 @@ const CashUpList = () => {
     const declaredTotal = (row: CashUpDetails) => row.declaredTotal ?? row.declaredTotals ?? null;
 
     const expectedTotal = (row: CashUpDetails) => row.expectedTotal ?? row.expectedTotals ?? null;
+
+    const resolution = (row: CashUpDetails) =>
+        row.resolution ||
+        [...new Set((row.varianceActions || []).map((action) => action.resolution).filter(Boolean))].join(', ') ||
+        '—';
 
     const fullName = (user?: CashUpUser | null) => {
         if (!user) return null;
@@ -315,7 +326,16 @@ const CashUpList = () => {
         row.till?.name || row.till?.tillNumber || row.till?.terminalId || row.tillId || 'N/A';
 
     const cashTotal = (row: CashUpDetails) =>
-        (row.denominations || []).reduce((sum, d) => sum + (Number(d.value) || 0), 0);
+        (row.denominations?.length ? row.denominations : row.CashUpDenominations || []).reduce((sum, denomination) => {
+            if (denomination.value !== null && denomination.value !== undefined) {
+                const value = Number(denomination.value);
+                if (Number.isFinite(value)) return sum + value;
+            }
+            const conversionValue = Number(
+                denomination.denomination?.conversionValue || denomination.Denomination?.conversionValue || 0,
+            );
+            return sum + conversionValue * denomination.count;
+        }, 0);
 
     const columns: ColumnDef<CashUpDetails>[] = [
         {
@@ -332,12 +352,12 @@ const CashUpList = () => {
         },
         {
             id: 'cashier',
-            header: (data) => <TableHeaderToggle {...data}>Shift Cashier / Session</TableHeaderToggle>,
+            header: (data) => <TableHeaderToggle {...data}>Cashier / Submitted By</TableHeaderToggle>,
             cell: ({ row }) => {
                 const cashier = row.original.shift?.cashier;
                 const name = cashier
                     ? [cashier.firstName, cashier.lastName || cashier.surname].filter(Boolean).join(' ')
-                    : row.original.shift?.cashierUserId;
+                    : row.original.shift?.cashierUserId || row.original.submittedById || row.original.createdById;
                 return (
                     <div>
                         {name || 'N/A'}
@@ -395,7 +415,7 @@ const CashUpList = () => {
             cell: ({ row }) => <div>{formatMoney(row.original.couponAmount)}</div>,
         },
         {
-            accessorKey: 'expectedTotal',
+            id: 'expectedTotal',
             header: (data) => <TableHeaderToggle {...data}>Expected</TableHeaderToggle>,
             cell: ({ row }) => (
                 <div className="text-right">
@@ -404,7 +424,7 @@ const CashUpList = () => {
             ),
         },
         {
-            accessorKey: 'declaredTotal',
+            id: 'declaredTotal',
             header: (data) => <TableHeaderToggle {...data}>Declared</TableHeaderToggle>,
             cell: ({ row }) => (
                 <div className="text-right">
@@ -418,14 +438,14 @@ const CashUpList = () => {
             cell: ({ row }) => <div className="text-right">{formatMoney(row.original.variance)}</div>,
         },
         {
-            accessorKey: 'totalAmount',
+            id: 'totalAmount',
             header: (data) => <TableHeaderToggle {...data}>Total Counted</TableHeaderToggle>,
             cell: ({ row }) => <div>{formatMoney(String(cashTotal(row.original)))}</div>,
         },
         {
-            accessorKey: 'resolution',
+            id: 'resolution',
             header: (data) => <TableHeaderToggle {...data}>Resolution</TableHeaderToggle>,
-            cell: ({ row }) => <div>{row.original.resolution || '—'}</div>,
+            cell: ({ row }) => <div>{resolution(row.original)}</div>,
         },
         {
             accessorKey: 'status',
@@ -438,10 +458,10 @@ const CashUpList = () => {
                         : status === 'REJECTED'
                           ? 'bg-red-50 text-red-700'
                           : status === 'SUBMITTED' || status === 'PENDING_APPROVAL'
-                              ? 'bg-cyan-50 text-cyan-700'
-                              : status === 'DRAFT'
-                                ? 'bg-blue-50 text-blue-700'
-                                : 'bg-amber-50 text-amber-700';
+                            ? 'bg-cyan-50 text-cyan-700'
+                            : status === 'DRAFT'
+                              ? 'bg-blue-50 text-blue-700'
+                              : 'bg-amber-50 text-amber-700';
                 return (
                     <Badge variant="outline" className={className}>
                         {status || '—'}
@@ -617,12 +637,6 @@ const CashUpList = () => {
         <PageLoader isLoading={isLoading}>
             <div className="space-y-2 p-4">
                 <div className="text-lg font-bold">Cash-Up</div>
-                {cashUps && typeof access?.canViewAll !== 'boolean' && (
-                    <p className="text-sm text-destructive">
-                        Assignment visibility could not be confirmed by the server. Refresh after the backend visibility
-                        update is deployed.
-                    </p>
-                )}
                 <DataTable
                     query={query}
                     data={visibleCashUps}
@@ -695,13 +709,10 @@ const CashUpList = () => {
                                 <p>Till: {platformDisplay(recoveryData)}</p>
                                 <p>
                                     Shift:{' '}
-                                    {recoveryData.shift?.currentShiftNumber ??
-                                        recoveryData.shift?.id ??
-                                        'Missing'}
+                                    {recoveryData.shift?.currentShiftNumber ?? recoveryData.shift?.id ?? 'Missing'}
                                 </p>
                                 <p>
-                                    Approved cash-up: {formatMoney(declaredTotal(recoveryData))} ·{' '}
-                                    {recoveryData.status}
+                                    Approved cash-up: {formatMoney(declaredTotal(recoveryData))} · {recoveryData.status}
                                 </p>
                                 <Input
                                     value={recoveryReason}
@@ -713,11 +724,7 @@ const CashUpList = () => {
                             </div>
                         )}
                         <DialogFooter>
-                            <Button
-                                variant="outline"
-                                onClick={() => setRecoveryData(null)}
-                                disabled={isRecovering}
-                            >
+                            <Button variant="outline" onClick={() => setRecoveryData(null)} disabled={isRecovering}>
                                 Cancel
                             </Button>
                             <Button

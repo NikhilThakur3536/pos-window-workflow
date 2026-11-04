@@ -47,8 +47,11 @@ function SelectContent({
     className,
     children,
     position = 'popper',
+    footer,
     ...props
-}: React.ComponentProps<typeof SelectPrimitive.Content>) {
+}: React.ComponentProps<typeof SelectPrimitive.Content> & {
+    footer?: React.ReactNode;
+}) {
     return (
         <SelectPrimitive.Portal>
             <SelectPrimitive.Content
@@ -72,6 +75,7 @@ function SelectContent({
                 >
                     {children}
                 </SelectPrimitive.Viewport>
+                {footer}
                 <SelectScrollDownButton />
             </SelectPrimitive.Content>
         </SelectPrimitive.Portal>

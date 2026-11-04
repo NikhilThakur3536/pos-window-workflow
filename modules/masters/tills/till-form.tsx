@@ -28,8 +28,9 @@ import { useGetCashOfficeConfigurations } from '@/api-queries/cash-office';
 import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { toast } from 'sonner';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
-import { Copy } from 'lucide-react';
+import { Copy, Info } from 'lucide-react';
 import { getTerminalErrorMessage } from '@/utils/terminal-errors';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 
 interface TillFormProps {
     open: boolean;
@@ -343,8 +344,28 @@ const TillForm = ({ open, editData, onClose, canAssignNow, onAssignNow }: TillFo
                                 )}
 
                                 <div className="flex items-start gap-4">
-                                    <Label htmlFor="cashThreshold" className="mt-2 min-w-[120px] text-sm font-medium">
-                                        Cash Threshold :
+                                    <Label
+                                        htmlFor="cashThreshold"
+                                        className="mt-2 flex min-w-[190px] items-center gap-1 text-sm font-medium"
+                                    >
+                                        Till Cash Limit
+                                        <TooltipProvider>
+                                            <Tooltip>
+                                                <TooltipTrigger asChild>
+                                                    <button
+                                                        type="button"
+                                                        aria-label="Till Cash Limit information"
+                                                        className="text-muted-foreground hover:text-foreground"
+                                                    >
+                                                        <Info className="size-4" />
+                                                    </button>
+                                                </TooltipTrigger>
+                                                <TooltipContent className="max-w-xs">
+                                                    Cash deposited in this till reaching this limit triggers a cash
+                                                    handover.
+                                                </TooltipContent>
+                                            </Tooltip>
+                                        </TooltipProvider>
                                     </Label>
                                     <div className="flex-1">
                                         <FormField
@@ -543,9 +564,27 @@ const TillForm = ({ open, editData, onClose, canAssignNow, onAssignNow }: TillFo
                                     <div className="flex items-start gap-4">
                                         <Label
                                             htmlFor="debtorReceiptCashThreshold"
-                                            className="mt-2 min-w-[120px] text-sm font-medium"
+                                            className="mt-2 flex min-w-[190px] items-center gap-1 text-sm font-medium"
                                         >
-                                            Cash Threshold <MandatoryField />
+                                            Debtor Receipt Limit <MandatoryField />
+                                            <TooltipProvider>
+                                                <Tooltip>
+                                                    <TooltipTrigger asChild>
+                                                        <button
+                                                            type="button"
+                                                            aria-label="Debtor Receipt Limit information"
+                                                            className="text-muted-foreground hover:text-foreground"
+                                                        >
+                                                            <Info className="size-4" />
+                                                        </button>
+                                                    </TooltipTrigger>
+                                                    <TooltipContent className="max-w-xs">
+                                                        Controls routing of cash payments received from debtors. A Cash
+                                                        Office handover occurs according to the configured receipt cash
+                                                        mode.
+                                                    </TooltipContent>
+                                                </Tooltip>
+                                            </TooltipProvider>
                                         </Label>
                                         <div className="min-w-0 flex-1">
                                             <FormField

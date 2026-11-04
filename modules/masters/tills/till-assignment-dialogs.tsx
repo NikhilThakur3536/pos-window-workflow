@@ -234,7 +234,39 @@ export function AssignTillDialog({ till, open, onClose, onRefreshRequired }: Ass
                                         placeholder={eligibleQuery.isLoading ? 'Loading cashiers…' : 'Select a cashier'}
                                     />
                                 </SelectTrigger>
-                                <SelectContent>
+                                <SelectContent
+                                    footer={
+                                        <div className="bg-popover flex items-center justify-between gap-2 border-t px-2 py-2">
+                                            <span className="text-muted-foreground text-xs">
+                                                {eligibleQuery.data?.data.count || 0} cashiers
+                                            </span>
+                                            <div className="flex gap-2">
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    disabled={page === 0 || eligibleQuery.isFetching}
+                                                    onClick={() => setPage((currentPage) => currentPage - 1)}
+                                                >
+                                                    Previous
+                                                </Button>
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    disabled={
+                                                        (page + 1) * PAGE_SIZE >=
+                                                            (eligibleQuery.data?.data.count || 0) ||
+                                                        eligibleQuery.isFetching
+                                                    }
+                                                    onClick={() => setPage((currentPage) => currentPage + 1)}
+                                                >
+                                                    Next
+                                                </Button>
+                                            </div>
+                                        </div>
+                                    }
+                                >
                                     {eligibleUsers.map((user) => {
                                         const currentAssignment = user.assignments?.find(
                                             (assignment) => assignment.id === user.expectedUserAssignmentId,
@@ -264,29 +296,6 @@ export function AssignTillDialog({ till, open, onClose, onRefreshRequired }: Ass
                             {eligibleUsers.length === 0 && !eligibleQuery.isLoading && !eligibleQuery.isError && (
                                 <p className="text-muted-foreground text-sm">No eligible cashiers found.</p>
                             )}
-                            <div className="text-muted-foreground flex items-center justify-between text-xs">
-                                <span>{eligibleQuery.data?.data.count || 0} cashiers</span>
-                                <div className="flex gap-2">
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="sm"
-                                        disabled={page === 0}
-                                        onClick={() => setPage(page - 1)}
-                                    >
-                                        Previous
-                                    </Button>
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="sm"
-                                        disabled={(page + 1) * PAGE_SIZE >= (eligibleQuery.data?.data.count || 0)}
-                                        onClick={() => setPage(page + 1)}
-                                    >
-                                        Next
-                                    </Button>
-                                </div>
-                            </div>
                         </div>
 
                         {selectedUser?.reason && (

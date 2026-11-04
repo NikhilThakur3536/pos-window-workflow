@@ -23,11 +23,14 @@ const CashUpViewDialog = ({ data, onClose }: CashUpViewDialogProps) => {
 
     const fullName = (user?: CashUpUser | null) => {
         if (!user) return null;
-        return [user.firstName, user.lastName].filter(Boolean).join(' ') || user.id;
+        return [user.firstName, user.lastName || user.surname].filter(Boolean).join(' ') || user.id;
     };
 
-    const total = (data?.denominations || []).reduce((sum, d) => {
-        if (d.value) return sum + (Number(d.value) || 0);
+    const denominations = data?.denominations?.length ? data.denominations : data?.CashUpDenominations || [];
+    const total = denominations.reduce((sum, d) => {
+        if (d.value !== null && d.value !== undefined && Number.isFinite(Number(d.value))) {
+            return sum + Number(d.value);
+        }
         const conv = Number(d.denomination?.conversionValue || d.Denomination?.conversionValue || 0) || 0;
         return sum + conv * d.count;
     }, 0);
@@ -73,7 +76,7 @@ const CashUpViewDialog = ({ data, onClose }: CashUpViewDialogProps) => {
                             </div>
                             <div>
                                 <span className="text-muted-foreground">Status: </span>
-                                <span>{data.shift?.status || data.status || 'N/A'}</span>
+                                <span>{data.status || 'N/A'}</span>
                             </div>
                             <div>
                                 <span className="text-muted-foreground">Expected: </span>
@@ -102,12 +105,12 @@ const CashUpViewDialog = ({ data, onClose }: CashUpViewDialogProps) => {
                         </div>
 
                         <div className="max-h-72 space-y-2 overflow-y-auto rounded-md border p-3">
-                            {(data.denominations || []).length === 0 && (
+                            {denominations.length === 0 && (
                                 <div className="text-muted-foreground text-center text-sm">
                                     No denominations recorded.
                                 </div>
                             )}
-                            {(data.denominations || []).map((d, idx) => (
+                            {denominations.map((d, idx) => (
                                 <div
                                     key={d.id || idx}
                                     className="flex items-center justify-between border-b pb-2 last:border-0"
@@ -136,13 +139,26 @@ const CashUpViewDialog = ({ data, onClose }: CashUpViewDialogProps) => {
                                             className="flex items-center justify-between border-b pb-2 text-sm last:border-0"
                                         >
                                             <div>
-                                                <div className="font-medium">{action.type || 'Action'}</div>
-                                                <div className="text-muted-foreground">{action.reason || ''}</div>
+                                                <div className="font-medium">
+                                                    {action.tenderType || action.type || 'Action'}
+                                                </div>
+                                                <div className="text-muted-foreground">
+                                                    {action.notes || action.reason || action.resolution || ''}
+                                                </div>
+                                                <div className="text-muted-foreground">
+                                                    Expected {formatMoney(action.expected)} · Declared{' '}
+                                                    {formatMoney(action.declared)} · Variance{' '}
+                                                    {formatMoney(action.variance)}
+                                                </div>
                                             </div>
                                             <div className="text-right">
-                                                <div>{action.resolved ? 'Resolved' : 'Pending'}</div>
+                                                <div>
+                                                    {action.resolution || (action.resolved ? 'Resolved' : 'Pending')}
+                                                </div>
                                                 <div className="text-muted-foreground">
-                                                    {action.resolvedBy ? fullName(action.resolvedBy) : '—'}
+                                                    {action.resolvedBy
+                                                        ? fullName(action.resolvedBy)
+                                                        : action.resolvedById || '—'}
                                                 </div>
                                             </div>
                                         </div>

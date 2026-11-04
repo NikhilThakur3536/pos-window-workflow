@@ -14,7 +14,9 @@ export type FilterProps = {
     limit?: number;
     offset?: number;
     search?: string;
-    status?: string;
+    status?: 'ALL' | 'ACTIVE' | 'INACTIVE';
+    assignmentStatus?: 'ALL' | 'ASSIGNED' | 'UNASSIGNED';
+    shiftStatus?: 'ALL' | 'OPEN' | 'NO_OPEN_SHIFT';
     scope?: 'ALL' | 'COMPANY' | 'STORE';
     companyDebtorId?: string;
     assignedUserId?: string;
@@ -132,7 +134,8 @@ export interface GetTillResponse {
 }
 
 export async function getTills(props: FilterProps): Promise<GetTillResponse> {
-    const { limit, offset, search, status, scope, companyDebtorId, assignedUserId } = props;
+    const { limit, offset, search, status, assignmentStatus, shiftStatus, scope, companyDebtorId, assignedUserId } =
+        props;
     return (
         await axiosInstance({
             url: apiUrls.masters.tills.list.url,
@@ -140,9 +143,11 @@ export async function getTills(props: FilterProps): Promise<GetTillResponse> {
             data: {
                 limit,
                 offset,
+                search: search || '',
                 filters: {
-                    search: search || '',
-                    ...(status ? { status } : {}),
+                    ...(status && status !== 'ALL' ? { status } : {}),
+                    ...(assignmentStatus && assignmentStatus !== 'ALL' ? { assignmentStatus } : {}),
+                    ...(shiftStatus && shiftStatus !== 'ALL' ? { shiftStatus } : {}),
                     ...(scope && scope !== 'ALL' ? { scope } : {}),
                     ...(companyDebtorId ? { companyDebtorId } : {}),
                     ...(assignedUserId ? { assignedUserId } : {}),

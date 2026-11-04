@@ -93,6 +93,9 @@ const TillsList = () => {
     const initialFilters = {
         search: '',
         scope: 'ALL' as FilterProps['scope'],
+        status: 'ALL' as FilterProps['status'],
+        assignmentStatus: 'ALL' as FilterProps['assignmentStatus'],
+        shiftStatus: 'ALL' as FilterProps['shiftStatus'],
     };
 
     const {
@@ -111,6 +114,9 @@ const TillsList = () => {
         offset: pagination.pageIndex * pagination.pageSize,
         ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
         scope: appliedFilters?.scope || 'ALL',
+        status: appliedFilters?.status || 'ALL',
+        assignmentStatus: appliedFilters?.assignmentStatus || 'ALL',
+        shiftStatus: appliedFilters?.shiftStatus || 'ALL',
         ...(appliedFilters?.companyDebtorId ? { companyDebtorId: appliedFilters.companyDebtorId } : {}),
         ...(appliedFilters?.assignedUserId ? { assignedUserId: appliedFilters.assignedUserId } : {}),
     });
@@ -632,6 +638,54 @@ const TillsList = () => {
                                     </SelectContent>
                                 </Select>
                             )}
+                            <Select
+                                value={filters.status || 'ALL'}
+                                onValueChange={(value) =>
+                                    setFilters({ ...filters, status: value as FilterProps['status'] })
+                                }
+                            >
+                                <SelectTrigger className="h-9 w-[140px]">
+                                    <SelectValue placeholder="Till Status" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="ALL">All Till Statuses</SelectItem>
+                                    <SelectItem value="ACTIVE">Active</SelectItem>
+                                    <SelectItem value="INACTIVE">Inactive</SelectItem>
+                                </SelectContent>
+                            </Select>
+                            <Select
+                                value={filters.assignmentStatus || 'ALL'}
+                                onValueChange={(value) =>
+                                    setFilters({
+                                        ...filters,
+                                        assignmentStatus: value as FilterProps['assignmentStatus'],
+                                    })
+                                }
+                            >
+                                <SelectTrigger className="h-9 w-[140px]">
+                                    <SelectValue placeholder="Assignment" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="ALL">All Assignments</SelectItem>
+                                    <SelectItem value="ASSIGNED">Assigned</SelectItem>
+                                    <SelectItem value="UNASSIGNED">Unassigned</SelectItem>
+                                </SelectContent>
+                            </Select>
+                            <Select
+                                value={filters.shiftStatus || 'ALL'}
+                                onValueChange={(value) =>
+                                    setFilters({ ...filters, shiftStatus: value as FilterProps['shiftStatus'] })
+                                }
+                            >
+                                <SelectTrigger className="h-9 w-[140px]">
+                                    <SelectValue placeholder="Shift" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="ALL">All Shifts</SelectItem>
+                                    <SelectItem value="OPEN">Open</SelectItem>
+                                    <SelectItem value="NO_OPEN_SHIFT">No Open Shift</SelectItem>
+                                </SelectContent>
+                            </Select>
                             <FilterActionButtons
                                 onApplyFilters={handleApplyFilters}
                                 onClearClick={handleClearSearch}

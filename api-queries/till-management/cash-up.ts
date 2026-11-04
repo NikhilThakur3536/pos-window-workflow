@@ -65,6 +65,21 @@ export type CashUpUser = {
 
 export type CashUpVarianceAction = {
     id?: string;
+    cashUpId?: string;
+    tenderType?: string;
+    expected?: string | number | null;
+    declared?: string | number | null;
+    variance?: string | number | null;
+    reasonId?: string | null;
+    notes?: string | null;
+    approvalRequestId?: string | null;
+    resolution?: string | null;
+    resolvedById?: string | null;
+    resolvedAt?: string | null;
+    companyId?: string;
+    domainId?: string;
+    createdAt?: string;
+    updatedAt?: string;
     type?: string;
     amount?: string | number;
     reason?: string;
@@ -81,6 +96,13 @@ export type CashUpDetails = {
     companyDebtorId?: string;
     companyWarehouseId?: string | null;
     cashUpDate: string;
+    createdById?: string | null;
+    submittedById?: string | null;
+    submittedAt?: string | null;
+    approvedById?: string | null;
+    approvedAt?: string | null;
+    rejectedById?: string | null;
+    rejectedAt?: string | null;
     discountAmount?: string | null;
     couponAmount?: string | null;
     cashFloat?: string | null;
