@@ -811,17 +811,23 @@ const LoginPage: NextPageWithLayout = () => {
     // Helper: shared "what happens after we have a token + user" logic, used by
     // both the normal password login (onSubmit) and fingerprint login below, so
     // an admin still gets the company-selection dialog either way.
-    const completeLogin = async (loginData: UserLoginResponse['data']) => {
+    const completeLogin = async (loginData: UserLoginResponse['data'], posLogin = true) => {
         const { user, token, sessionExpiresAt, expiryAt } = loginData;
+        const isAdmin = user.companyUserGroups?.[0]?.group?.name?.toLowerCase() === 'admin';
+        if (!posLogin && !isAdmin) {
+            toast.error('Management sign in is only available to administrators.');
+            return;
+        }
+
         const configuredTerminalId = getConfiguredTerminalId();
-        if (IS_ELECTRON_BUILD && !configuredTerminalId) {
+        if (posLogin && IS_ELECTRON_BUILD && !configuredTerminalId) {
             toast.error('Complete EXE Terminal Setup before logging in.');
             setShowTerminalId(true);
             return;
         }
 
         const terminalId = loginData.terminalId?.trim() || '';
-        if (!terminalId) {
+        if (posLogin && !terminalId) {
             toast.error(
                 getTerminalErrorMessage(
                     loginData.message || 'TERMINAL_NOT_ASSIGNED',
@@ -830,24 +836,22 @@ const LoginPage: NextPageWithLayout = () => {
             );
             return;
         }
-        if (IS_ELECTRON_BUILD && terminalId !== configuredTerminalId) {
+        if (posLogin && IS_ELECTRON_BUILD && terminalId !== configuredTerminalId) {
             toast.error(
                 'TERMINAL_INSTALLATION_MISMATCH: The login terminal does not match this EXE installation. Ask an admin to correct the registration.',
             );
             return;
         }
-
         const loggedInUser = {
             ...user,
-            terminalId,
+            ...(terminalId ? { terminalId } : {}),
             sessionId: loginData.sessionId,
             clientType: loginData.clientType || LOGIN_CLIENT_TYPE,
             installationId: loginData.installationId || (IS_ELECTRON_BUILD ? getOrCreateInstallationId() : undefined),
             eligibleTills: loginData.eligibleTills || [],
             rosterAssignmentId: loginData.rosterAssignmentId,
         };
-        const isAdmin = user.companyUserGroups?.[0]?.group?.name?.toLowerCase() === 'admin';
-        if (!isAdmin && loggedInUser.eligibleTills?.length !== 1) {
+        if (posLogin && !isAdmin && loggedInUser.eligibleTills?.length !== 1) {
             toast.error(
                 getTerminalErrorMessage(
                     loginData.message ||
@@ -862,7 +866,7 @@ const LoginPage: NextPageWithLayout = () => {
 
         if (isAdmin) {
             setLoggedInData({
-                data: { ...loginData, user: loggedInUser, terminalId },
+                data: { ...loginData, user: loggedInUser, ...(terminalId ? { terminalId } : {}) },
                 success: true,
             });
             setIsDialogOpen(true);
@@ -887,16 +891,16 @@ const LoginPage: NextPageWithLayout = () => {
         router.push('/');
     };
 
-    const onSubmit = (values: LoginSchema) => {
+    const submitLogin = (values: LoginSchema, posLogin: boolean) => {
         const configuredTerminalId = getConfiguredTerminalId();
-        if (IS_ELECTRON_BUILD && !configuredTerminalId) {
+        if (posLogin && IS_ELECTRON_BUILD && !configuredTerminalId) {
             toast.error('Complete EXE Terminal Setup before logging in.');
             setShowTerminalId(true);
             return;
         }
 
         const requestHeaders: Record<string, string> = { 'X-Client-Type': LOGIN_CLIENT_TYPE };
-        if (LOGIN_CLIENT_TYPE === 'DESKTOP') {
+        if (posLogin && LOGIN_CLIENT_TYPE === 'DESKTOP') {
             const installationId = getOrCreateInstallationId();
             if (!installationId) {
                 toast.error('TERMINAL_INSTALLATION_REQUIRED: Restart the EXE to create its persistent installation ID.');
@@ -906,9 +910,9 @@ const LoginPage: NextPageWithLayout = () => {
             requestHeaders['X-Installation-Id'] = installationId;
         }
 
-        return loginFn.mutate({ ...values, posLogin: true, requestHeaders }, {
+        return loginFn.mutate({ ...values, posLogin, requestHeaders }, {
             onSuccess: async (data) => {
-                await completeLogin({ ...data.data, message: data.data.message || data.message });
+                await completeLogin({ ...data.data, message: data.data.message || data.message }, posLogin);
             },
             onError: (error) => {
                 const apiError = error as typeof error & {
@@ -923,6 +927,8 @@ const LoginPage: NextPageWithLayout = () => {
             },
         });
     };
+
+    const onSubmit = (values: LoginSchema) => submitLogin(values, true);
 
     const [isDialogOpen, setIsDialogOpen] = useState(false);
 
@@ -943,7 +949,7 @@ const LoginPage: NextPageWithLayout = () => {
 
             // Fetch and persist company context after admin finalizes company selection
             await fetchAndStoreCompanyContext(company?.id);
-            await syncActiveTillSession();
+            if (user.terminalId) await syncActiveTillSession();
 
             router.push('/');
         }
@@ -1129,9 +1135,20 @@ const LoginPage: NextPageWithLayout = () => {
                             <Button
                                 type="submit"
                                 className="w-full bg-blue-600 py-2.5 font-medium text-white hover:bg-blue-700"
+                                disabled={loginFn.isPending}
                             >
                                 {loginFn.isPending && <Loader2 className="size-4 animate-spin" />}
-                                Sign In
+                                POS Sign In
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                className="w-full"
+                                disabled={loginFn.isPending}
+                                onClick={form.handleSubmit((values) => submitLogin(values, false))}
+                            >
+                                {loginFn.isPending && <Loader2 className="size-4 animate-spin" />}
+                                Admin Management Sign In
                             </Button>
 
                             {/* Fingerprint login - same page, no separate button component */}

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Copy, Edit, Eye, Trash2, Plus, RotateCcw, UserPlus, UserRoundMinus } from 'lucide-react';
+import { Copy, Edit, Eye, Info, Trash2, Plus, RotateCcw, UserPlus, UserRoundMinus } from 'lucide-react';
 import { useAuthUser } from '@/stores/auth-user.store';
 import TillForm from './till-form';
 import { TableHeaderToggle } from '@/components/table';
@@ -28,6 +28,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Label } from '@/components/ui/label';
 import { getTerminalErrorMessage } from '@/utils/terminal-errors';
 import { AssignTillDialog, RemoveTillAssignmentDialog, TillAssignmentHistoryDialog } from './till-assignment-dialogs';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 
 const assignmentNames = (till: TillDetails) =>
     (till.assignments || []).map((assignment) => {
@@ -62,12 +63,14 @@ const rosterNames = (rosters: TillDetails['currentRosters']) =>
         ? rosters
               .map((roster) => {
                   const user = roster.user || roster.cashier;
-                  const name = user ? `${user.firstName || ''} ${user.surname || ''}`.trim() : 'Scheduled cashier';
+                  const name = user
+                      ? user.name || `${user.firstName || ''} ${user.surname || ''}`.trim() || 'Scheduled cashier'
+                      : 'Scheduled cashier';
                   const time = roster.startAt || roster.startTime || roster.date;
                   return `${name}${time ? ` · ${new Date(time).toLocaleString()}` : ''}`;
               })
               .join(', ')
-        : '—';
+        : 'Not scheduled';
 
 const TillsList = () => {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
@@ -213,7 +216,7 @@ const TillsList = () => {
             cell: ({ row }) => {
                 const names = assignmentNames(row.original);
                 return names.length ? (
-                    <div className="max-w-full whitespace-normal break-words">
+                    <div className="max-w-full break-words whitespace-normal">
                         {names.map((name, index) => (
                             <div key={`${row.original.id}-assignment-${index}`} className="text-sm">
                                 {name}
@@ -230,7 +233,7 @@ const TillsList = () => {
             size: 205,
             header: (data) => <TableHeaderToggle {...data}>Current Usage</TableHeaderToggle>,
             cell: ({ row }) => (
-                <div className="max-w-full whitespace-normal break-words">
+                <div className="max-w-full break-words whitespace-normal">
                     <div>
                         {row.original.currentShift || row.original.openShifts?.length
                             ? shiftName(row.original)
@@ -265,12 +268,12 @@ const TillsList = () => {
                             </Badge>
                         </span>
                         {availability === 'IN_USE' && (
-                            <div className="max-w-full break-words text-xs text-amber-800">
+                            <div className="max-w-full text-xs break-words text-amber-800">
                                 Cash-up / handover required before reassignment.
                             </div>
                         )}
                         {availability === 'CONFLICT' && (
-                            <div className="max-w-full break-words text-xs text-red-700">
+                            <div className="max-w-full text-xs break-words text-red-700">
                                 Review and explicitly remove conflicting assignments.
                             </div>
                         )}
@@ -280,15 +283,38 @@ const TillsList = () => {
         },
         {
             id: 'roster',
-            size: 235,
-            header: (data) => <TableHeaderToggle {...data}>Roster</TableHeaderToggle>,
+            size: 250,
+            header: (data) => (
+                <div className="flex items-center gap-1">
+                    <TableHeaderToggle {...data}>Staff Schedule</TableHeaderToggle>
+                    <TooltipProvider>
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <button
+                                    type="button"
+                                    aria-label="Staff Schedule information"
+                                    className="text-muted-foreground hover:text-foreground"
+                                >
+                                    <Info className="size-4" />
+                                </button>
+                            </TooltipTrigger>
+                            <TooltipContent className="max-w-xs">
+                                <p>Shows who is scheduled to use this till now and next.</p>
+                                <p className="mt-1">Current → Now</p>
+                                <p>Upcoming → Next</p>
+                                <p>— → Not scheduled</p>
+                            </TooltipContent>
+                        </Tooltip>
+                    </TooltipProvider>
+                </div>
+            ),
             cell: ({ row }) => (
-                <div className="max-w-full whitespace-normal break-words text-xs">
+                <div className="max-w-full text-xs break-words whitespace-normal">
                     <div>
-                        <span className="font-medium">Current:</span> {rosterNames(row.original.currentRosters)}
+                        <span className="font-medium">Now:</span> {rosterNames(row.original.currentRosters)}
                     </div>
                     <div>
-                        <span className="font-medium">Upcoming:</span> {rosterNames(row.original.upcomingRosters)}
+                        <span className="font-medium">Next:</span> {rosterNames(row.original.upcomingRosters)}
                     </div>
                 </div>
             ),
@@ -322,7 +348,10 @@ const TillsList = () => {
                 if (!balance && !displayValue) return <div className="text-muted-foreground">—</div>;
                 if (balance?.isAboveThreshold) {
                     return (
-                        <Badge variant="outline" className="max-w-full whitespace-normal break-words bg-red-50 text-red-700">
+                        <Badge
+                            variant="outline"
+                            className="max-w-full bg-red-50 break-words whitespace-normal text-red-700"
+                        >
                             {displayValue || '—'} · +{currencySymbol}
                             {Number(balance.excess || 0).toLocaleString(undefined, {
                                 minimumFractionDigits: 2,
@@ -332,7 +361,10 @@ const TillsList = () => {
                     );
                 }
                 return (
-                    <Badge variant="outline" className="max-w-full whitespace-normal break-words bg-green-50 text-green-700">
+                    <Badge
+                        variant="outline"
+                        className="max-w-full bg-green-50 break-words whitespace-normal text-green-700"
+                    >
                         {displayValue || 'OK'}
                     </Badge>
                 );
