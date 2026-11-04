@@ -700,7 +700,7 @@ import { useAuthUser } from '@/stores/auth-user.store';
 import type { NextPageWithLayout } from '@/types/next-page.types';
 import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { clearDB } from '@/offline/db';
-import { Loader2, Fingerprint } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 // import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -808,40 +808,15 @@ const LoginPage: NextPageWithLayout = () => {
         }
     };
 
-    // Helper: shared "what happens after we have a token + user" logic, used by
-    // both the normal password login (onSubmit) and fingerprint login below, so
-    // an admin still gets the company-selection dialog either way.
-    const completeLogin = async (loginData: UserLoginResponse['data'], posLogin = true) => {
-        const { user, token, sessionExpiresAt, expiryAt } = loginData;
+    const completeLogin = async (loginData: UserLoginResponse['data']) => {
+        const { user } = loginData;
         const isAdmin = user.companyUserGroups?.[0]?.group?.name?.toLowerCase() === 'admin';
-        if (!posLogin && !isAdmin) {
+        if (!isAdmin) {
             toast.error('Management sign in is only available to administrators.');
             return;
         }
 
-        const configuredTerminalId = getConfiguredTerminalId();
-        if (posLogin && IS_ELECTRON_BUILD && !configuredTerminalId) {
-            toast.error('Complete EXE Terminal Setup before logging in.');
-            setShowTerminalId(true);
-            return;
-        }
-
         const terminalId = loginData.terminalId?.trim() || '';
-        if (posLogin && !terminalId) {
-            toast.error(
-                getTerminalErrorMessage(
-                    loginData.message || 'TERMINAL_NOT_ASSIGNED',
-                    'POS access is blocked because no terminal was resolved.',
-                ),
-            );
-            return;
-        }
-        if (posLogin && IS_ELECTRON_BUILD && terminalId !== configuredTerminalId) {
-            toast.error(
-                'TERMINAL_INSTALLATION_MISMATCH: The login terminal does not match this EXE installation. Ask an admin to correct the registration.',
-            );
-            return;
-        }
         const loggedInUser = {
             ...user,
             ...(terminalId ? { terminalId } : {}),
@@ -851,68 +826,19 @@ const LoginPage: NextPageWithLayout = () => {
             eligibleTills: loginData.eligibleTills || [],
             rosterAssignmentId: loginData.rosterAssignmentId,
         };
-        if (posLogin && !isAdmin && loggedInUser.eligibleTills?.length !== 1) {
-            toast.error(
-                getTerminalErrorMessage(
-                    loginData.message ||
-                        (loggedInUser.eligibleTills?.length
-                            ? 'TERMINAL_ASSIGNMENT_AMBIGUOUS'
-                            : 'TERMINAL_NOT_ASSIGNED'),
-                ),
-            );
-            return;
-        }
         useTillSessionState.getState().clearTillSession();
 
-        if (isAdmin) {
-            setLoggedInData({
-                data: { ...loginData, user: loggedInUser, ...(terminalId ? { terminalId } : {}) },
-                success: true,
-            });
-            setIsDialogOpen(true);
-            return;
-        }
-
-        localStorage.setItem(AUTH_TOKEN_KEY, token);
-        authStore.login(
-            {
-                ...loggedInUser,
-                token,
-            },
-            user.currency,
-            sessionExpiresAt || expiryAt,
-        );
-
-        authStore.setCompany(user.company);
-
-        await fetchAndStoreCompanyContext(user.company?.id);
-        await syncActiveTillSession();
-
-        router.push('/');
+        setLoggedInData({
+            data: { ...loginData, user: loggedInUser, ...(terminalId ? { terminalId } : {}) },
+            success: true,
+        });
+        setIsDialogOpen(true);
     };
 
-    const submitLogin = (values: LoginSchema, posLogin: boolean) => {
-        const configuredTerminalId = getConfiguredTerminalId();
-        if (posLogin && IS_ELECTRON_BUILD && !configuredTerminalId) {
-            toast.error('Complete EXE Terminal Setup before logging in.');
-            setShowTerminalId(true);
-            return;
-        }
-
-        const requestHeaders: Record<string, string> = { 'X-Client-Type': LOGIN_CLIENT_TYPE };
-        if (posLogin && LOGIN_CLIENT_TYPE === 'DESKTOP') {
-            const installationId = getOrCreateInstallationId();
-            if (!installationId) {
-                toast.error('TERMINAL_INSTALLATION_REQUIRED: Restart the EXE to create its persistent installation ID.');
-                return;
-            }
-            requestHeaders['Terminal-Id'] = configuredTerminalId;
-            requestHeaders['X-Installation-Id'] = installationId;
-        }
-
-        return loginFn.mutate({ ...values, posLogin, requestHeaders }, {
+    const submitManagementLogin = (values: LoginSchema) => {
+        return loginFn.mutate({ ...values, posLogin: false, requestHeaders: { 'X-Client-Type': LOGIN_CLIENT_TYPE } }, {
             onSuccess: async (data) => {
-                await completeLogin({ ...data.data, message: data.data.message || data.message }, posLogin);
+                await completeLogin({ ...data.data, message: data.data.message || data.message });
             },
             onError: (error) => {
                 const apiError = error as typeof error & {
@@ -928,7 +854,7 @@ const LoginPage: NextPageWithLayout = () => {
         });
     };
 
-    const onSubmit = (values: LoginSchema) => submitLogin(values, true);
+    const onSubmit = (values: LoginSchema) => submitManagementLogin(values);
 
     const [isDialogOpen, setIsDialogOpen] = useState(false);
 
@@ -959,67 +885,6 @@ const LoginPage: NextPageWithLayout = () => {
     useEffect(() => {
         if (IS_ELECTRON_BUILD && !getConfiguredTerminalId()) setShowTerminalId(true);
     }, []);
-
-    const [fingerprintStatus, setFingerprintStatus] = useState<'idle' | 'scanning' | 'error'>('idle');
-    const [fingerprintError, setFingerprintError] = useState<string | null>(null);
-
-    const handleFingerprintLogin = async () => {
-        const electronAPI = (window as any).electronAPI;
-
-        if (LOGIN_CLIENT_TYPE !== 'DESKTOP' || !electronAPI?.fingerprintLogin) {
-            toast.error('Fingerprint login is only available in the desktop app.');
-            return;
-        }
-
-        setFingerprintStatus('scanning');
-        setFingerprintError(null);
-
-        try {
-            const effectiveDomainId = domainId || form.getValues('domainId');
-            const deviceId = electronAPI.getDeviceId ? await electronAPI.getDeviceId() : undefined;
-            const terminalId = getConfiguredTerminalId();
-            if (!terminalId) {
-                toast.error('Complete EXE Terminal Setup before logging in.');
-                setShowTerminalId(true);
-                setFingerprintStatus('idle');
-                return;
-            }
-            const installationId = getOrCreateInstallationId();
-            if (!installationId) {
-                toast.error('TERMINAL_INSTALLATION_REQUIRED: Restart the EXE to create its persistent installation ID.');
-                setFingerprintStatus('idle');
-                return;
-            }
-
-            const result = await electronAPI.fingerprintLogin({
-                domainId: effectiveDomainId,
-                deviceId,
-                terminalId,
-                installationId,
-                clientType: 'DESKTOP',
-                posLogin: true,
-            });
-
-            if (result.success) {
-                await completeLogin(result.data);
-                setFingerprintStatus('idle');
-            } else {
-                setFingerprintStatus('error');
-                const message = getTerminalErrorMessage(
-                    result.body?.message || result.error || 'Fingerprint not recognized',
-                    'Fingerprint not recognized',
-                );
-                setFingerprintError(message);
-                toast.error(message);
-            }
-        } catch (err: any) {
-            setFingerprintStatus('error');
-            const message = getTerminalErrorMessage(err?.message, 'Fingerprint login failed');
-            setFingerprintError(message);
-            toast.error(message);
-        }
-    };
-    // -------------------------------------------------------------------
 
     return (
         <>
@@ -1138,37 +1003,8 @@ const LoginPage: NextPageWithLayout = () => {
                                 disabled={loginFn.isPending}
                             >
                                 {loginFn.isPending && <Loader2 className="size-4 animate-spin" />}
-                                POS Sign In
-                            </Button>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                className="w-full"
-                                disabled={loginFn.isPending}
-                                onClick={form.handleSubmit((values) => submitLogin(values, false))}
-                            >
-                                {loginFn.isPending && <Loader2 className="size-4 animate-spin" />}
                                 Admin Management Sign In
                             </Button>
-
-                            {/* Fingerprint login - same page, no separate button component */}
-                            <Button
-                                type="button"
-                                variant="outline"
-                                className="w-full border-gray-300 bg-transparent text-gray-700 hover:bg-gray-50"
-                                onClick={handleFingerprintLogin}
-                                disabled={fingerprintStatus === 'scanning'}
-                            >
-                                {fingerprintStatus === 'scanning' ? (
-                                    <Loader2 className="size-4 animate-spin" />
-                                ) : (
-                                    <Fingerprint className="size-4" />
-                                )}
-                                {fingerprintStatus === 'scanning' ? 'Place finger on reader...' : 'Login with Fingerprint'}
-                            </Button>
-                            {fingerprintError && (
-                                <p className="text-center text-xs text-red-500">{fingerprintError}</p>
-                            )}
 
                             <Button
                                 type="button"

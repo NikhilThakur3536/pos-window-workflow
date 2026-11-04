@@ -61,9 +61,10 @@ function getDefaultLoginHeaders(): AxiosRequestConfig['headers'] {
 }
 
 export const userLoginFn = async (data: LoginFnPayload): Promise<UserLoginResponse> => {
-    const { requestHeaders, ...payload } = data;
+    const { requestHeaders, posLogin, ...payload } = data;
+    const loginPayload = posLogin ? { ...payload, posLogin } : payload;
     return (
-        await axiosInstance.post('/api/company/users/login', payload, {
+        await axiosInstance.post('/api/company/users/login', loginPayload, {
             headers: { ...getDefaultLoginHeaders(), ...requestHeaders },
         })
     ).data;

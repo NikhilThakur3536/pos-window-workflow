@@ -26,6 +26,7 @@ import { useApprovalRequired, isApprovalRequiredError } from '@/hooks/use-approv
 import {
     useGetCashOfficeConfigurations,
     useGetCashOfficeSessionCurrent,
+    getCashOfficeSessionCurrent,
     useGetCashOfficeHandovers,
     useRequestCashOfficeHandover,
     useClaimCashOfficeHandover,
@@ -44,6 +45,9 @@ import { useAuthUser } from '@/stores/auth-user.store';
 import { getTillById, useGetTills, type TillDetails } from '@/api-queries/masters/tills';
 import { apiUrls } from '@/api-queries';
 import { getApiKey } from '@/utils/helpers';
+import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
+import { hasPermission } from '@/components/permission-guards';
+import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import {
     CashOfficeStatusBadge,
     CashOfficeHandoverReceiptDialog,
@@ -167,6 +171,12 @@ const TillHandoverModule = () => {
     const reverseMut = useReverseCashOfficeHandover();
 
     const { approval, openApproval, closeApproval, setApproval } = useApprovalRequired();
+    const userGroupPermissions = useUsersPermissions();
+    const canReverseHandovers = hasPermission(
+        userGroupPermissions,
+        SYSTEM_MODULES.OPERATIONS.CASH_OFFICE.TILL_HANDOVERS.code,
+        [SYSTEM_PERMISSIONS.DELETE],
+    );
 
     const [requestOpen, setRequestOpen] = useState(false);
     const [requestForm, setRequestForm] = useState({
@@ -187,6 +197,37 @@ const TillHandoverModule = () => {
     const [receiptId, setReceiptId] = useState('');
 
     const pendingMetaRef = useRef<Record<string, unknown> | null>(null);
+    const handoverCashOfficeIds = useMemo(
+        () =>
+            Array.from(
+                new Set(rows.map((handover) => handover.cashOfficeId).filter((id): id is string => !!id)),
+            ),
+        [rows],
+    );
+    const handoverSessionQueries = useQueries({
+        queries: handoverCashOfficeIds.map((cashOfficeId) => ({
+            queryKey: [getApiKey(apiUrls.cashOffice), 'session-current', cashOfficeId],
+            queryFn: () => getCashOfficeSessionCurrent({ cashOfficeId }),
+        })),
+    });
+    const handoverSessionByCashOfficeId = useMemo(
+        () =>
+            Object.fromEntries(
+                handoverCashOfficeIds.map((cashOfficeId, index) => [
+                    cashOfficeId,
+                    handoverSessionQueries[index]?.data?.data,
+                ]),
+            ),
+        [handoverCashOfficeIds, handoverSessionQueries],
+    );
+    const isHandoverSessionActive = (handover: CashOfficeHandover) => {
+        const session = handover.cashOfficeSession || handoverSessionByCashOfficeId[handover.cashOfficeId || ''];
+        return (
+            !!session &&
+            (session.status === 'OPEN' || session.status === 'REOPENED') &&
+            session.id === handover.cashOfficeSessionId
+        );
+    };
 
     const doMutate = (
         actionLabel: string,
@@ -397,11 +438,28 @@ const TillHandoverModule = () => {
 
     const submitReverse = () => {
         if (!reverseTarget) return;
+        if (!canReverseHandovers) {
+            toast.error('You do not have permission to reverse till handovers.');
+            return;
+        }
+        if (!['RECEIVED', 'ACKNOWLEDGED'].includes(reverseTarget.status || '')) {
+            toast.error('Only received or acknowledged handovers can be reversed.');
+            return;
+        }
+        if (!isHandoverSessionActive(reverseTarget)) {
+            toast.error('Reopen the Cash Office session before reversing this handover.');
+            return;
+        }
+        const reason = reverseReason.trim();
+        if (!reason) {
+            toast.error('Enter a reason to reverse this handover.');
+            return;
+        }
         doMutate(
             'Reverse Till Handover',
             {
                 cashOfficeHandoverId: reverseTarget.id,
-                reason: reverseReason.trim() || undefined,
+                reason,
                 __action: 'reverse',
                 __label: 'Handover reversed',
             },
@@ -458,7 +516,11 @@ const TillHandoverModule = () => {
                     <CheckCheck className="mr-1 h-3.5 w-3.5" /> Acknowledge
                 </Button>,
             );
-        if (['REQUESTED', 'CLAIMED', 'COUNTED', 'PENDING_APPROVAL', 'RECEIVED', 'ACKNOWLEDGED'].includes(status || ''))
+        if (
+            canReverseHandovers &&
+            ['RECEIVED', 'ACKNOWLEDGED'].includes(status || '') &&
+            isHandoverSessionActive(row)
+        )
             buttons.push(
                 <Button key="reverse" variant="outline" size="sm" className="h-8" title="Reverse" onClick={() => { setReverseTarget(row); setReverseReason(''); setReverseOpen(true); }}>
                     <Undo2 className="h-3.5 w-3.5" />
@@ -729,22 +791,33 @@ const TillHandoverModule = () => {
             <Dialog open={reverseOpen} onOpenChange={setReverseOpen}>
                 <DialogContent className="sm:max-w-md">
                     <DialogHeader>
-                        <DialogTitle>Reverse Handover</DialogTitle>
+                        <DialogTitle>Confirm Handover Reversal</DialogTitle>
                         <DialogDescription>{reverseTarget?.receiptNumber || 'Reverse a till handover.'}</DialogDescription>
                     </DialogHeader>
                     <div>
-                        <Label>Reverse Reason</Label>
-                        <Textarea value={reverseReason} onChange={(e) => setReverseReason(e.target.value)} placeholder="Reason for reversal" />
+                        <Label htmlFor="handover-reverse-reason">Reverse Reason *</Label>
+                        <Textarea
+                            id="handover-reverse-reason"
+                            value={reverseReason}
+                            onChange={(e) => setReverseReason(e.target.value)}
+                            placeholder="Reason for reversal"
+                            required
+                        />
                     </div>
                     <div className="text-xs text-muted-foreground">
-                        Supervisor approval is required if the security policy applies.
+                        This will return the counted cash to the till balance and reduce safe custody. The original
+                        handover will remain in history as reversed. Supervisor approval may be required.
                     </div>
                     <DialogFooter>
                         <Button variant="outline" onClick={() => { setReverseOpen(false); setReverseTarget(null); }}>
                             Cancel
                         </Button>
-                        <Button variant="destructive" disabled={reverseMut.isPending} onClick={submitReverse}>
-                            {reverseMut.isPending ? 'Reversing...' : 'Reverse'}
+                        <Button
+                            variant="destructive"
+                            disabled={reverseMut.isPending || !reverseReason.trim()}
+                            onClick={submitReverse}
+                        >
+                            {reverseMut.isPending ? 'Reversing...' : 'Confirm Reverse'}
                         </Button>
                     </DialogFooter>
                 </DialogContent>
