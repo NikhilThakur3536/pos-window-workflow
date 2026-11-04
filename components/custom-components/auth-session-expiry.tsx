@@ -49,18 +49,15 @@ export default function AuthSessionExpiry() {
                     });
                 }
 
-                if (!current?.terminalId && !storedUser?.terminalId) {
-                    throw new Error('This login has no terminal assignment. Ask an admin to configure it and sign in again.');
+                if (current?.terminalId || storedUser?.terminalId) {
+                    const shiftResponse = await getCurrentShift();
+                    if (!cancelled) queryClient.setQueryData(['shift', 'current'], shiftResponse);
                 }
-                const shiftResponse = await getCurrentShift();
-                if (!cancelled) queryClient.setQueryData(['shift', 'current'], shiftResponse);
             } catch (error) {
                 if (cancelled) return;
                 console.error('Failed to restore current login session:', error);
-                const storedUser = useAuthUser.getState().user;
                 if (
                     mustEndSession ||
-                    !storedUser?.terminalId ||
                     (isAxiosError(error) && [401, 403].includes(error.response?.status || 0))
                 ) {
                     void clearDB().catch((clearError) =>
@@ -71,7 +68,7 @@ export default function AuthSessionExpiry() {
                     useTillSessionState.getState().clearTillSession();
                     useAuthUser.getState().logout();
                     queryClient.clear();
-                    toast.error(error instanceof Error ? error.message : 'Session has no terminal assignment.');
+                    toast.error(error instanceof Error ? error.message : 'Your login session has ended.');
                     if (window.location.pathname !== '/auth/login') {
                         window.location.replace('/auth/login');
                     }
@@ -79,16 +76,18 @@ export default function AuthSessionExpiry() {
                 }
             }
 
-            try {
-                const response = await getActiveTillSession();
-                if (cancelled) return;
-                if (isTillSessionActive(response.data)) {
-                    useTillSessionState.getState().setTillSession(response.data);
-                } else {
-                    useTillSessionState.getState().clearTillSession();
+            if (useAuthUser.getState().user?.terminalId) {
+                try {
+                    const response = await getActiveTillSession();
+                    if (cancelled) return;
+                    if (isTillSessionActive(response.data)) {
+                        useTillSessionState.getState().setTillSession(response.data);
+                    } else {
+                        useTillSessionState.getState().clearTillSession();
+                    }
+                } catch (error) {
+                    if (!cancelled) console.error('Failed to restore active till session:', error);
                 }
-            } catch (error) {
-                if (!cancelled) console.error('Failed to restore active till session:', error);
             }
         };
 
@@ -118,8 +117,10 @@ export default function AuthSessionExpiry() {
                     installationId: current.installationId || storedUser?.installationId,
                     eligibleTills: current.eligibleTills || storedUser?.eligibleTills,
                 });
-                const shiftResponse = await getCurrentShift();
-                queryClient.setQueryData(['shift', 'current'], shiftResponse);
+                if (current.terminalId || storedUser?.terminalId) {
+                    const shiftResponse = await getCurrentShift();
+                    queryClient.setQueryData(['shift', 'current'], shiftResponse);
+                }
             } catch (error) {
                 const sessionEnded = error instanceof Error && error.message.startsWith('Your login session has ended');
                 const authorizationFailed =

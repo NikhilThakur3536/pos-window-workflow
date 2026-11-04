@@ -808,13 +808,18 @@ const LoginPage: NextPageWithLayout = () => {
         }
     };
 
+    const finalizeLogin = async (loginData: UserLoginResponse['data'], company = loginData.user.company) => {
+        const { user, token, sessionExpiresAt, expiryAt } = loginData;
+        localStorage.setItem(AUTH_TOKEN_KEY, token);
+        authStore.login({ ...user, token }, user.currency, sessionExpiresAt || expiryAt);
+        authStore.setCompany(company);
+        await fetchAndStoreCompanyContext(company?.id);
+        if (user.terminalId) await syncActiveTillSession();
+        await router.push('/');
+    };
+
     const completeLogin = async (loginData: UserLoginResponse['data']) => {
         const { user } = loginData;
-        const isAdmin = user.companyUserGroups?.[0]?.group?.name?.toLowerCase() === 'admin';
-        if (!isAdmin) {
-            toast.error('Management sign in is only available to administrators.');
-            return;
-        }
 
         const terminalId = loginData.terminalId?.trim() || '';
         const loggedInUser = {
@@ -828,15 +833,26 @@ const LoginPage: NextPageWithLayout = () => {
         };
         useTillSessionState.getState().clearTillSession();
 
-        setLoggedInData({
-            data: { ...loginData, user: loggedInUser, ...(terminalId ? { terminalId } : {}) },
-            success: true,
-        });
-        setIsDialogOpen(true);
+        const completedLoginData = {
+            ...loginData,
+            user: loggedInUser,
+            ...(terminalId ? { terminalId } : {}),
+        };
+
+        const isAdmin = user.companyUserGroups?.some(
+            (companyUserGroup) => companyUserGroup.group?.name?.toLowerCase() === 'admin',
+        );
+        if (isAdmin) {
+            setLoggedInData({ data: completedLoginData, success: true });
+            setIsDialogOpen(true);
+            return;
+        }
+
+        await finalizeLogin(completedLoginData);
     };
 
-    const submitManagementLogin = (values: LoginSchema) => {
-        return loginFn.mutate({ ...values, posLogin: false, requestHeaders: { 'X-Client-Type': LOGIN_CLIENT_TYPE } }, {
+    const submitLogin = (values: LoginSchema) => {
+        return loginFn.mutate({ ...values, requestHeaders: { 'X-Client-Type': LOGIN_CLIENT_TYPE } }, {
             onSuccess: async (data) => {
                 await completeLogin({ ...data.data, message: data.data.message || data.message });
             },
@@ -854,31 +870,12 @@ const LoginPage: NextPageWithLayout = () => {
         });
     };
 
-    const onSubmit = (values: LoginSchema) => submitManagementLogin(values);
+    const onSubmit = (values: LoginSchema) => submitLogin(values);
 
     const [isDialogOpen, setIsDialogOpen] = useState(false);
 
     const handleSelectedCompany = async (company: Company) => {
-        if (loggedInData) {
-            const { user, token, sessionExpiresAt, expiryAt } = loggedInData?.data;
-            localStorage.setItem(AUTH_TOKEN_KEY, token);
-            authStore.login(
-                {
-                    ...user,
-                    token,
-                },
-                user.currency,
-                sessionExpiresAt || expiryAt,
-            );
-
-            authStore.setCompany(company);
-
-            // Fetch and persist company context after admin finalizes company selection
-            await fetchAndStoreCompanyContext(company?.id);
-            if (user.terminalId) await syncActiveTillSession();
-
-            router.push('/');
-        }
+        if (loggedInData) await finalizeLogin(loggedInData.data, company);
     };
 
     const [showTerminalId, setShowTerminalId] = useState(false);
@@ -1003,7 +1000,7 @@ const LoginPage: NextPageWithLayout = () => {
                                 disabled={loginFn.isPending}
                             >
                                 {loginFn.isPending && <Loader2 className="size-4 animate-spin" />}
-                                Admin Management Sign In
+                                Login
                             </Button>
 
                             <Button
@@ -1042,7 +1039,7 @@ const LoginPage: NextPageWithLayout = () => {
                     isOpen={isDialogOpen}
                     onClose={() => setIsDialogOpen(false)}
                     onSelectCompany={handleSelectedCompany}
-                    token={loggedInData?.data?.token}
+                    token={loggedInData.data.token}
                 />
             )}
 

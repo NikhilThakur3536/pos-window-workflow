@@ -662,6 +662,7 @@ export const useClaimCashOfficeHandover = () => {
 
 export async function countCashOfficeHandover(data: {
     cashOfficeHandoverId: string;
+    countedCashAmount: number;
     countedChequeAmount?: number;
     varianceReason?: string | null;
     denominations?: CashOfficeDenomination[];

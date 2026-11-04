@@ -26,8 +26,6 @@ import TillShortcutHandler from '@/modules/common/shortcuts/till-shortcut-handle
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
     const router = useRouter();
     const isAuthenticated = useAuthUser((state) => state.isLoggedIn);
-    const hasSessionTerminal = useAuthUser((state) => !!state.user?.terminalId);
-    const isAdmin = useAuthUser((state) => state.user?.companyUserGroups?.[0]?.group?.name?.toLowerCase() === 'admin');
     const isElectronApp = process.env.NEXT_PUBLIC_IS_ELECTRON_APP === 'true';
 
     const authUserType = useAuthUser((state) => state.user?.userType);
@@ -48,8 +46,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
     useEffect(() => {
         if (!hasMounted) return;
-        if (!isAuthenticated || (!hasSessionTerminal && !isAdmin)) router.replace('/auth/login');
-    }, [isAuthenticated, hasSessionTerminal, isAdmin, hasMounted, router]);
+        if (!isAuthenticated) router.replace('/auth/login');
+    }, [isAuthenticated, hasMounted, router]);
 
     const [activeTabId, setActiveTabId] = useState<string | null>(MENU_DATA?.topMenuItems[0]?.id || null);
     const [isSubmenuOpen, setIsSubmenuOpen] = useState(false);
@@ -125,7 +123,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     const deviceType = process.env.NEXT_PUBLIC_APP_TYPE;
 
     return (
-        <PageLoader isLoading={!hasMounted || !MENU_DATA || (isAuthenticated && !hasSessionTerminal && !isAdmin)}>
+        <PageLoader isLoading={!hasMounted || !MENU_DATA}>
             <div className="min-h-screen bg-gray-100">
                 <div className="border-b border-gray-300 bg-white">
                     <div className="flex items-center justify-between bg-slate-600 px-4 py-2 text-white">

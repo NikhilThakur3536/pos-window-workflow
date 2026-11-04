@@ -187,7 +187,11 @@ const TillHandoverModule = () => {
     });
     const [countOpen, setCountOpen] = useState(false);
     const [countTarget, setCountTarget] = useState<CashOfficeHandover | null>(null);
-    const [countForm, setCountForm] = useState({ countedChequeAmount: '', varianceReason: '' });
+    const [countForm, setCountForm] = useState({
+        countedCashAmount: '',
+        countedChequeAmount: '',
+        varianceReason: '',
+    });
     const [rejectOpen, setRejectOpen] = useState(false);
     const [rejectTarget, setRejectTarget] = useState<CashOfficeHandover | null>(null);
     const [rejectReason, setRejectReason] = useState('');
@@ -344,26 +348,38 @@ const TillHandoverModule = () => {
 
     const submitCount = () => {
         if (!countTarget) return;
+        const countedCashAmount = Number(countForm.countedCashAmount);
+        if (!countForm.countedCashAmount.trim() || !Number.isFinite(countedCashAmount) || countedCashAmount <= 0) {
+            toast.error('Counted cash value must be greater than zero.');
+            return;
+        }
         doMutate(
             'Count Till Handover',
             {
                 cashOfficeHandoverId: countTarget.id,
                 __action: 'count',
                 __label: 'Handover counted',
-                countedChequeAmount: countForm.countedChequeAmount === '' ? undefined : Number(countForm.countedChequeAmount),
+                countedCashAmount,
+                countedChequeAmount:
+                    countForm.countedChequeAmount === '' ? undefined : Number(countForm.countedChequeAmount),
                 varianceReason: countForm.varianceReason.trim() || null,
             },
             (p) => {
-                const { __action, __label, countedChequeAmount, varianceReason, ...rest } = p;
+                const { __action, __label, countedCashAmount, countedChequeAmount, varianceReason, ...rest } = p;
                 void __action;
                 void __label;
-                return countMut.mutateAsync({ ...rest, countedChequeAmount, varianceReason } as Parameters<typeof countMut.mutateAsync>[0]);
+                return countMut.mutateAsync({
+                    ...rest,
+                    countedCashAmount,
+                    countedChequeAmount,
+                    varianceReason,
+                } as Parameters<typeof countMut.mutateAsync>[0]);
             },
             () => {
                 toast.success('Handover counted');
                 setCountOpen(false);
                 setCountTarget(null);
-                setCountForm({ countedChequeAmount: '', varianceReason: '' });
+                setCountForm({ countedCashAmount: '', countedChequeAmount: '', varianceReason: '' });
             },
         );
     };
@@ -490,7 +506,16 @@ const TillHandoverModule = () => {
             );
         if (status === 'CLAIMED')
             buttons.push(
-                <Button key="count" size="sm" className="h-8 bg-amber-600 hover:bg-amber-700" onClick={() => { setCountTarget(row); setCountForm({ countedChequeAmount: '', varianceReason: '' }); setCountOpen(true); }}>
+                <Button
+                    key="count"
+                    size="sm"
+                    className="h-8 bg-amber-600 hover:bg-amber-700"
+                    onClick={() => {
+                        setCountTarget(row);
+                        setCountForm({ countedCashAmount: '', countedChequeAmount: '', varianceReason: '' });
+                        setCountOpen(true);
+                    }}
+                >
                     Count
                 </Button>,
             );
@@ -744,8 +769,28 @@ const TillHandoverModule = () => {
                                 <div className="text-lg font-semibold">{formatMoney(countTarget?.declaredCashAmount || 0)}</div>
                             </div>
                             <div>
+                                <Label htmlFor="handover-counted-cash">Counted Cash Amount *</Label>
+                                <Input
+                                    id="handover-counted-cash"
+                                    type="number"
+                                    min="0.01"
+                                    step="0.01"
+                                    value={countForm.countedCashAmount}
+                                    onChange={(e) =>
+                                        setCountForm({ ...countForm, countedCashAmount: e.target.value })
+                                    }
+                                    required
+                                />
+                            </div>
+                            <div>
                                 <Label>Counted Cheque Amount</Label>
-                                <Input type="number" value={countForm.countedChequeAmount} onChange={(e) => setCountForm({ ...countForm, countedChequeAmount: e.target.value })} />
+                                <Input
+                                    type="number"
+                                    value={countForm.countedChequeAmount}
+                                    onChange={(e) =>
+                                        setCountForm({ ...countForm, countedChequeAmount: e.target.value })
+                                    }
+                                />
                             </div>
                         </div>
                         <div>
@@ -753,14 +798,18 @@ const TillHandoverModule = () => {
                             <Textarea value={countForm.varianceReason} onChange={(e) => setCountForm({ ...countForm, varianceReason: e.target.value })} placeholder="Optional" />
                         </div>
                         <div className="text-xs text-muted-foreground">
-                            Counted cash is captured by the counting device/scan and the backend computes the variance automatically.
+                            Enter the counted cash amount. It must be greater than zero.
                         </div>
                     </div>
                     <DialogFooter>
                         <Button variant="outline" onClick={() => { setCountOpen(false); setCountTarget(null); }}>
                             Cancel
                         </Button>
-                        <Button className="bg-amber-600 hover:bg-amber-700" disabled={countMut.isPending} onClick={submitCount}>
+                        <Button
+                            className="bg-amber-600 hover:bg-amber-700"
+                            disabled={countMut.isPending || !countForm.countedCashAmount.trim()}
+                            onClick={submitCount}
+                        >
                             {countMut.isPending ? 'Counting...' : 'Submit Count'}
                         </Button>
                     </DialogFooter>
