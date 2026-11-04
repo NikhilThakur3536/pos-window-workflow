@@ -23,7 +23,7 @@ const CashUpViewDialog = ({ data, onClose }: CashUpViewDialogProps) => {
 
     const fullName = (user?: CashUpUser | null) => {
         if (!user) return null;
-        return [user.firstName, user.lastName || user.surname].filter(Boolean).join(' ') || user.id;
+        return [user.firstName, user.lastName || user.surname].filter(Boolean).join(' ') || null;
     };
 
     const denominations = data?.denominations?.length ? data.denominations : data?.CashUpDenominations || [];
@@ -35,7 +35,8 @@ const CashUpViewDialog = ({ data, onClose }: CashUpViewDialogProps) => {
         return sum + conv * d.count;
     }, 0);
 
-    const denomLabel = (d: CashUpDenomination) => d.denomination?.label || d.Denomination?.label || d.denominationId;
+    const denomLabel = (d: CashUpDenomination) =>
+        d.denomination?.label || d.Denomination?.label || 'Denomination';
 
     const denomValue = (d: CashUpDenomination) =>
         Number(d.value) ||
@@ -57,11 +58,23 @@ const CashUpViewDialog = ({ data, onClose }: CashUpViewDialogProps) => {
                             </div>
                             <div>
                                 <span className="text-muted-foreground">Till: </span>
-                                <span>{data.till?.name || data.till?.tillNumber || data.tillId || 'N/A'}</span>
+                                <span>{data.till?.name || data.till?.tillNumber || 'N/A'}</span>
+                            </div>
+                            <div>
+                                <span className="text-muted-foreground">Cashier: </span>
+                                <span>{fullName(data.createdByUser) || data.createdByName || 'N/A'}</span>
                             </div>
                             <div>
                                 <span className="text-muted-foreground">Store: </span>
                                 <span>{data.store?.name || 'N/A'}</span>
+                            </div>
+                            <div>
+                                <span className="text-muted-foreground">Submitted: </span>
+                                <span>
+                                    {data.submittedAt
+                                        ? moment(data.submittedAt).format('DD/MM/YYYY, HH:mm')
+                                        : 'N/A'}
+                                </span>
                             </div>
                             <div>
                                 <span className="text-muted-foreground">Shift: </span>
@@ -156,9 +169,7 @@ const CashUpViewDialog = ({ data, onClose }: CashUpViewDialogProps) => {
                                                     {action.resolution || (action.resolved ? 'Resolved' : 'Pending')}
                                                 </div>
                                                 <div className="text-muted-foreground">
-                                                    {action.resolvedBy
-                                                        ? fullName(action.resolvedBy)
-                                                        : action.resolvedById || '—'}
+                                                    {fullName(action.resolvedBy) || '—'}
                                                 </div>
                                             </div>
                                         </div>

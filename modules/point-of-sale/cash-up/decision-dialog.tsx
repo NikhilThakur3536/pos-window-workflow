@@ -118,7 +118,7 @@ const CashUpDecisionDialog = ({ open, data, onClose }: CashUpDecisionDialogProps
                 <DialogHeader className="shrink-0">
                     <DialogTitle>Review Cash Up</DialogTitle>
                     <DialogDescription>
-                        {data.till?.name || data.till?.tillNumber || data.tillId || ''}
+                        {data.till?.name || data.till?.tillNumber || ''}
                         {data.cashUpDate ? ` · ${data.cashUpDate}` : ''}
                     </DialogDescription>
                 </DialogHeader>

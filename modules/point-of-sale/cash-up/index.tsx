@@ -296,7 +296,7 @@ const CashUpList = () => {
 
     const fullName = (user?: CashUpUser | null) => {
         if (!user) return null;
-        return [user.firstName, user.lastName || user.surname].filter(Boolean).join(' ') || user.id;
+        return [user.firstName, user.lastName || user.surname].filter(Boolean).join(' ') || null;
     };
 
     const isCurrentLoginShift = (row: CashUpDetails) =>
@@ -322,8 +322,7 @@ const CashUpList = () => {
         !!currentSessionId &&
         currentShift.userSessionId === currentSessionId;
 
-    const platformDisplay = (row: CashUpDetails) =>
-        row.till?.name || row.till?.tillNumber || row.till?.terminalId || row.tillId || 'N/A';
+    const platformDisplay = (row: CashUpDetails) => row.till?.name || row.till?.tillNumber || 'N/A';
 
     const cashTotal = (row: CashUpDetails) =>
         (row.denominations?.length ? row.denominations : row.CashUpDenominations || []).reduce((sum, denomination) => {
@@ -340,11 +339,11 @@ const CashUpList = () => {
     const columns: ColumnDef<CashUpDetails>[] = [
         {
             accessorKey: 'till',
-            header: (data) => <TableHeaderToggle {...data}>Platform / Till</TableHeaderToggle>,
+            header: (data) => <TableHeaderToggle {...data}>Till</TableHeaderToggle>,
             cell: ({ row }) => (
                 <div>
                     {platformDisplay(row.original)}
-                    {row.original.till?.tillNumber && (
+                    {row.original.till?.tillNumber && row.original.till.tillNumber !== row.original.till?.name && (
                         <div className="text-muted-foreground text-xs">{row.original.till.tillNumber}</div>
                     )}
                 </div>
@@ -352,22 +351,15 @@ const CashUpList = () => {
         },
         {
             id: 'cashier',
-            header: (data) => <TableHeaderToggle {...data}>Cashier / Submitted By</TableHeaderToggle>,
+            header: (data) => <TableHeaderToggle {...data}>Cashier</TableHeaderToggle>,
             cell: ({ row }) => {
-                const cashier = row.original.shift?.cashier;
-                const name = cashier
-                    ? [cashier.firstName, cashier.lastName || cashier.surname].filter(Boolean).join(' ')
-                    : row.original.shift?.cashierUserId || row.original.submittedById || row.original.createdById;
+                const cashier = row.original.shift?.cashier || row.original.createdByUser;
+                const name = fullName(cashier) || row.original.createdByName;
                 return (
                     <div>
                         {name || 'N/A'}
                         {cashier?.staffNumber != null && (
                             <div className="text-muted-foreground text-xs">Staff {cashier.staffNumber}</div>
-                        )}
-                        {row.original.shift?.userSessionId && (
-                            <div className="text-muted-foreground text-xs">
-                                Login {row.original.shift.userSessionId}
-                            </div>
                         )}
                     </div>
                 );
@@ -413,6 +405,36 @@ const CashUpList = () => {
             accessorKey: 'couponAmount',
             header: (data) => <TableHeaderToggle {...data}>Coupon</TableHeaderToggle>,
             cell: ({ row }) => <div>{formatMoney(row.original.couponAmount)}</div>,
+        },
+        {
+            accessorKey: 'cheques',
+            header: (data) => <TableHeaderToggle {...data}>Cheques</TableHeaderToggle>,
+            cell: ({ row }) => <div>{formatMoney(row.original.cheques)}</div>,
+        },
+        {
+            accessorKey: 'epos',
+            header: (data) => <TableHeaderToggle {...data}>EPOS</TableHeaderToggle>,
+            cell: ({ row }) => <div>{formatMoney(row.original.epos)}</div>,
+        },
+        {
+            accessorKey: 'vouchersCashedIn',
+            header: (data) => <TableHeaderToggle {...data}>Vouchers</TableHeaderToggle>,
+            cell: ({ row }) => <div>{formatMoney(row.original.vouchersCashedIn)}</div>,
+        },
+        {
+            accessorKey: 'bankTransfers',
+            header: (data) => <TableHeaderToggle {...data}>Bank Transfers</TableHeaderToggle>,
+            cell: ({ row }) => <div>{formatMoney(row.original.bankTransfers)}</div>,
+        },
+        {
+            accessorKey: 'safeDrop',
+            header: (data) => <TableHeaderToggle {...data}>Safe Drop</TableHeaderToggle>,
+            cell: ({ row }) => <div>{formatMoney(row.original.safeDrop)}</div>,
+        },
+        {
+            accessorKey: 'other',
+            header: (data) => <TableHeaderToggle {...data}>Other</TableHeaderToggle>,
+            cell: ({ row }) => <div>{formatMoney(row.original.other)}</div>,
         },
         {
             id: 'expectedTotal',
@@ -703,14 +725,12 @@ const CashUpList = () => {
                                 <p>
                                     Cashier:{' '}
                                     {fullName(recoveryData.shift?.cashier) ||
-                                        recoveryData.shift?.cashierUserId ||
+                                        fullName(recoveryData.createdByUser) ||
+                                        recoveryData.createdByName ||
                                         'Unknown'}
                                 </p>
                                 <p>Till: {platformDisplay(recoveryData)}</p>
-                                <p>
-                                    Shift:{' '}
-                                    {recoveryData.shift?.currentShiftNumber ?? recoveryData.shift?.id ?? 'Missing'}
-                                </p>
+                                <p>Shift: {recoveryData.shift?.currentShiftNumber ?? 'Missing'}</p>
                                 <p>
                                     Approved cash-up: {formatMoney(declaredTotal(recoveryData))} · {recoveryData.status}
                                 </p>

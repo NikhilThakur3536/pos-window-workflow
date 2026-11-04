@@ -16,11 +16,11 @@ import {
 import { useAuthUser } from '@/stores/auth-user.store';
 import {
     CashOfficeStatusBadge,
-    CashOfficeHandoverReceiptDialog,
     formatMoney,
     formatDateTime,
     varianceClassName,
 } from './shared';
+import { CashOfficeHandoverReceiptDialog } from './handover-receipt-dialog';
 
 const ReceiptsModule = () => {
     const userType = useAuthUser((state) => state.user?.userType);
@@ -52,31 +52,45 @@ const ReceiptsModule = () => {
     const totalRowCount = listQuery?.data?.data?.count || 0;
 
     const [receiptId, setReceiptId] = useState('');
+    const [autoPrint, setAutoPrint] = useState(false);
+
+    const openReceipt = (id: string) => {
+        setAutoPrint(false);
+        setReceiptId(id);
+    };
 
     const handlePrint = (row: CashOfficeHandover) => {
+        setAutoPrint(true);
         setReceiptId(row.id);
-        window.setTimeout(() => window.print(), 300);
-        window.setTimeout(() => setReceiptId(''), 400);
+    };
+
+    const closeReceipt = () => {
+        setReceiptId('');
+        setAutoPrint(false);
     };
 
     const columns: ColumnDef<CashOfficeHandover>[] = [
         { accessorKey: 'receiptNumber', header: 'Receipt', cell: ({ row }) => <div className="font-semibold">{row.original.receiptNumber || row.original.clientDocumentId || '—'}</div> },
-        { accessorKey: 'clerkName', header: 'Clerk', cell: ({ row }) => <div>{row.original.clerkName || '—'}</div> },
+        { id: 'requestedBy', header: 'Requested By', cell: ({ row }) => <div>{row.original.requestedByName || row.original.requestedByUser?.name || '—'}</div> },
         {
-            accessorKey: 'declaredCashAmount',
-            header: 'Declared Cash',
-            cell: ({ row }) => <div>{formatMoney(row.original.declaredCashAmount || 0)}</div>,
+            accessorKey: 'declaredAmount',
+            header: 'Declared (Cash / Chq)',
+            cell: ({ row }) => (
+                <div>{formatMoney(row.original.declaredCashAmount || 0)} <span className="text-muted-foreground">/ {formatMoney(row.original.declaredChequeAmount || 0)}</span></div>
+            ),
         },
         {
-            accessorKey: 'countedCashAmount',
-            header: 'Counted Cash',
-            cell: ({ row }) => <div>{formatMoney(row.original.countedCashAmount || 0)}</div>,
+            accessorKey: 'countedAmount',
+            header: 'Counted (Cash / Chq)',
+            cell: ({ row }) => (
+                <div>{formatMoney(row.original.countedCashAmount || 0)} <span className="text-muted-foreground">/ {formatMoney(row.original.countedChequeAmount || 0)}</span></div>
+            ),
         },
         {
-            accessorKey: 'variance',
+            id: 'variance',
             header: 'Variance',
             cell: ({ row }) => {
-                const v = row.original.variance;
+                const v = row.original.varianceAmount ?? row.original.variance;
                 return <div className={`font-semibold ${varianceClassName(Number(v) || 0)}`}>{v != null ? formatMoney(v) : '—'}</div>;
             },
         },
@@ -87,7 +101,7 @@ const ReceiptsModule = () => {
             header: () => <div className="text-right">Actions</div>,
             cell: ({ row }) => (
                 <div className="flex justify-end gap-1">
-                    <Button variant="ghost" size="sm" className="h-8 w-8 p-0" title="View receipt" onClick={() => setReceiptId(row.original.id)}>
+                    <Button variant="ghost" size="sm" className="h-8 w-8 p-0" title="View receipt" onClick={() => openReceipt(row.original.id)}>
                         <Eye className="h-4 w-4" />
                     </Button>
                     <Button variant="outline" size="sm" className="h-8" title="Print receipt" onClick={() => handlePrint(row.original)}>
@@ -145,7 +159,12 @@ const ReceiptsModule = () => {
                 </DataTable>
             </div>
 
-            <CashOfficeHandoverReceiptDialog open={!!receiptId} handoverId={receiptId} onClose={() => setReceiptId('')} />
+            <CashOfficeHandoverReceiptDialog
+                open={!!receiptId}
+                handoverId={receiptId}
+                autoPrint={autoPrint}
+                onClose={closeReceipt}
+            />
         </PageLoader>
     );
 };

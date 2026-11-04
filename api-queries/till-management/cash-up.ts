@@ -32,6 +32,7 @@ export type CashUpShift = {
     status?: string;
     cashierUserId?: string | null;
     userSessionId?: string | null;
+    terminalId?: string | null;
     cashier?: CashUpUser | null;
 };
 
@@ -43,14 +44,18 @@ export type CashUpStore = {
 
 export type CashUpDenomination = {
     id: string;
+    cashUpId?: string;
     denominationId: string;
     count: number;
     value?: string | null;
+    createdAt?: string;
+    updatedAt?: string;
     Denomination?: DenominationDetails | null;
     denomination?: {
         id: string;
         label?: string;
         conversionValue?: string;
+        type?: string | null;
     } | null;
 };
 
@@ -93,10 +98,12 @@ export type CashUpDetails = {
     shiftId?: string | null;
     companyId?: string;
     domainId?: string;
-    companyDebtorId?: string;
+    companyDebtorId?: string | null;
     companyWarehouseId?: string | null;
     cashUpDate: string;
     createdById?: string | null;
+    createdByUser?: CashUpUser | null;
+    createdByName?: string | null;
     submittedById?: string | null;
     submittedAt?: string | null;
     approvedById?: string | null;

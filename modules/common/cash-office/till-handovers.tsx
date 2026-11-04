@@ -50,11 +50,11 @@ import { hasPermission } from '@/components/permission-guards';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import {
     CashOfficeStatusBadge,
-    CashOfficeHandoverReceiptDialog,
     formatMoney,
     formatDateTime,
     varianceClassName,
 } from './shared';
+import { CashOfficeHandoverReceiptDialog } from './handover-receipt-dialog';
 
 const TillHandoverModule = () => {
     const userType = useAuthUser((state) => state.user?.userType);
@@ -116,6 +116,14 @@ const TillHandoverModule = () => {
                 .map(([cashOfficeId, value]) => [cashOfficeId, value.label]),
         );
     }, [tillLabelById, tills]);
+    const cashOfficeLabelById = useMemo(() => {
+        const map: Record<string, string> = {};
+        configs.forEach((config) => {
+            const label = config.name || config.code;
+            if (config.id && label) map[config.id] = label;
+        });
+        return map;
+    }, [configs]);
 
     const listQuery = useGetCashOfficeHandovers({
         ...(appliedFilters.cashOfficeId ? { cashOfficeId: appliedFilters.cashOfficeId } : {}),
@@ -584,52 +592,122 @@ const TillHandoverModule = () => {
     };
 
     const columns: ColumnDef<CashOfficeHandover>[] = [
-        { accessorKey: 'receiptNumber', header: 'Receipt', cell: ({ row }) => <div className="font-semibold">{row.original.receiptNumber || row.original.clientDocumentId || '—'}</div> },
         {
-            accessorKey: 'tillId',
+            id: 'receipt',
+            header: 'Receipt',
+            cell: ({ row }) => (
+                <div className="font-semibold">{row.original.receiptNumber || row.original.clientDocumentId || '—'}</div>
+            ),
+        },
+        {
+            id: 'cashOffice',
+            header: 'Cash Office',
+            cell: ({ row }) => (
+                <div>
+                    {row.original.cashOffice?.name ||
+                        row.original.cashOffice?.code ||
+                        cashOfficeLabelById[row.original.cashOfficeId || ''] ||
+                        '—'}
+                </div>
+            ),
+        },
+        {
+            id: 'till',
             header: 'Till',
             cell: ({ row }) => {
                 const handover = row.original;
                 const tillLabel =
-                    handover.tillName ||
                     handover.till?.name ||
+                    handover.till?.tillNumber ||
+                    handover.tillName ||
                     tillLabelById[handover.tillId || ''] ||
                     fetchedTillLabelById[handover.tillId || ''] ||
-                    handover.till?.tillNumber ||
                     tillLabelByCashOfficeId[handover.cashOfficeId || ''] ||
-                    'Till unavailable';
+                    '—';
                 return <div>{tillLabel}</div>;
             },
         },
-        { accessorKey: 'clerkName', header: 'Clerk', cell: ({ row }) => <div>{row.original.clerkName || '—'}</div> },
         {
-            accessorKey: 'declaredAmount',
+            id: 'requestType',
+            header: 'Request Type',
+            cell: ({ row }) => <div>{row.original.requestType || '—'}</div>,
+        },
+        {
+            id: 'requestedBy',
+            header: 'Requested By',
+            cell: ({ row }) => (
+                <div>{row.original.requestedByName || row.original.requestedByUser?.name || '—'}</div>
+            ),
+        },
+        {
+            id: 'declaredAmount',
             header: 'Declared (Cash / Chq)',
             cell: ({ row }) => (
-                <div>{formatMoney(row.original.declaredCashAmount || 0)} <span className="text-muted-foreground">/ {formatMoney(row.original.declaredChequeAmount || 0)}</span></div>
+                <div>
+                    {formatMoney(row.original.declaredCashAmount || 0)}{' '}
+                    <span className="text-muted-foreground">
+                        / {formatMoney(row.original.declaredChequeAmount || 0)}
+                    </span>
+                </div>
             ),
         },
         {
-            accessorKey: 'countedAmount',
+            id: 'countedAmount',
             header: 'Counted (Cash / Chq)',
             cell: ({ row }) => (
-                <div>{row.original.countedCashAmount != null ? formatMoney(row.original.countedCashAmount) : '—'} <span className="text-muted-foreground">/ {row.original.countedChequeAmount != null ? formatMoney(row.original.countedChequeAmount) : '—'}</span></div>
+                <div>
+                    {row.original.countedCashAmount != null ? formatMoney(row.original.countedCashAmount) : '—'}{' '}
+                    <span className="text-muted-foreground">
+                        / {row.original.countedChequeAmount != null ? formatMoney(row.original.countedChequeAmount) : '—'}
+                    </span>
+                </div>
             ),
         },
         {
-            accessorKey: 'variance',
+            id: 'variance',
             header: 'Variance',
             cell: ({ row }) => {
-                const v = row.original.variance;
-                return <div className={`font-semibold ${varianceClassName(Number(v) || 0)}`}>{v != null ? formatMoney(v) : '—'}</div>;
+                const v = row.original.varianceAmount ?? row.original.variance;
+                return (
+                    <div>
+                        <div className={`font-semibold ${varianceClassName(Number(v) || 0)}`}>
+                            {v != null ? formatMoney(v) : '—'}
+                        </div>
+                        {row.original.varianceReason ? (
+                            <div className="text-xs text-muted-foreground">{row.original.varianceReason}</div>
+                        ) : null}
+                    </div>
+                );
             },
         },
-        { accessorKey: 'status', header: 'Status', cell: ({ row }) => <CashOfficeStatusBadge status={row.original.status} /> },
-        { accessorKey: 'createdAt', header: 'Requested', cell: ({ row }) => <div>{formatDateTime(row.original.requestedAt || row.original.createdAt)}</div> },
         {
-            accessorKey: 'countedByName',
-            header: 'Counted By',
-            cell: ({ row }) => <div>{row.original.countedByName || row.original.countedBy || '—'}</div>,
+            id: 'status',
+            header: 'Status',
+            cell: ({ row }) => <CashOfficeStatusBadge status={row.original.status} />,
+        },
+        {
+            id: 'requestedAt',
+            header: 'Requested',
+            cell: ({ row }) => <div>{formatDateTime(row.original.requestedAt || row.original.createdAt)}</div>,
+        },
+        {
+            id: 'receivedAt',
+            header: 'Received',
+            cell: ({ row }) => (
+                <div>{formatDateTime(row.original.receivedAt || row.original.acknowledgedAt)}</div>
+            ),
+        },
+        {
+            id: 'claimedBy',
+            header: 'Claimed By',
+            cell: ({ row }) => <div>{row.original.claimedByName || row.original.claimedByUser?.name || '—'}</div>,
+        },
+        {
+            id: 'receivedBy',
+            header: 'Received By',
+            cell: ({ row }) => (
+                <div>{row.original.receivedByName || row.original.receivedByUser?.name || '—'}</div>
+            ),
         },
         { id: 'actions', header: () => <div className="text-right">Actions</div>, cell: ({ row }) => actionButtons(row.original) },
     ];
@@ -646,7 +724,7 @@ const TillHandoverModule = () => {
         { label: 'Reversed', value: 'REVERSED' },
     ];
 
-    const hasVariance = countTarget && Number(countTarget.variance || 0) !== 0;
+    const hasVariance = countTarget && Number(countTarget.varianceAmount ?? countTarget.variance ?? 0) !== 0;
 
     return (
         <PageLoader isLoading={listQuery.isLoading || configsQuery.isLoading || tillsRes.isLoading}>
@@ -783,7 +861,9 @@ const TillHandoverModule = () => {
                         <DialogTitle>Count Till Handover</DialogTitle>
                         <DialogDescription>
                             {countTarget?.receiptNumber || countTarget?.clientDocumentId || ''}
-                            {hasVariance ? ` · Variance: ${formatMoney(countTarget?.variance)}` : ''}
+                            {hasVariance
+                                ? ` · Variance: ${formatMoney(countTarget?.varianceAmount ?? countTarget?.variance)}`
+                                : ''}
                         </DialogDescription>
                     </DialogHeader>
                     <div className="space-y-4">

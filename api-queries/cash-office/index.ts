@@ -37,8 +37,9 @@ export interface CashOfficeConfiguration {
 
 export interface CashOfficeSession {
     id: string;
-    cashOfficeId: string;
+    cashOfficeId?: string;
     cashOffice?: CashOfficeConfiguration | null;
+    sessionNumber?: string | null;
     businessDate?: string;
     status?: 'OPEN' | 'CLOSED' | 'REOPENED';
     openingCashAmount?: number;
@@ -56,24 +57,56 @@ export interface CashOfficeSession {
     updatedAt?: string;
 }
 
+export interface CashOfficeHandoverUser {
+    id: string;
+    firstName?: string | null;
+    surname?: string | null;
+    staffNumber?: number | string | null;
+    name?: string | null;
+}
+
+export interface CashOfficeHandoverTill {
+    id: string;
+    name?: string | null;
+    tillNumber?: string | null;
+    companyDebtorId?: string | null;
+}
+
+export interface CashOfficeHandoverCashOffice {
+    id: string;
+    code?: string | null;
+    name?: string | null;
+    safeId?: string | null;
+    companyDebtorId?: string | null;
+    companyWarehouseId?: string | null;
+}
+
+export interface CashOfficeHandoverSafe {
+    id: string;
+    name?: string | null;
+    code?: string | null;
+}
+
 export interface CashOfficeHandover {
     id: string;
     cashOfficeSessionId?: string;
     cashOfficeSession?: CashOfficeSession | null;
     cashOfficeId?: string | null;
+    cashOffice?: CashOfficeHandoverCashOffice | null;
     tillId?: string | null;
     tillName?: string | null;
-    till?: {
-        name?: string | null;
-        tillNumber?: string | null;
-    } | null;
+    till?: CashOfficeHandoverTill | null;
+    safe?: CashOfficeHandoverSafe | null;
     shiftId?: string | null;
     requestType?: 'MANUAL' | 'AUTO';
-    declaredCashAmount?: number;
-    declaredChequeAmount?: number;
-    countedCashAmount?: number;
-    countedChequeAmount?: number;
-    variance?: number;
+    sourceType?: string | null;
+    sourceId?: string | null;
+    declaredCashAmount?: number | string;
+    declaredChequeAmount?: number | string;
+    countedCashAmount?: number | string;
+    countedChequeAmount?: number | string;
+    variance?: number | string;
+    varianceAmount?: number | string;
     varianceReason?: string | null;
     denominations?: CashOfficeDenomination[];
     status?:
@@ -86,7 +119,13 @@ export interface CashOfficeHandover {
         | 'REJECTED'
         | 'REVERSED';
     receiptNumber?: string | null;
-    requestedAt?: string;
+    tillSafeTransactionId?: string | null;
+    requestedById?: string | null;
+    claimedById?: string | null;
+    receivedById?: string | null;
+    acknowledgedById?: string | null;
+    approvalRequestId?: string | null;
+    requestedAt?: string | null;
     claimedAt?: string | null;
     countedAt?: string | null;
     receivedAt?: string | null;
@@ -95,6 +134,13 @@ export interface CashOfficeHandover {
     countedByName?: string | null;
     receivedBy?: string | null;
     receivedByName?: string | null;
+    requestedByName?: string | null;
+    claimedByName?: string | null;
+    acknowledgedByName?: string | null;
+    requestedByUser?: CashOfficeHandoverUser | null;
+    claimedByUser?: CashOfficeHandoverUser | null;
+    receivedByUser?: CashOfficeHandoverUser | null;
+    acknowledgedByUser?: CashOfficeHandoverUser | null;
     clerkName?: string | null;
     rejectReason?: string | null;
     clientDocumentId?: string;
