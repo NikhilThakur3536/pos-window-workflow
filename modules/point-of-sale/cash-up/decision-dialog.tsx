@@ -114,7 +114,7 @@ const CashUpDecisionDialog = ({ open, data, onClose }: CashUpDecisionDialogProps
 
     return (
         <Dialog open={open} onOpenChange={(next) => !next && !decideMutation.isPending && onClose()}>
-            <DialogContent className="flex max-h-[90vh] flex-col overflow-hidden sm:max-w-md">
+            <DialogContent className="flex max-h-[90vh] flex-col overflow-hidden sm:max-w-2xl">
                 <DialogHeader className="shrink-0">
                     <DialogTitle>Review Cash Up</DialogTitle>
                     <DialogDescription>
@@ -162,7 +162,7 @@ const CashUpDecisionDialog = ({ open, data, onClose }: CashUpDecisionDialogProps
                     />
                 </div>
 
-                <DialogFooter className="flex shrink-0 flex-col gap-2 sm:flex-row">
+                <DialogFooter className="grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-4">
                     {DECISIONS.map((item) => {
                         const Icon = item.icon;
                         return (
@@ -170,7 +170,7 @@ const CashUpDecisionDialog = ({ open, data, onClose }: CashUpDecisionDialogProps
                                 key={item.key}
                                 type="button"
                                 title={item.description}
-                                className={`flex-1 ${item.className}`}
+                                className={`w-full ${item.className}`}
                                 onClick={() => void runDecision(item.key)}
                                 disabled={decideMutation.isPending || (item.key !== 'APPROVE' && !notes.trim())}
                             >
