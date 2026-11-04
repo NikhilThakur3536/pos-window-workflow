@@ -422,6 +422,45 @@ export interface EligibleTillUsersResponse {
     };
 }
 
+export interface EligibleTillForUser extends Pick<TillDetails, 'id' | 'name' | 'tillNumber'> {
+    assignments?: TillAssignment[];
+    openShifts?: TillShift[];
+    requiresReassignment?: boolean;
+    expectedAssignmentId?: string | null;
+    expectedUserAssignmentId?: string | null;
+    canAssign?: boolean;
+    reason?: string;
+}
+
+export interface EligibleTillsForUserResponse {
+    success: boolean;
+    message?: string;
+    data: {
+        rows: EligibleTillForUser[];
+        reason?: string;
+    };
+}
+
+export async function getEligibleTillsForUser(userId: string): Promise<EligibleTillsForUserResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.userTills.eligibleTills.url,
+            method: apiUrls.userTills.eligibleTills.method,
+            data: { userId, includeReassignments: true },
+        })
+    ).data;
+}
+
+export const useGetEligibleTillsForUser = (userId?: string, enabled = true) =>
+    useQuery({
+        queryKey: ['eligible-tills-for-user', userId],
+        queryFn: () => {
+            if (!userId) throw new Error('User is required to load eligible tills.');
+            return getEligibleTillsForUser(userId);
+        },
+        enabled: enabled && !!userId,
+    });
+
 export async function getEligibleTillUsers(params: {
     tillId: string;
     search?: string;
@@ -462,7 +501,7 @@ export interface CreateTillAssignmentInput {
     userId: string;
     expectedAssignmentId: string | null;
     expectedUserAssignmentId: string | null;
-    reason: string;
+    reason?: string;
 }
 
 export async function createTillAssignment(

@@ -1675,6 +1675,10 @@ export const apiUrls = {
         },
     },
     userTills: {
+        eligibleTills: {
+            url: '/api/company/tillAssign/eligible-tills',
+            method: 'post',
+        },
         eligibleUsers: {
             url: '/api/company/tillAssign/eligible-users',
             method: 'post',
