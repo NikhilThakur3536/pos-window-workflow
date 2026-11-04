@@ -67,6 +67,11 @@ const TillHandoverModule = () => {
     const initialFilters = { cashOfficeId: '', status: '', dateFrom: '', dateTo: '' };
     const { filters, setFilters, handleFilters, clearFilters, appliedFilters, showClearButton, pagination, setPagination } =
         useTableFilters<typeof initialFilters>(initialFilters);
+    const updateAppliedFilter = (key: 'cashOfficeId' | 'status', value: string) => {
+        const updatedFilters = { ...filters, [key]: value };
+        setFilters(updatedFilters);
+        handleFilters(updatedFilters);
+    };
 
     const configsQuery = useGetCashOfficeConfigurations({
         ...(isDebtorUser ? { companyDebtorId: myDebtorId } : {}),
@@ -645,14 +650,14 @@ const TillHandoverModule = () => {
                                     { label: 'All cash offices', value: '' },
                                     ...configs.map((c) => ({ label: `${c.code} — ${c.name}`, value: c.id })),
                                 ]}
-                                onSelect={(val) => handleFilters({ ...filters, cashOfficeId: String(val || '') })}
+                                onSelect={(val) => updateAppliedFilter('cashOfficeId', String(val || ''))}
                             />
                             <SelectPopover
                                 title="Status"
                                 onlyTitle="All statuses"
                                 selectedValue={filters.status}
                                 options={statusOptions}
-                                onSelect={(val) => handleFilters({ ...filters, status: String(val || '') })}
+                                onSelect={(val) => updateAppliedFilter('status', String(val || ''))}
                             />
                             <Input
                                 type="date"
