@@ -20,6 +20,7 @@ const approvalSchema = z
         password: z.string().optional(),
         templateReference: z.string().optional(),
         deviceId: z.string().optional(),
+        reason: z.string().optional(),
     })
     .superRefine((value, ctx) => {
         if (value.authenticationMethod === 'PASSWORD' && !value.password?.trim()) {
@@ -74,6 +75,7 @@ const ApproveRequestDialog = ({
             password: '',
             templateReference: '',
             deviceId: '',
+            reason: '',
         },
     });
 
@@ -87,6 +89,7 @@ const ApproveRequestDialog = ({
             password: '',
             templateReference: '',
             deviceId: '',
+            reason: '',
         });
         setFingerprintStatus('idle');
         setFingerprintError(null);
@@ -146,6 +149,7 @@ const ApproveRequestDialog = ({
                 authenticationMethod: 'FINGERPRINT',
                 templateReference,
                 deviceId: resolvedDeviceId,
+                reason: form.getValues('reason')?.trim() || undefined,
             });
         } catch (error: any) {
             setFingerprintStatus('error');
@@ -160,6 +164,7 @@ const ApproveRequestDialog = ({
             ...(values.authenticationMethod === 'PASSWORD'
                 ? { password: values.password?.trim() }
                 : { templateReference: values.templateReference, deviceId: values.deviceId }),
+            reason: values.reason?.trim() || undefined,
         });
     };
 
@@ -254,6 +259,20 @@ const ApproveRequestDialog = ({
                                 {fingerprintError ? <p className="text-xs text-red-600">{fingerprintError}</p> : null}
                             </div>
                         )}
+
+                        <FormField
+                            control={form.control}
+                            name="reason"
+                            render={({ field }) => (
+                                <FormItem>
+                                    <FormLabel>Reason (optional)</FormLabel>
+                                    <FormControl>
+                                        <Input placeholder="e.g. Checked and approved" {...field} />
+                                    </FormControl>
+                                    <FormMessage />
+                                </FormItem>
+                            )}
+                        />
 
                         <DialogFooter>
                             <Button type="button" variant="outline" onClick={onClose}>

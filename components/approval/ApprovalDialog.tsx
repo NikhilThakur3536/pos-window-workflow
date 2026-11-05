@@ -33,6 +33,7 @@ const approvalFormSchema = z
         password: z.string().optional(),
         templateReference: z.string().optional(),
         deviceId: z.string().optional(),
+        reason: z.string().optional(),
     })
     .superRefine((data, ctx) => {
         if (data.authenticationMethod === 'PASSWORD') {
@@ -74,6 +75,8 @@ export interface ApprovalDialogProps {
     actionLabel?: string;
     approverGroupName?: string;
     scopeLabel?: string;
+    /** Expiry returned by the backend with the 428; used when status has not loaded yet. */
+    expiresAt?: string;
     /**
      * `requester` waits for the Supervisor Desk to decide and then claims the one-time
      * token. `supervisor` approves immediately from this terminal (used by review
@@ -92,6 +95,7 @@ const ApprovalDialog = ({
     actionLabel,
     approverGroupName,
     scopeLabel,
+    expiresAt,
     mode = 'requester',
     onApproved,
 }: ApprovalDialogProps) => {
@@ -118,6 +122,7 @@ const ApprovalDialog = ({
             password: '',
             templateReference: '',
             deviceId: '',
+            reason: '',
         },
     });
 
@@ -251,6 +256,7 @@ const ApprovalDialog = ({
         password?: string;
         templateReference?: string;
         deviceId?: string;
+        reason?: string;
     }) => {
         if (!targets.length) return;
 
@@ -324,6 +330,7 @@ const ApprovalDialog = ({
                 authenticationMethod: 'FINGERPRINT',
                 templateReference: templateRef,
                 deviceId: result?.data?.deviceId || deviceId,
+                reason: form.getValues('reason')?.trim() || undefined,
             });
         } catch (err: any) {
             setFingerprintStatus('error');
@@ -339,11 +346,13 @@ const ApprovalDialog = ({
                     authenticationMethod: values.authenticationMethod,
                     staffNumber: values.staffNumber,
                     password: values.password,
+                    reason: values.reason?.trim() || undefined,
                 }
                 : {
                     authenticationMethod: values.authenticationMethod,
                     templateReference: values.templateReference,
                     deviceId: values.deviceId,
+                    reason: values.reason?.trim() || undefined,
                 },
         );
     };
@@ -396,8 +405,14 @@ const ApprovalDialog = ({
                             Approved
                         </div>
                         <div className="mt-1 text-xs">
-                            The action must be completed within two minutes of approval.
+                            The action must be completed before the one-time approval token expires.
                         </div>
+                        {Object.values(claimedExpiries)[0] ? (
+                            <div className="mt-1 flex items-center gap-1 text-xs">
+                                <span>Time left</span>
+                                <ApprovalCountdown expiresAt={Object.values(claimedExpiries)[0]} />
+                            </div>
+                        ) : null}
                     </div>
                     {claimError ? (
                         <div className="space-y-2 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">
@@ -485,7 +500,7 @@ const ApprovalDialog = ({
                     <div className="mt-2 flex items-center gap-2 text-xs text-amber-900">
                         <span>Time left</span>
                         <ApprovalCountdown
-                            expiresAt={pendingStatus?.expiresAt}
+                            expiresAt={pendingStatus?.expiresAt || expiresAt}
                             fallbackSeconds={pendingStatus?.secondsRemaining}
                         />
                     </div>
@@ -701,6 +716,23 @@ const ApprovalDialog = ({
                                     </div>
                                 </div>
                             )}
+
+                            <div className="flex items-start gap-4">
+                                <Label className="min-w-[160px] text-sm font-medium">Reason</Label>
+                                <div className="flex-1">
+                                    <FormField
+                                        control={form.control}
+                                        name="reason"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormControl>
+                                                    <Input placeholder="Optional approval reason" {...field} />
+                                                </FormControl>
+                                            </FormItem>
+                                        )}
+                                    />
+                                </div>
+                            </div>
 
                             <DialogFooter className="gap-2 sm:justify-between">
                                 {mode === 'requester' ? (

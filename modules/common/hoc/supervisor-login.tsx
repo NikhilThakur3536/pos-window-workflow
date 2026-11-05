@@ -51,9 +51,10 @@ const SupervisorLogin = ({ open, onClose, onSuccess }: DeleteConfirmationProps) 
         <Dialog open={open} onOpenChange={onClose}>
             <DialogContent className="sm:max-w-md">
                 <DialogHeader className="gap-0">
-                    <DialogTitle>Access Credentials</DialogTitle>
+                    <DialogTitle>Supervisor authorisation</DialogTitle>
                     <DialogDescription className="text-xs">
-                        Enter the correct credentials to allow stock addition
+                        Sign in with a supervisor account that is allowed to approve this action. This uses the normal
+                        company login, so the same staff number and password apply.
                     </DialogDescription>
                 </DialogHeader>
 
@@ -120,7 +121,7 @@ const SupervisorLogin = ({ open, onClose, onSuccess }: DeleteConfirmationProps) 
                             className="w-full bg-green-600 py-2.5 font-medium text-white hover:bg-green-700"
                         >
                             {userLogin.isPending && <Loader2 className="size-4 animate-spin" />}
-                            Access Sign In
+                            Authorise
                         </Button>
                     </form>
                 </Form>

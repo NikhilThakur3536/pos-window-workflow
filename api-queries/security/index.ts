@@ -327,8 +327,14 @@ export interface ApprovalsRequiredError {
     success: false;
     code: 'APPROVAL_REQUIRED';
     data: {
+        decision?: string;
+        actionCode?: string;
         approvalRequestId: string;
-        allowedMethods: AuthMethod[];
+        /** Current backend field name for the allowed approver methods. */
+        allowedAuthMethods?: AuthMethod[];
+        /** Older field name kept for backward compatibility. */
+        allowedMethods?: AuthMethod[];
+        approverGroupName?: string;
         expiresAt: string;
     };
 }
@@ -358,6 +364,7 @@ export const approvalApproveSchema = z.object({
     password: z.string().optional(),
     templateReference: z.string().optional(),
     deviceId: z.string().optional(),
+    reason: z.string().optional(),
 });
 
 export type ApprovalApproveInput = z.infer<typeof approvalApproveSchema>;

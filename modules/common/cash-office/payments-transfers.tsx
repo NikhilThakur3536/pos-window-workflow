@@ -167,14 +167,16 @@ const PaymentsTransfersModule = () => {
         delete payload.__label;
         const mutate = (p: Record<string, unknown>) => {
             if (action === 'post') return postMut.mutateAsync({ cashOfficeTransactionId: String(p.cashOfficeTransactionId), approvalToken: p.approvalToken as string | undefined });
-            if (action === 'reverse') return reverseMut.mutateAsync({ cashOfficeTransactionId: String(p.cashOfficeTransactionId), reason: (p.reason as string) || undefined, clientDocumentId: generateCashOfficeDocumentId('CO-REV'), approvalToken: p.approvalToken as string | undefined });
+            if (action === 'reverse') return reverseMut.mutateAsync({ cashOfficeTransactionId: String(p.cashOfficeTransactionId), reason: (p.reason as string) || undefined, clientDocumentId: String(p.clientDocumentId), approvalToken: p.approvalToken as string | undefined });
             if (action === 'dispatch') return dispatchMut.mutateAsync({ cashOfficeTransactionId: String(p.cashOfficeTransactionId), approvalToken: p.approvalToken as string | undefined });
             if (action === 'receive-transfer')
                 return receiveTransferMut.mutateAsync({
                     cashOfficeTransactionId: String(p.cashOfficeTransactionId),
                     receivedAmount: p.receivedAmount === '' ? undefined : Number(p.receivedAmount),
                     varianceReason: p.varianceReason ? String(p.varianceReason) : null,
-                    clientDocumentId: generateCashOfficeDocumentId('CO-TFRX'),
+                    // Reuse the reference captured when the action first ran; changing it
+                    // on retry would be a different request than the one approved.
+                    clientDocumentId: String(p.clientDocumentId),
                     approvalToken: p.approvalToken as string | undefined,
                 });
             return Promise.resolve({ success: false, message: 'Unknown action' });
@@ -346,13 +348,12 @@ const PaymentsTransfersModule = () => {
     };
 
     const reversePayment = (row: CashOfficeTransaction) => {
-        runApprovalAware('Reverse Payment', { cashOfficeTransactionId: row.id, reason: undefined, __action: 'reverse', __label: 'Payment reversed' }, (p) => {
+        runApprovalAware('Reverse Payment', { cashOfficeTransactionId: row.id, reason: undefined, clientDocumentId: generateCashOfficeDocumentId('CO-REV'), __action: 'reverse', __label: 'Payment reversed' }, (p) => {
             const { __action, __label, approvalToken, ...rest } = p;
             void __action;
             void __label;
             void approvalToken;
-            const clientDocumentId = generateCashOfficeDocumentId('CO-REV');
-            return reverseMut.mutateAsync({ ...(rest as object), clientDocumentId } as Parameters<typeof reverseMut.mutateAsync>[0]);
+            return reverseMut.mutateAsync(rest as Parameters<typeof reverseMut.mutateAsync>[0]);
         }, () => toast.success('Payment reversed'));
     };
 
@@ -758,6 +759,9 @@ const PaymentsTransfersModule = () => {
                 approvalRequestId={approval?.approvalRequestId}
                 allowedMethods={approval?.allowedMethods}
                 actionLabel={approval?.actionLabel}
+                approverGroupName={approval?.approverGroupName}
+                scopeLabel={approval?.scopeLabel}
+                expiresAt={approval?.expiresAt}
                 onApproved={handleApproved}
             />
         </PageLoader>

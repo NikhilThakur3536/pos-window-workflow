@@ -24,10 +24,14 @@ export interface ApprovalRequiredInfo {
     approverGroupName?: string;
     scopeLabel?: string;
     scopeType?: string;
+    expiresAt?: string;
 }
 
 export interface ApprovalRequiredPayload {
     approvalRequestId?: string;
+    /** Current backend field name for the methods the approver may use. */
+    allowedAuthMethods?: AuthMethod[];
+    /** Older field name kept for backward compatibility. */
     allowedMethods?: AuthMethod[];
     approvals?: ApprovalAction[];
     approvalRequestIds?: Record<string, string>;
@@ -35,6 +39,8 @@ export interface ApprovalRequiredPayload {
     approverGroupName?: string;
     scopeLabel?: string;
     scopeType?: string;
+    expiresAt?: string;
+    decision?: string;
     [key: string]: unknown;
 }
 
@@ -88,14 +94,19 @@ export const isApprovalRequiredError = (error: unknown): ApprovalRequiredInfo | 
         approvalRequestId: approvals[0].approvalRequestId,
         // A single-approval 428 carries the action code as a sibling of the request id.
         actionCode: approvals[0].actionCode || payload?.actionCode || undefined,
+        // The backend names this `allowedAuthMethods`; older responses used
+        // `allowedMethods`. Read both so fingerprint is only offered when allowed.
         allowedMethods:
-            payload?.allowedMethods && payload.allowedMethods.length
-                ? payload.allowedMethods
-                : (['PASSWORD', 'FINGERPRINT'] as AuthMethod[]),
+            payload?.allowedAuthMethods && payload.allowedAuthMethods.length
+                ? payload.allowedAuthMethods
+                : payload?.allowedMethods && payload.allowedMethods.length
+                  ? payload.allowedMethods
+                  : (['PASSWORD', 'FINGERPRINT'] as AuthMethod[]),
         approvals,
         approverGroupName: payload?.approverGroupName as string | undefined,
         scopeLabel: payload?.scopeLabel as string | undefined,
         scopeType: payload?.scopeType as string | undefined,
+        expiresAt: payload?.expiresAt as string | undefined,
     };
 };
 
