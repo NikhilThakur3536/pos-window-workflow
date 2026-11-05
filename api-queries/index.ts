@@ -3212,6 +3212,7 @@ export const apiUrls = {
         transferCreate: { url: '/api/company/cashOffice/transfer/create', method: 'post' },
         transferDispatch: { url: '/api/company/cashOffice/transfer/dispatch', method: 'post' },
         transferReceive: { url: '/api/company/cashOffice/transfer/receive', method: 'post' },
+        transferList: { url: '/api/company/cashOffice/transfer/list', method: 'post' },
         bankCreate: { url: '/api/company/cashOffice/bank/create', method: 'post' },
         bankPost: { url: '/api/company/cashOffice/bank/post', method: 'post' },
         bankConfirmWithdrawal: { url: '/api/company/cashOffice/bank/confirmWithdrawal', method: 'post' },

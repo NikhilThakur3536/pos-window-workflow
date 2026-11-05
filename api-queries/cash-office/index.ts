@@ -158,6 +158,8 @@ export interface CashOfficeTransaction {
         | 'SUPPLIER_PAYMENT'
         | 'REFUND'
         | 'TRANSFER'
+        | 'TRANSFER_OUT'
+        | 'TRANSFER_IN'
         | 'BANK_DEPOSIT'
         | 'BANK_WITHDRAWAL'
         | 'RECEIPT';
@@ -1192,6 +1194,34 @@ export const useReceiveCashOfficeTransfer = () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'transaction'] });
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'reconciliation'] });
         },
+    });
+};
+
+// The transfer list is its own endpoint: it returns both directions
+// (TRANSFER_OUT / TRANSFER_IN) and needs no transactionType filter.
+export type CashOfficeTransferListInput = {
+    cashOfficeId?: string;
+    limit?: number;
+    offset?: number;
+};
+
+export async function getCashOfficeTransferList(
+    props: CashOfficeTransferListInput,
+): Promise<GetCashOfficeListResponse<CashOfficeTransaction>> {
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.transferList.url,
+            method: apiUrls.cashOffice.transferList.method,
+            data: props,
+        })
+    ).data;
+}
+
+export const useGetCashOfficeTransferList = (props: CashOfficeTransferListInput) => {
+    return useQuery({
+        // Keep the shared 'transaction' prefix so transfer mutations invalidate it too.
+        queryKey: [getApiKey(apiUrls.cashOffice), 'transaction', 'transfer-list', props],
+        queryFn: async () => await getCashOfficeTransferList(props),
     });
 };
 

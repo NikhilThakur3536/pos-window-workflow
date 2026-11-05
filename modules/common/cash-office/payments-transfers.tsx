@@ -19,6 +19,7 @@ import {
     useGetCashOfficeConfigurations,
     useGetCashOfficeSessionCurrent,
     useGetCashOfficeTransactions,
+    useGetCashOfficeTransferList,
     useCreateCashOfficeTransaction,
     useUpdateCashOfficeTransactionDraft,
     useSubmitCashOfficeTransaction,
@@ -76,11 +77,10 @@ const PaymentsTransfersModule = () => {
     const payments: CashOfficeTransaction[] = paymentsQuery?.data?.data?.rows || [];
     const paymentsTotal = paymentsQuery?.data?.data?.count || 0;
 
-    const transfersQuery = useGetCashOfficeTransactions({
+    const transfersQuery = useGetCashOfficeTransferList({
         ...(trfFiltersHook.appliedFilters.cashOfficeId
             ? { cashOfficeId: trfFiltersHook.appliedFilters.cashOfficeId }
             : {}),
-        transactionType: 'TRANSFER',
         limit: trfFiltersHook.pagination.pageSize,
         offset: trfFiltersHook.pagination.pageIndex * trfFiltersHook.pagination.pageSize,
     });
