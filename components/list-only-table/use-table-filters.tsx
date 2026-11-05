@@ -287,6 +287,9 @@ const useTableFilters = <T extends Record<string, any>>(
 
     const handleFilters = useCallback((updatedFilters: T) => {
         setShowClearButton(true);
+        // Keep the visible filter state in sync with what was applied, otherwise
+        // controls bound to `filters` (e.g. SelectPopover) keep showing the old value.
+        setFilters(updatedFilters);
         setAppliedFilters(updatedFilters);
         setPagination((prev) => ({
             pageIndex: 0,

@@ -1070,7 +1070,9 @@ export async function getCashOfficeTransactions(
 
 export const useGetCashOfficeTransactions = (props: CashOfficeTransactionFilterProps) => {
     return useQuery({
-        queryKey: [getApiKey(apiUrls.cashOffice), 'transaction-list', props],
+        // Keep this under the shared 'transaction' prefix so every transaction mutation's
+        // invalidateQueries({ queryKey: [..., 'transaction'] }) refreshes the list.
+        queryKey: [getApiKey(apiUrls.cashOffice), 'transaction', 'list', props],
         queryFn: async () => await getCashOfficeTransactions(props),
     });
 };
@@ -1477,10 +1479,113 @@ const CASH_OFFICE_REPORT_URL: Record<CashOfficeReportType, { url: string; method
     AUDIT: apiUrls.cashOffice.reportAudit,
 };
 
+export interface CashOfficeReportResponse {
+    success: boolean;
+    message: string;
+    count?: number;
+    data: unknown;
+    pagination?: Record<string, unknown>;
+    statement?: {
+        session?: Record<string, unknown> | null;
+        reconciliation?: Record<string, unknown> | null;
+        [key: string]: unknown;
+    };
+    download?: {
+        filename?: string;
+        contentType?: string;
+        url?: string;
+        method?: string;
+        body?: Record<string, unknown>;
+    };
+}
+
+export interface CashOfficeReportSession {
+    id: string;
+    domainId?: string;
+    companyId?: string;
+    cashOfficeId?: string;
+    businessDate?: string;
+    sessionNumber?: string;
+    openingCashAmount?: number | string | null;
+    openingChequeAmount?: number | string | null;
+    closingCashAmount?: number | string | null;
+    closingChequeAmount?: number | string | null;
+    openedById?: string | null;
+    openedAt?: string | null;
+    closedById?: string | null;
+    closedAt?: string | null;
+    closeReason?: string | null;
+    reopenedById?: string | null;
+    reopenedAt?: string | null;
+    reopenReason?: string | null;
+    status?: string;
+    clientDocumentId?: string;
+    createdAt?: string;
+    updatedAt?: string;
+    cashOffice?: { id: string; code?: string | null; name?: string | null } | null;
+    cashOfficeName?: string | null;
+    openedByUser?: CashOfficeHandoverUser | null;
+    openedByName?: string | null;
+    closedByUser?: CashOfficeHandoverUser | null;
+    closedByName?: string | null;
+    reopenedByUser?: CashOfficeHandoverUser | null;
+    reopenedByName?: string | null;
+}
+
+export interface CashOfficeDailyStatementSummary {
+    handoverCount?: number;
+    transactionCount?: number;
+    cashReceipts?: number;
+    chequeReceipts?: number;
+    cashPayouts?: number;
+    chequePayouts?: number;
+    transferInCash?: number;
+    transferInCheque?: number;
+    transferOutCash?: number;
+    transferOutCheque?: number;
+    bankWithdrawalCash?: number;
+    bankWithdrawalCheque?: number;
+    bankDepositCash?: number;
+    bankDepositCheque?: number;
+    cashReversals?: number;
+    chequeReversals?: number;
+}
+
+export interface CashOfficeDailyStatementExpected {
+    expectedCashAmount?: number | string;
+    expectedChequeAmount?: number | string;
+    expectedTotal?: number | string;
+}
+
+export interface CashOfficeDailyStatementBlockers {
+    openHandovers?: number;
+    pendingTransactions?: number;
+}
+
+export interface CashOfficeDailyStatementPreview {
+    session?: CashOfficeReportSession | null;
+    summary?: CashOfficeDailyStatementSummary | null;
+    expected?: CashOfficeDailyStatementExpected | null;
+    blockers?: CashOfficeDailyStatementBlockers | null;
+    canClose?: boolean;
+}
+
+export interface CashOfficeDailyStatementData {
+    session?: CashOfficeReportSession | null;
+    preview?: CashOfficeDailyStatementPreview | null;
+    reconciliation?: Record<string, unknown> | null;
+    company?: { id?: string; companyName?: string | null } | null;
+    domain?: { id?: string; domainName?: string | null } | null;
+    cashOffice?: { id?: string; code?: string | null; name?: string | null; safeId?: string | null } | null;
+    safe?: { id?: string; code?: string | null; name?: string | null } | null;
+    store?: { id?: string; name?: string | null } | null;
+    warehouse?: { id?: string; name?: string | null } | null;
+}
+
 export async function getCashOfficeReport(
     reportType: CashOfficeReportType,
     data: Record<string, unknown>,
-): Promise<MutateCashOfficeResponse<unknown>> {
+): Promise<CashOfficeReportResponse> {
     const entry = CASH_OFFICE_REPORT_URL[reportType];
     return (
         await axiosInstance({
@@ -1504,17 +1609,21 @@ export const useGetCashOfficeReport = (
 };
 
 export async function exportCashOfficeReport(data: {
-    reportType: string;
+    reportType: CashOfficeReportType;
     cashOfficeId?: string;
+    cashOfficeSessionId?: string;
     dateFrom?: string;
     dateTo?: string;
     limit?: number;
+    isCsv?: boolean;
 }): Promise<unknown> {
+    const entry = CASH_OFFICE_REPORT_URL[data.reportType];
     return (
         await axiosInstance({
-            url: apiUrls.cashOffice.reportExport.url,
-            method: apiUrls.cashOffice.reportExport.method,
-            data,
+            url: entry.url,
+            method: entry.method,
+            data: { ...data, isCsv: true },
+            responseType: 'blob',
         })
     ).data;
 }

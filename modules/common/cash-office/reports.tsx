@@ -14,16 +14,46 @@ import {
     useGetCashOfficeSessions,
     useExportCashOfficeReport,
     type CashOfficeConfiguration,
+    type CashOfficeDailyStatementData,
     type CashOfficeSession,
     type CashOfficeReportType,
 } from '@/api-queries/cash-office';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { CashOfficeStatusBadge, formatDateTime } from './shared';
+import DailyStatement from './daily-statement';
 
-const ORDERED_KEYS = ['clientDocumentId', 'receiptNumber', 'transactionType', 'status', 'date', 'createdAt', 'amount', 'variance'];
+const ORDERED_KEYS = [
+    'sessionNumber',
+    'cashOfficeName',
+    'businessDate',
+    'clientDocumentId',
+    'receiptNumber',
+    'transactionType',
+    'status',
+    'date',
+    'amount',
+    'variance',
+    'openingCashAmount',
+    'openingChequeAmount',
+    'closingCashAmount',
+    'closingChequeAmount',
+    'openedByName',
+    'openedAt',
+    'closedByName',
+    'closedAt',
+    'reopenedByName',
+    'reopenedAt',
+    'closeReason',
+    'reopenReason',
+    'createdAt',
+    'updatedAt',
+];
+
+const isIdKey = (k: string) => k === 'id' || (/Id$/.test(k) && k !== 'clientDocumentId');
 
 const ReportsModule = () => {
     const userType = useAuthUser((state) => state.user?.userType);
+    const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
     const myDebtorId = useAuthUser((state) => state.user?.companyDebtorId) || '';
     const myWarehouseId = useAuthUser((state) => state.user?.warehouseId) || '';
     const isDebtorUser = userType === 'COMPANY-DEBTOR-USER';
@@ -58,6 +88,7 @@ const ReportsModule = () => {
             ...(isDailyStatement && effectiveSessionId ? { cashOfficeSessionId: effectiveSessionId } : {}),
             dateFrom: moment(dateFrom).startOf('day').toISOString(),
             dateTo: moment(dateTo).endOf('day').toISOString(),
+            isCsv: false,
             limit: 1000,
             offset: 0,
         };
@@ -67,17 +98,31 @@ const ReportsModule = () => {
     const reportQuery = useGetCashOfficeReport(reportType, applyFilters, !!reportType);
     const exportMut = useExportCashOfficeReport();
 
+    const reportResponse = reportQuery?.data as unknown as
+        | { download?: { filename?: string } }
+        | undefined;
+
     const rawData = reportQuery?.data?.data as unknown;
     type Row = Record<string, unknown>;
+    const dailyStatementData =
+        isDailyStatement && rawData && typeof rawData === 'object' && ('session' in rawData || 'preview' in rawData)
+            ? (rawData as CashOfficeDailyStatementData)
+            : null;
+
     let rows: Row[] = [];
     if (Array.isArray(rawData)) rows = rawData as Row[];
     else if (rawData && typeof rawData === 'object' && 'rows' in (rawData as Row)) rows = (rawData as { rows: Row[] }).rows;
     else if (rawData && typeof rawData === 'object') rows = Object.values(rawData as Record<string, unknown>).filter((v) => typeof v === 'object') as Row[];
+    rows = (Array.isArray(rows) ? rows : []).filter((r) => r !== null && r !== undefined && typeof r === 'object');
 
     const columns = useMemo(() => {
-        const keys = [...ORDERED_KEYS];
-        rows.forEach((r) => Object.keys(r).forEach((k) => !keys.includes(k) && keys.push(k)));
-        return keys.slice(0, 12);
+        const isNestedObject = (k: string) => rows.some((r) => r[k] !== null && r[k] !== undefined && typeof r[k] === 'object');
+        const isHidden = (k: string) => isIdKey(k) || isNestedObject(k) || /User$/.test(k) || k === 'cashOffice';
+        const present = new Set<string>();
+        rows.forEach((r) => Object.keys(r).forEach((k) => present.add(k)));
+        const keys = ORDERED_KEYS.filter((k) => present.has(k) && !isHidden(k));
+        rows.forEach((r) => Object.keys(r).forEach((k) => !keys.includes(k) && !isHidden(k) && keys.push(k)));
+        return keys.slice(0, 20);
     }, [rows]);
 
     const labelFor = (key: string) =>
@@ -93,7 +138,7 @@ const ReportsModule = () => {
         if (typeof v === 'object') return JSON.stringify(v);
         if (key.toLowerCase().includes('amount') || key.toLowerCase() === 'variance')
             return Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-        if (key.toLowerCase().includes('date') || key.toLowerCase() === 'createdat') return formatDateTime(String(v));
+        if (key.toLowerCase().includes('date') || /At$/.test(key)) return formatDateTime(String(v));
         if (key.toLowerCase() === 'status') return <CashOfficeStatusBadge status={String(v)} />;
         return String(v);
     };
@@ -106,9 +151,39 @@ const ReportsModule = () => {
                 ...(isDailyStatement && effectiveSessionId ? { cashOfficeSessionId: effectiveSessionId } : {}),
                 dateFrom: moment(dateFrom).startOf('day').toISOString(),
                 dateTo: moment(dateTo).endOf('day').toISOString(),
+                isCsv: true,
             },
             {
                 onSuccess: (data) => {
+                    const fileName = reportResponse?.download?.filename || `cash-office-${reportType.toLowerCase()}-${moment().format('YYYYMMDD')}.csv`;
+                    const saveBlob = (blob: Blob) => {
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = fileName;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                        toast.success('Report exported');
+                    };
+                    if (data instanceof Blob) {
+                        if (data.type.includes('application/json')) {
+                            data.text().then((text) => {
+                                try {
+                                    const parsed = JSON.parse(text) as { message?: string };
+                                    toast.error(parsed?.message || 'Export failed');
+                                } catch {
+                                    toast.error('Export failed');
+                                }
+                            });
+                            return;
+                        }
+                        saveBlob(data);
+                        return;
+                    }
+                    if (typeof data === 'string' && (data as string).trim().length) {
+                        saveBlob(new Blob([data as string], { type: 'text/csv;charset=utf-8' }));
+                        return;
+                    }
                     const res = data as { success?: boolean; message?: string; data?: unknown };
                     if (res?.success === false) {
                         toast.error(res?.message || 'Export failed');
@@ -116,14 +191,7 @@ const ReportsModule = () => {
                     }
                     const payload = res?.data as unknown;
                     if (payload && typeof payload === 'string' && payload.trim().length) {
-                        const blob = new Blob([payload], { type: 'text/csv;charset=utf-8' });
-                        const url = URL.createObjectURL(blob);
-                        const a = document.createElement('a');
-                        a.href = url;
-                        a.download = `cash-office-${reportType.toLowerCase()}-${moment().format('YYYYMMDD')}.csv`;
-                        a.click();
-                        URL.revokeObjectURL(url);
-                        toast.success('Report exported');
+                        saveBlob(new Blob([payload], { type: 'text/csv;charset=utf-8' }));
                     } else {
                         toast.success(res?.message || 'Report exported');
                     }
@@ -207,51 +275,59 @@ const ReportsModule = () => {
                     </div>
                 </div>
 
-                <div className="rounded-xl border bg-white shadow-sm">
-                    <div className="flex items-center justify-between border-b px-4 py-3">
-                        <div>
-                            <div className="font-semibold">
-                                {CASH_OFFICE_REPORT_TYPES.find((r) => r.value === reportType)?.label || reportType}
+                {dailyStatementData ? (
+                    <PageLoader isLoading={reportQuery.isLoading}>
+                        <DailyStatement data={dailyStatementData} currencySymbol={currencySymbol} />
+                    </PageLoader>
+                ) : (
+                    <div className="rounded-xl border bg-white shadow-sm">
+                        <div className="flex items-center justify-between border-b px-4 py-3">
+                            <div>
+                                <div className="font-semibold">
+                                    {CASH_OFFICE_REPORT_TYPES.find((r) => r.value === reportType)?.label || reportType}
+                                </div>
+                                <div className="text-xs text-muted-foreground">
+                                    {moment(dateFrom).format('DD MMM YYYY')} — {moment(dateTo).format('DD MMM YYYY')}
+                                </div>
                             </div>
                             <div className="text-xs text-muted-foreground">
-                                {moment(dateFrom).format('DD MMM YYYY')} — {moment(dateTo).format('DD MMM YYYY')}
+                                {reportQuery.isLoading ? 'Loading...' : `${rows.length.toLocaleString()} row(s)`}
                             </div>
                         </div>
-                        <div className="text-xs text-muted-foreground">
-                            {reportQuery.isLoading ? 'Loading...' : `${rows.length.toLocaleString()} row(s)`}
-                        </div>
-                    </div>
-                    <PageLoader isLoading={reportQuery.isLoading}>
-                        {rows.length ? (
-                            <div className="max-h-[60vh] overflow-auto">
-                                <table className="w-full text-left text-sm">
-                                    <thead className="sticky top-0 bg-gray-50 text-xs uppercase text-muted-foreground">
-                                        <tr>
-                                            {columns.map((k) => (
-                                                <th key={k} className="whitespace-nowrap px-3 py-2">
-                                                    {labelFor(k)}
-                                                </th>
-                                            ))}
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {rows.map((r, i) => (
-                                            <tr key={String(r.id || r.clientDocumentId || i)} className="border-t">
+                        <PageLoader isLoading={reportQuery.isLoading}>
+                            {rows.length ? (
+                                <div className="max-h-[60vh] overflow-auto">
+                                    <table className="w-full text-left text-sm">
+                                        <thead className="sticky top-0 bg-gray-50 text-xs uppercase text-muted-foreground">
+                                            <tr>
                                                 {columns.map((k) => (
-                                                    <td key={k} className="max-w-[220px] truncate px-3 py-2">
-                                                        {cellValue(r, k)}
-                                                    </td>
+                                                    <th key={k} className="whitespace-nowrap px-3 py-2">
+                                                        {labelFor(k)}
+                                                    </th>
                                                 ))}
                                             </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
-                        ) : reportQuery.isLoading ? null : (
-                            <div className="p-10 text-center text-sm text-muted-foreground">No rows for the selected period.</div>
-                        )}
-                    </PageLoader>
-                </div>
+                                        </thead>
+                                        <tbody>
+                                            {rows.map((r, i) => (
+                                                <tr key={String(r.id || r.clientDocumentId || i)} className="border-t">
+                                                    {columns.map((k) => (
+                                                        <td key={k} className="max-w-[220px] truncate px-3 py-2">
+                                                            {cellValue(r, k)}
+                                                        </td>
+                                                    ))}
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            ) : reportQuery.isLoading ? null : (
+                                <div className="p-10 text-center text-sm text-muted-foreground">
+                                    No rows for the selected period.
+                                </div>
+                            )}
+                        </PageLoader>
+                    </div>
+                )}
             </div>
         </PageLoader>
     );

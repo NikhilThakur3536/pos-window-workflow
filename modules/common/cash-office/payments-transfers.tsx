@@ -115,6 +115,9 @@ const PaymentsTransfersModule = () => {
     const [editDraft, setEditDraft] = useState<CashOfficeTransaction | null>(null);
     const [editForm, setEditForm] = useState({ cashAmount: '', chequeAmount: '', reason: '' });
 
+    // Hide Edit/Submit as soon as a draft is accepted, before the refetched row arrives.
+    const [submittedPaymentIds, setSubmittedPaymentIds] = useState<string[]>([]);
+
     const [transferOpen, setTransferOpen] = useState(false);
     const [transferForm, setTransferForm] = useState({
         destinationCashOfficeId: '',
@@ -319,6 +322,10 @@ const PaymentsTransfersModule = () => {
                         return;
                     }
                     toast.success('Payment submitted');
+                    setSubmittedPaymentIds((prev) => (prev.includes(row.id) ? prev : [...prev, row.id]));
+                    // Refresh the list immediately so the row shows SUBMITTED and the
+                    // Edit/Submit actions are replaced by Post/Reverse.
+                    void paymentsQuery.refetch();
                 },
                 onError: (error) => {
                     // @ts-ignore
@@ -401,9 +408,10 @@ const PaymentsTransfersModule = () => {
             header: () => <div className="text-right">Actions</div>,
             cell: ({ row }) => {
                 const s = row.original.status;
+                const isDraft = s === 'DRAFT' && !submittedPaymentIds.includes(row.original.id);
                 return (
                     <div className="flex flex-wrap justify-end gap-1">
-                        {s === 'DRAFT' ? (
+                        {isDraft ? (
                             <>
                                 <Button variant="outline" size="sm" className="h-8" onClick={() => openEdit(row.original)}>
                                     <Pencil className="mr-1 h-3.5 w-3.5" /> Edit
@@ -511,22 +519,32 @@ const PaymentsTransfersModule = () => {
                             <SelectPopover
                                 title="Cash Office"
                                 onlyTitle="All cash offices"
-                                selectedValue={payFiltersHook.filters.cashOfficeId}
+                                selectedValue={payFiltersHook.appliedFilters.cashOfficeId}
                                 options={[
                                     { label: 'All cash offices', value: '' },
                                     ...configs.map((c) => ({ label: `${c.code} — ${c.name}`, value: c.id })),
                                 ]}
-                                onSelect={(val) => payFiltersHook.handleFilters({ ...payFiltersHook.filters, cashOfficeId: String(val || '') })}
+                                onSelect={(val) =>
+                                    payFiltersHook.handleFilters({
+                                        ...payFiltersHook.appliedFilters,
+                                        cashOfficeId: String(val || ''),
+                                    })
+                                }
                             />
                             <SelectPopover
                                 title="Payment Type"
                                 onlyTitle="All payment types"
-                                selectedValue={payFiltersHook.filters.transactionType}
+                                selectedValue={payFiltersHook.appliedFilters.transactionType}
                                 options={[
                                     { label: 'All payment types', value: '' },
                                     ...CASH_OFFICE_PAYMENT_TYPES.map((t) => ({ label: t.replace('_', ' '), value: t })),
                                 ]}
-                                onSelect={(val) => payFiltersHook.handleFilters({ ...payFiltersHook.filters, transactionType: String(val || '') })}
+                                onSelect={(val) =>
+                                    payFiltersHook.handleFilters({
+                                        ...payFiltersHook.appliedFilters,
+                                        transactionType: String(val || ''),
+                                    })
+                                }
                             />
                             <FilterActionButtons
                                 onApplyFilters={() => payFiltersHook.handleFilters(payFiltersHook.filters)}
@@ -549,12 +567,17 @@ const PaymentsTransfersModule = () => {
                             <SelectPopover
                                 title="Cash Office"
                                 onlyTitle="All cash offices"
-                                selectedValue={trfFiltersHook.filters.cashOfficeId}
+                                selectedValue={trfFiltersHook.appliedFilters.cashOfficeId}
                                 options={[
                                     { label: 'All cash offices', value: '' },
                                     ...configs.map((c) => ({ label: `${c.code} — ${c.name}`, value: c.id })),
                                 ]}
-                                onSelect={(val) => trfFiltersHook.handleFilters({ ...trfFiltersHook.filters, cashOfficeId: String(val || '') })}
+                                onSelect={(val) =>
+                                    trfFiltersHook.handleFilters({
+                                        ...trfFiltersHook.appliedFilters,
+                                        cashOfficeId: String(val || ''),
+                                    })
+                                }
                             />
                             <FilterActionButtons
                                 onApplyFilters={() => trfFiltersHook.handleFilters(trfFiltersHook.filters)}

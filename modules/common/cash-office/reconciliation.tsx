@@ -55,6 +55,8 @@ const ReconciliationModule = () => {
     // Latest reconciliation for this session, captured from the submit response
     // (no reconciliation-list endpoint is exposed; the submit returns the record).
     const [latestRecon, setLatestRecon] = useState<CashOfficeReconciliation | null>(null);
+    const [closedSessionId, setClosedSessionId] = useState('');
+    const sessionClosed = !!sessionId && closedSessionId === sessionId;
 
     const submitMut = useSubmitCashOfficeReconciliation();
     const approveMut = useApproveCashOfficeReconciliation();
@@ -76,11 +78,36 @@ const ReconciliationModule = () => {
     const variance = Number(preview?.summary?.variance || 0);
     const hasBlockers = !!blockers && ((blockers.openHandovers || 0) > 0 || (blockers.pendingTransactions || 0) > 0);
 
+    const reconVariance =
+        Number(
+            (latestRecon as unknown as { varianceAmount?: number | string } | null)?.varianceAmount ?? latestRecon?.variance ?? 0,
+        ) || 0;
+    const hasReconVariance = reconVariance !== 0;
+
+    const applyApproveResult = (data: unknown) => {
+        const d = (
+            data as
+                | {
+                      data?: { reconciliation?: CashOfficeReconciliation; session?: { id?: string; status?: string } } & Partial<CashOfficeReconciliation>;
+                  }
+                | undefined
+        )?.data;
+        const rec = d?.reconciliation || (d?.id ? (d as CashOfficeReconciliation) : undefined);
+        if (rec?.id) setLatestRecon(rec);
+        setClosedSessionId(String(d?.session?.id || sessionId));
+    };
+
+    const applyCloseResult = (data: unknown) => {
+        const d = (data as { data?: { reconciliation?: CashOfficeReconciliation; session?: { id?: string; status?: string } } } | undefined)?.data;
+        if (d?.reconciliation?.id) setLatestRecon(d.reconciliation);
+        setClosedSessionId(String(d?.session?.id || sessionId));
+    };
+
     const runApprovalAware = (
         actionLabel: string,
         payload: Record<string, unknown>,
         mutate: (p: Record<string, unknown>) => Promise<{ success: boolean; message: string }>,
-        onSuccess: () => void,
+        onSuccess: (data?: unknown) => void,
     ) => {
         mutate(payload)
             .then((data) => {
@@ -88,7 +115,7 @@ const ReconciliationModule = () => {
                     toast.error(data?.message || 'Action failed');
                     return;
                 }
-                onSuccess();
+                onSuccess(data);
             })
             .catch((error: unknown) => {
                 const info = isApprovalRequiredError(error);
@@ -140,6 +167,12 @@ const ReconciliationModule = () => {
                     toast.error(data?.message || 'Action failed');
                     return;
                 }
+                if (action === 'approve') applyApproveResult(data);
+                if (action === 'close') {
+                    applyCloseResult(data);
+                    setCloseDialog(false);
+                }
+                if (action === 'reopen') setClosedSessionId('');
                 toast.success(String(meta.__label || 'Action completed'));
             })
             .catch((error: unknown) => {
@@ -188,13 +221,16 @@ const ReconciliationModule = () => {
 
     const handleApprove = () => {
         if (!latestRecon?.id) return toast.error('No submitted reconciliation to approve');
-        runApprovalAware('Approve Reconciliation', { cashOfficeReconciliationId: latestRecon.id, __action: 'approve', __label: 'Reconciliation approved' }, (p) => {
+        runApprovalAware('Approve & Close Session', { cashOfficeReconciliationId: latestRecon.id, __action: 'approve', __label: 'Reconciliation approved & session closed' }, (p) => {
             const { __action, __label, approvalToken, ...rest } = p;
             void __action;
             void __label;
             void approvalToken;
             return approveMut.mutateAsync(rest as { cashOfficeReconciliationId: string });
-        }, () => toast.success('Reconciliation approved'));
+        }, (data) => {
+            applyApproveResult(data);
+            toast.success('Reconciliation approved & session closed');
+        });
     };
 
     const handleClose = () => {
@@ -206,7 +242,8 @@ const ReconciliationModule = () => {
             void __label;
             void approvalToken;
             return closeMut.mutateAsync(rest as { cashOfficeReconciliationId: string });
-        }, () => {
+        }, (data) => {
+            applyCloseResult(data);
             toast.success('Session closed');
             setCloseDialog(false);
         });
@@ -226,6 +263,7 @@ const ReconciliationModule = () => {
             void approvalToken;
             return reopenMut.mutateAsync(rest as { cashOfficeSessionId: string; reason?: string });
         }, () => {
+            setClosedSessionId('');
             toast.success('Session reopened');
             setReopenDialog(false);
             setReopenReason('');
@@ -344,14 +382,17 @@ const ReconciliationModule = () => {
                                 </span>
                             </div>
                             <div className="flex items-center gap-2">
-                                {latestRecon?.status === 'SUBMITTED' ? (
-                                    <Button size="sm" className="bg-blue-600 hover:bg-blue-700" disabled={!latestRecon.id} onClick={handleApprove}>
-                                        <CheckCheck className="mr-1 h-4 w-4" /> Approve Reconciliation
-                                    </Button>
+                                {!sessionClosed ? (
+                                    latestRecon && hasReconVariance ? (
+                                        <Button size="sm" className="bg-blue-600 hover:bg-blue-700" disabled={!canClose || !latestRecon.id || approveMut.isPending} onClick={handleApprove}>
+                                            <CheckCheck className="mr-1 h-4 w-4" /> {approveMut.isPending ? 'Approving...' : 'Approve & Close'}
+                                        </Button>
+                                    ) : (
+                                        <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700" disabled={!canClose || !latestRecon?.id} onClick={() => setCloseDialog(true)}>
+                                            <LockKeyhole className="mr-1 h-4 w-4" /> Close
+                                        </Button>
+                                    )
                                 ) : null}
-                                <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700" disabled={!canClose || !latestRecon?.id} onClick={() => setCloseDialog(true)}>
-                                    <LockKeyhole className="mr-1 h-4 w-4" /> Close Session
-                                </Button>
                             </div>
                         </div>
 
