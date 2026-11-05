@@ -30,7 +30,7 @@ import { useAuthUser } from '@/stores/auth-user.store';
 import { useDebtorList } from '@/api-queries/debtor';
 import { TENDER_TYPES } from '@/lib/constant';
 import { cn } from '@/lib/utils';
-import { formatMoney } from './shared';
+import { formatMoney, isCashOfficeSessionOpen } from './shared';
 
 // source=ACCOUNT_SALE is used when an Account Sale invoice was created and the
 // payment-routing check answered CASH_OFFICE. In that mode the debtor and the
@@ -69,8 +69,9 @@ const PaymentCollection = () => {
     const [cashOfficeId, setCashOfficeId] = useState(query.cashOfficeId || '');
 
     const currentSession = useGetCashOfficeSessionCurrent(cashOfficeId || configs[0]?.id || '');
-    const openSessionId =
-        currentSession?.data?.data?.status === 'OPEN' ? currentSession.data.data.id : null;
+    const openSessionId = isCashOfficeSessionOpen(currentSession?.data?.data?.status)
+        ? currentSession.data?.data?.id || null
+        : null;
     const currentSessionLoading = currentSession.isLoading;
 
     const paymentMethodsQuery = useGetCashOfficePaymentMethods(
@@ -196,15 +197,12 @@ const PaymentCollection = () => {
             return;
         }
         if (!openSessionId) {
-            toast.error(
-                'No open cash office session for the selected office. Open a session on the Cash Office dashboard.',
-                {
-                    action: {
-                        label: 'Cash Office Dashboard',
-                        onClick: goToCashOfficeDashboard,
-                    },
+            toast.error('Open a Cash Office session first.', {
+                action: {
+                    label: 'Cash Office Dashboard',
+                    onClick: goToCashOfficeDashboard,
                 },
-            );
+            });
             return;
         }
         if (!paymentMethodId) {
@@ -501,10 +499,7 @@ const PaymentCollection = () => {
                 <div className="max-w-3xl space-y-2">
                     {!openSessionId && !currentSessionLoading && (
                         <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-                            <span>
-                                No open cash office session for the selected office. Open a session first on the Cash Office
-                                dashboard before collecting payments.
-                            </span>
+                            <span>Open a Cash Office session first.</span>
                             <Button
                                 size="sm"
                                 variant="outline"

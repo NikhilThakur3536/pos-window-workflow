@@ -35,13 +35,15 @@ export interface CashOfficeConfiguration {
     updatedAt?: string;
 }
 
+export type CashOfficeSessionStatus = 'OPEN' | 'CLOSED' | 'REOPENED';
+
 export interface CashOfficeSession {
     id: string;
     cashOfficeId?: string;
     cashOffice?: CashOfficeConfiguration | null;
     sessionNumber?: string | null;
     businessDate?: string;
-    status?: 'OPEN' | 'CLOSED' | 'REOPENED';
+    status?: CashOfficeSessionStatus;
     openingCashAmount?: number;
     openingChequeAmount?: number;
     closingCashAmount?: number;
@@ -148,6 +150,17 @@ export interface CashOfficeHandover {
     updatedAt?: string;
 }
 
+export type CashOfficeTransactionStatus =
+    | 'DRAFT'
+    | 'SUBMITTED'
+    | 'PENDING_APPROVAL'
+    | 'APPROVED'
+    | 'POSTED'
+    | 'IN_TRANSIT'
+    | 'REVERSED'
+    | 'REJECTED'
+    | 'CANCELLED';
+
 export interface CashOfficeTransaction {
     id: string;
     cashOfficeSessionId?: string;
@@ -168,7 +181,16 @@ export interface CashOfficeTransaction {
     amount?: number;
     tenderType?: string;
     tenderTypeId?: string;
-    status?: 'DRAFT' | 'SUBMITTED' | 'POSTED' | 'IN_TRANSIT' | 'REVERSED';
+    /**
+     * Backend now returns separate status fields. `status` is kept for older
+     * responses; prefer `transactionStatus` for the row badge and actions.
+     */
+    status?: CashOfficeTransactionStatus;
+    transactionStatus?: CashOfficeTransactionStatus;
+    /** Status of the cash-office session linked to this transaction. */
+    cashOfficeSessionStatus?: CashOfficeSessionStatus;
+    isCashOfficeSessionOpen?: boolean;
+    cashOfficeSession?: CashOfficeSession | null;
     recipientType?: string | null;
     recipientId?: string | null;
     recipientName?: string | null;
@@ -517,6 +539,7 @@ export const useOpenCashOfficeSession = () => {
         mutationFn: openCashOfficeSession,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'session'] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'session-current'] });
         },
     });
 };
@@ -538,6 +561,11 @@ export const useGetCashOfficeSessionCurrent = (cashOfficeId: string) => {
         queryKey: [getApiKey(apiUrls.cashOffice), 'session-current', cashOfficeId],
         queryFn: async () => await getCashOfficeSessionCurrent({ cashOfficeId }),
         enabled: !!cashOfficeId,
+        // A session belongs to one cash office. Drop the cached entry instead of
+        // reusing it when the selected office changes or the screen remounts.
+        staleTime: 0,
+        gcTime: 0,
+        refetchOnMount: 'always',
     });
 };
 
@@ -590,6 +618,7 @@ export const useCloseCashOfficeSession = () => {
         mutationFn: closeCashOfficeSession,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'session'] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'session-current'] });
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'reconciliation'] });
         },
     });
@@ -617,6 +646,7 @@ export const useReopenCashOfficeSession = () => {
         mutationFn: reopenCashOfficeSession,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'session'] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'session-current'] });
         },
     });
 };
@@ -1338,7 +1368,8 @@ export async function getCashOfficeBankList(
 
 export const useGetCashOfficeBankList = (props: CashOfficeBankListInput) => {
     return useQuery({
-        queryKey: [getApiKey(apiUrls.cashOffice), 'bank-list', props],
+        // Keep the shared 'transaction' prefix so bank mutations invalidate it too.
+        queryKey: [getApiKey(apiUrls.cashOffice), 'transaction', 'bank-list', props],
         queryFn: async () => await getCashOfficeBankList(props),
     });
 };

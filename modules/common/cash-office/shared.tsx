@@ -34,6 +34,44 @@ export function CashOfficeStatusBadge({ status }: { status?: string | null }) {
     );
 }
 
+/**
+ * Backend responses now carry both `status` and `transactionStatus`. The
+ * transaction status drives the row badge and the row actions; `status` is
+ * kept as a fallback for older responses.
+ */
+export function cashOfficeTransactionStatus(row?: {
+    transactionStatus?: string | null;
+    status?: string | null;
+} | null): string | undefined {
+    return row?.transactionStatus || row?.status || undefined;
+}
+
+/** A cash-office session permits financial actions when it is OPEN or REOPENED. */
+export function isCashOfficeSessionOpen(status?: string | null): boolean {
+    return status === 'OPEN' || status === 'REOPENED';
+}
+
+/**
+ * Whether the session linked to a transaction row permits actions. Falls back
+ * to the selected office's session when the row does not carry session fields
+ * (older backend responses).
+ */
+export function isTransactionRowSessionOpen(
+    row: {
+        isCashOfficeSessionOpen?: boolean;
+        cashOfficeSessionStatus?: string | null;
+        cashOfficeSession?: { status?: string | null } | null;
+    },
+    fallback: boolean,
+): boolean {
+    // `cashOfficeSessionStatus` describes the session linked to this row; use it
+    // before the boolean shortcut and the nested session object.
+    if (row.cashOfficeSessionStatus) return isCashOfficeSessionOpen(row.cashOfficeSessionStatus);
+    if (row.cashOfficeSession?.status) return isCashOfficeSessionOpen(row.cashOfficeSession.status);
+    if (typeof row.isCashOfficeSessionOpen === 'boolean') return row.isCashOfficeSessionOpen;
+    return fallback;
+}
+
 export function formatMoney(value?: number | string | null, symbol = 'R') {
     const num = Number(value ?? 0);
     return `${symbol} ${num.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

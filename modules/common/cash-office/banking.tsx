@@ -7,7 +7,7 @@ import { DataTable } from '@/components/dynamic-table/data-table';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import SelectPopover from '@/components/select-popover';
-import { CheckCheck, Landmark, Plus, Undo2 } from 'lucide-react';
+import { AlertCircle, CheckCheck, Landmark, Plus, Undo2 } from 'lucide-react';
 import { type ColumnDef } from '@tanstack/react-table';
 import { toast } from 'sonner';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
@@ -28,7 +28,7 @@ import {
     type CreateCashOfficeBankInput,
 } from '@/api-queries/cash-office';
 import { useAuthUser } from '@/stores/auth-user.store';
-import { CashOfficeStatusBadge, formatMoney, formatDate } from './shared';
+import { CashOfficeStatusBadge, cashOfficeTransactionStatus, formatMoney, formatDate, isCashOfficeSessionOpen, isTransactionRowSessionOpen } from './shared';
 
 const BankingModule = () => {
     const userType = useAuthUser((state) => state.user?.userType);
@@ -50,7 +50,8 @@ const BankingModule = () => {
     const configs: CashOfficeConfiguration[] = configsQuery?.data?.data?.rows || [];
 
     const currentSession = useGetCashOfficeSessionCurrent(appliedFilters.cashOfficeId);
-    const openSessionId = currentSession?.data?.data?.status === 'OPEN' ? currentSession.data.data.id : null;
+    const sessionOpen = isCashOfficeSessionOpen(currentSession?.data?.data?.status);
+    const openSessionId = sessionOpen ? currentSession?.data?.data?.id || null : null;
 
     const listQuery = useGetCashOfficeBankList({
         ...(appliedFilters.cashOfficeId && openSessionId ? { cashOfficeSessionId: openSessionId } : {}),
@@ -129,7 +130,8 @@ const BankingModule = () => {
                 return reverseMut.mutateAsync({
                     cashOfficeTransactionId: String(p.cashOfficeTransactionId),
                     reason: p.reason ? String(p.reason) : undefined,
-                    clientDocumentId: generateCashOfficeDocumentId('CO-BKREV'),
+                    // Reuse the reference captured when the action first ran.
+                    clientDocumentId: String(p.clientDocumentId),
                     approvalToken: p.approvalToken as string | undefined,
                 });
             return Promise.resolve({ success: false, message: 'Unknown action' });
@@ -159,7 +161,7 @@ const BankingModule = () => {
     const handleApproved = (token: string) => runRetry(token);
 
     const handleCreate = () => {
-        if (!openSessionId) return toast.error('No open cash office session for the selected office');
+        if (!openSessionId) return toast.error('Open a Cash Office session first.');
         const cashAmount = Number(form.cashAmount) || 0;
         const chequeAmount = Number(form.chequeAmount) || 0;
         const amount = cashAmount + chequeAmount;
@@ -213,15 +215,17 @@ const BankingModule = () => {
     };
 
     const reverseRow = (row: CashOfficeTransaction) => {
-        runApprovalAware('Reverse Bank Entry', { cashOfficeTransactionId: row.id, __action: 'reverse', __label: 'Bank entry reversed' }, (p) => {
+        runApprovalAware('Reverse Bank Entry', {
+            cashOfficeTransactionId: row.id,
+            clientDocumentId: generateCashOfficeDocumentId('CO-BKREV'),
+            __action: 'reverse',
+            __label: 'Bank entry reversed',
+        }, (p) => {
             const { __action, __label, approvalToken, ...rest } = p;
             void __action;
             void __label;
             void approvalToken;
-            return reverseMut.mutateAsync({
-                ...(rest as object),
-                clientDocumentId: generateCashOfficeDocumentId('CO-BKREV'),
-            } as Parameters<typeof reverseMut.mutateAsync>[0]);
+            return reverseMut.mutateAsync(rest as Parameters<typeof reverseMut.mutateAsync>[0]);
         }, () => toast.success('Bank entry reversed'));
     };
 
@@ -234,26 +238,29 @@ const BankingModule = () => {
         { accessorKey: 'chequeAmount', header: 'Cheque', cell: ({ row }) => <div>{formatMoney(row.original.chequeAmount || 0)}</div> },
         { accessorKey: 'amount', header: 'Total', cell: ({ row }) => <div className="font-semibold">{formatMoney(row.original.amount ?? (row.original.cashAmount || 0))}</div> },
         { accessorKey: 'bankTransactionDate', header: 'Bank Date', cell: ({ row }) => <div>{formatDate(row.original.bankTransactionDate)}</div> },
-        { accessorKey: 'status', header: 'Status', cell: ({ row }) => <CashOfficeStatusBadge status={row.original.status} /> },
+        { id: 'status', header: 'Status', cell: ({ row }) => <CashOfficeStatusBadge status={cashOfficeTransactionStatus(row.original)} /> },
         {
             id: 'actions',
             header: () => <div className="text-right">Actions</div>,
             cell: ({ row }) => {
-                const s = row.original.status;
+                const s = cashOfficeTransactionStatus(row.original);
+                const rowSessionOpen = isTransactionRowSessionOpen(row.original, sessionOpen);
                 const isWithdrawal = row.original.transactionType === 'BANK_WITHDRAWAL';
+                const canDecide =
+                    s === 'SUBMITTED' || s === 'DRAFT' || s === 'PENDING_APPROVAL' || s === 'APPROVED';
                 return (
                     <div className="flex flex-wrap justify-end gap-1">
-                        {(s === 'SUBMITTED' || s === 'DRAFT') && !isWithdrawal ? (
+                        {canDecide && rowSessionOpen && !isWithdrawal ? (
                             <Button size="sm" className="h-8 bg-emerald-600 hover:bg-emerald-700" onClick={() => postRow(row.original)}>
                                 <CheckCheck className="mr-1 h-3.5 w-3.5" /> Post
                             </Button>
                         ) : null}
-                        {(s === 'SUBMITTED' || s === 'DRAFT') && isWithdrawal ? (
+                        {canDecide && rowSessionOpen && isWithdrawal ? (
                             <Button size="sm" className="h-8 bg-emerald-600 hover:bg-emerald-700" onClick={() => confirmRow(row.original)}>
                                 <CheckCheck className="mr-1 h-3.5 w-3.5" /> Confirm
                             </Button>
                         ) : null}
-                        {s === 'POSTED' || s === 'IN_TRANSIT' ? (
+                        {(s === 'POSTED' || s === 'IN_TRANSIT') && rowSessionOpen ? (
                             <Button variant="destructive" size="sm" className="h-8" onClick={() => reverseRow(row.original)}>
                                 <Undo2 className="mr-1 h-3.5 w-3.5" /> Reverse
                             </Button>
@@ -322,12 +329,24 @@ const BankingModule = () => {
                                 showClearButton={showClearButton}
                             />
                         </div>
-                        <Button className="bg-blue-600 hover:bg-blue-700" onClick={() => setCreateOpen(true)}>
+                        <Button
+                            className="bg-blue-600 hover:bg-blue-700"
+                            disabled={!sessionOpen}
+                            title={sessionOpen ? undefined : 'Open a Cash Office session first.'}
+                            onClick={() => setCreateOpen(true)}
+                        >
                             <Plus className="mr-1 h-4 w-4" /> New Bank Entry
                         </Button>
                     </div>
                     <div className="text-lg font-bold">Bank Deposits & Withdrawals</div>
                 </DataTable>
+
+                {appliedFilters.cashOfficeId && !currentSession.isLoading && !sessionOpen ? (
+                    <div className="flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                        <AlertCircle className="h-4 w-4" />
+                        Open a Cash Office session first.
+                    </div>
+                ) : null}
             </div>
 
             <Dialog open={createOpen} onOpenChange={setCreateOpen}>
@@ -335,7 +354,7 @@ const BankingModule = () => {
                     <DialogHeader>
                         <DialogTitle>New Bank Entry</DialogTitle>
                         <DialogDescription>
-                            {openSessionId ? 'Records a deposit or withdrawal against the open session.' : 'No open session for the selected cash office.'}
+                            {openSessionId ? 'Records a deposit or withdrawal against the open session.' : 'Open a Cash Office session first.'}
                         </DialogDescription>
                     </DialogHeader>
                     <div className="space-y-4">
@@ -384,7 +403,7 @@ const BankingModule = () => {
                     </div>
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
-                        <Button className="bg-blue-600 hover:bg-blue-700" disabled={createMut.isPending} onClick={handleCreate}>
+                        <Button className="bg-blue-600 hover:bg-blue-700" disabled={createMut.isPending || !openSessionId} onClick={handleCreate}>
                             {createMut.isPending ? 'Creating...' : 'Create Bank Entry'}
                         </Button>
                     </DialogFooter>
@@ -397,6 +416,9 @@ const BankingModule = () => {
                 approvalRequestId={approval?.approvalRequestId}
                 allowedMethods={approval?.allowedMethods}
                 actionLabel={approval?.actionLabel}
+                approverGroupName={approval?.approverGroupName}
+                scopeLabel={approval?.scopeLabel}
+                expiresAt={approval?.expiresAt}
                 onApproved={handleApproved}
             />
         </PageLoader>

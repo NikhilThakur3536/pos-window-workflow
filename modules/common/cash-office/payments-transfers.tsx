@@ -8,7 +8,7 @@ import { DataTable } from '@/components/dynamic-table/data-table';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import SelectPopover from '@/components/select-popover';
-import { ArrowLeftRight, Pencil, Plus, Send, Undo2, Wallet, CheckCheck, LogIn } from 'lucide-react';
+import { ArrowLeftRight, Pencil, Plus, Send, Undo2, Wallet, CheckCheck, LogIn, AlertCircle } from 'lucide-react';
 import { type ColumnDef } from '@tanstack/react-table';
 import { toast } from 'sonner';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
@@ -33,7 +33,7 @@ import {
     type CashOfficeTransaction,
 } from '@/api-queries/cash-office';
 import { useAuthUser } from '@/stores/auth-user.store';
-import { CashOfficeStatusBadge, formatMoney, formatDateTime } from './shared';
+import { CashOfficeStatusBadge, cashOfficeTransactionStatus, formatMoney, formatDateTime, isCashOfficeSessionOpen, isTransactionRowSessionOpen } from './shared';
 import PaymentCollection from './payment-collection';
 
 type Tab = 'PAYMENTS' | 'TRANSFERS' | 'COLLECTION';
@@ -68,9 +68,9 @@ const PaymentsTransfersModule = () => {
         ...(payFiltersHook.appliedFilters.cashOfficeId
             ? { cashOfficeId: payFiltersHook.appliedFilters.cashOfficeId }
             : {}),
-        ...(payFiltersHook.appliedFilters.transactionType
-            ? { transactionType: payFiltersHook.appliedFilters.transactionType }
-            : {}),
+        // The Payments screen lists payment types as a group. A specific type
+        // selected in the filter still takes precedence.
+        transactionType: payFiltersHook.appliedFilters.transactionType || 'PAYMENTS',
         limit: payFiltersHook.pagination.pageSize,
         offset: payFiltersHook.pagination.pageIndex * payFiltersHook.pagination.pageSize,
     });
@@ -87,8 +87,16 @@ const PaymentsTransfersModule = () => {
     const transfers: CashOfficeTransaction[] = transfersQuery?.data?.data?.rows || [];
     const transfersTotal = transfersQuery?.data?.data?.count || 0;
 
-    const currentSession = useGetCashOfficeSessionCurrent(payFiltersHook.appliedFilters.cashOfficeId);
-    const openSessionId = currentSession?.data?.data?.status === 'OPEN' ? currentSession.data.data.id : null;
+    // Each tab tracks the session of the office selected in that tab. The
+    // current-session hook drops cached data when the office changes, so the
+    // previous office's session can never be reused.
+    const paySession = useGetCashOfficeSessionCurrent(payFiltersHook.appliedFilters.cashOfficeId);
+    const trfSession = useGetCashOfficeSessionCurrent(trfFiltersHook.appliedFilters.cashOfficeId);
+
+    const paySessionOpen = isCashOfficeSessionOpen(paySession?.data?.data?.status);
+    const trfSessionOpen = isCashOfficeSessionOpen(trfSession?.data?.data?.status);
+    const openSessionId = paySessionOpen ? paySession?.data?.data?.id || null : null;
+    const transferSessionId = trfSessionOpen ? trfSession?.data?.data?.id || null : null;
 
     const createMut = useCreateCashOfficeTransaction();
     const updateDraftMut = useUpdateCashOfficeTransactionDraft();
@@ -128,6 +136,16 @@ const PaymentsTransfersModule = () => {
 
     const [receiveTarget, setReceiveTarget] = useState<CashOfficeTransaction | null>(null);
     const [receiveForm, setReceiveForm] = useState({ receivedAmount: '', varianceReason: '' });
+
+    // Receipt is performed by the destination office. The row's linked session
+    // may belong to the source, so resolve the destination explicitly.
+    const receiveDestinationOfficeId =
+        receiveTarget?.destinationCashOfficeId || trfFiltersHook.appliedFilters.cashOfficeId || '';
+    const receiveDestinationSession = useGetCashOfficeSessionCurrent(receiveDestinationOfficeId);
+    const receiveDestinationSessionLoading = receiveDestinationSession.isLoading;
+    const receiveDestinationSessionOpen = isCashOfficeSessionOpen(
+        receiveDestinationSession?.data?.data?.status,
+    );
 
     const runApprovalAware = (
         actionLabel: string,
@@ -206,7 +224,7 @@ const PaymentsTransfersModule = () => {
     const handleApproved = (token: string) => runRetry(token);
 
     const handleCreatePayment = () => {
-        if (!openSessionId) return toast.error('No open cash office session for the selected office');
+        if (!openSessionId) return toast.error('Open a Cash Office session first.');
         const cashAmount = Number(createForm.cashAmount) || 0;
         const chequeAmount = Number(createForm.chequeAmount) || 0;
         const amount = cashAmount + chequeAmount;
@@ -269,9 +287,9 @@ const PaymentsTransfersModule = () => {
     };
 
     const handleCreateTransfer = () => {
-        if (!openSessionId) return toast.error('No open cash office session for the selected office');
+        if (!transferSessionId) return toast.error('Open a Cash Office session first.');
         if (!transferForm.destinationCashOfficeId) return toast.error('Select a destination cash office');
-        if (transferForm.destinationCashOfficeId === payFiltersHook.appliedFilters.cashOfficeId)
+        if (transferForm.destinationCashOfficeId === trfFiltersHook.appliedFilters.cashOfficeId)
             return toast.error('Destination cannot be the same cash office');
         const cashAmount = Number(transferForm.cashAmount) || 0;
         const chequeAmount = Number(transferForm.chequeAmount) || 0;
@@ -279,7 +297,7 @@ const PaymentsTransfersModule = () => {
         if (amount <= 0) return toast.error('Enter a transfer amount');
         createTransferMut.mutate(
             {
-                cashOfficeSessionId: openSessionId,
+                cashOfficeSessionId: transferSessionId,
                 destinationCashOfficeId: transferForm.destinationCashOfficeId,
                 cashAmount,
                 chequeAmount,
@@ -374,6 +392,12 @@ const PaymentsTransfersModule = () => {
 
     const submitReceive = () => {
         if (!receiveTarget) return;
+        if (!receiveDestinationOfficeId) {
+            return toast.error('Select the destination cash office first.');
+        }
+        if (!receiveDestinationSessionOpen) {
+            return toast.error('Open a Cash Office session first for the destination office.');
+        }
         runApprovalAware('Receive Transfer', {
             cashOfficeTransactionId: receiveTarget.id,
             receivedAmount: receiveForm.receivedAmount === '' ? undefined : Number(receiveForm.receivedAmount),
@@ -402,17 +426,19 @@ const PaymentsTransfersModule = () => {
         { accessorKey: 'amount', header: 'Total', cell: ({ row }) => <div className="font-semibold">{formatMoney(row.original.amount ?? (row.original.cashAmount || 0))}</div> },
         { accessorKey: 'recipientName', header: 'Recipient', cell: ({ row }) => <div>{(row.original.recipientName || row.original.recipientId || '—')}</div> },
         { accessorKey: 'reason', header: 'Reason', cell: ({ row }) => <div className="max-w-[160px] truncate">{row.original.reason || '—'}</div> },
-        { accessorKey: 'status', header: 'Status', cell: ({ row }) => <CashOfficeStatusBadge status={row.original.status} /> },
+        { id: 'status', header: 'Status', cell: ({ row }) => <CashOfficeStatusBadge status={cashOfficeTransactionStatus(row.original)} /> },
         { accessorKey: 'createdAt', header: 'Date', cell: ({ row }) => <div>{formatDateTime(row.original.createdAt)}</div> },
         {
             id: 'actions',
             header: () => <div className="text-right">Actions</div>,
             cell: ({ row }) => {
-                const s = row.original.status;
+                const s = cashOfficeTransactionStatus(row.original);
+                const rowSessionOpen = isTransactionRowSessionOpen(row.original, paySessionOpen);
                 const isDraft = s === 'DRAFT' && !submittedPaymentIds.includes(row.original.id);
+                const canPost = s === 'SUBMITTED' || s === 'PENDING_APPROVAL' || s === 'APPROVED';
                 return (
                     <div className="flex flex-wrap justify-end gap-1">
-                        {isDraft ? (
+                        {isDraft && rowSessionOpen ? (
                             <>
                                 <Button variant="outline" size="sm" className="h-8" onClick={() => openEdit(row.original)}>
                                     <Pencil className="mr-1 h-3.5 w-3.5" /> Edit
@@ -422,17 +448,12 @@ const PaymentsTransfersModule = () => {
                                 </Button>
                             </>
                         ) : null}
-                        {s === 'SUBMITTED' ? (
-                            <>
-                                <Button size="sm" className="h-8 bg-emerald-600 hover:bg-emerald-700" onClick={() => postPayment(row.original)}>
-                                    <CheckCheck className="mr-1 h-3.5 w-3.5" /> Post
-                                </Button>
-                                <Button variant="destructive" size="sm" className="h-8" onClick={() => reversePayment(row.original)}>
-                                    <Undo2 className="mr-1 h-3.5 w-3.5" /> Reverse
-                                </Button>
-                            </>
+                        {canPost && rowSessionOpen ? (
+                            <Button size="sm" className="h-8 bg-emerald-600 hover:bg-emerald-700" onClick={() => postPayment(row.original)}>
+                                <CheckCheck className="mr-1 h-3.5 w-3.5" /> Post
+                            </Button>
                         ) : null}
-                        {s === 'POSTED' ? (
+                        {(s === 'SUBMITTED' || s === 'POSTED') && rowSessionOpen ? (
                             <Button variant="destructive" size="sm" className="h-8" onClick={() => reversePayment(row.original)}>
                                 <Undo2 className="mr-1 h-3.5 w-3.5" /> Reverse
                             </Button>
@@ -446,6 +467,19 @@ const PaymentsTransfersModule = () => {
     const transferColumns: ColumnDef<CashOfficeTransaction>[] = [
         { accessorKey: 'clientDocumentId', header: 'Reference', cell: ({ row }) => <div className="font-semibold">{row.original.clientDocumentId || '—'}</div> },
         {
+            id: 'transactionType',
+            header: 'Type',
+            cell: ({ row }) => (
+                <div>
+                    {row.original.transactionType === 'TRANSFER_IN'
+                        ? 'Transfer In'
+                        : row.original.transactionType === 'TRANSFER_OUT'
+                          ? 'Transfer Out'
+                          : String(row.original.transactionType || '—').replace('_', ' ')}
+                </div>
+            ),
+        },
+        {
             accessorKey: 'destinationCashOfficeId',
             header: 'Destination',
             cell: ({ row }) => <div>{row.original.destinationCashOfficeName || configNameById(row.original.destinationCashOfficeId || undefined)}</div>,
@@ -454,16 +488,21 @@ const PaymentsTransfersModule = () => {
         { accessorKey: 'chequeAmount', header: 'Cheque', cell: ({ row }) => <div>{formatMoney(row.original.chequeAmount || 0)}</div> },
         { accessorKey: 'amount', header: 'Total', cell: ({ row }) => <div className="font-semibold">{formatMoney(row.original.amount ?? (row.original.cashAmount || 0))}</div> },
         { accessorKey: 'receivedAmount', header: 'Received', cell: ({ row }) => <div>{row.original.receivedAmount != null ? formatMoney(row.original.receivedAmount) : '—'}</div> },
-        { accessorKey: 'status', header: 'Status', cell: ({ row }) => <CashOfficeStatusBadge status={row.original.status} /> },
+        { id: 'status', header: 'Status', cell: ({ row }) => <CashOfficeStatusBadge status={cashOfficeTransactionStatus(row.original)} /> },
         { accessorKey: 'createdAt', header: 'Date', cell: ({ row }) => <div>{formatDateTime(row.original.createdAt)}</div> },
         {
             id: 'actions',
             header: () => <div className="text-right">Actions</div>,
             cell: ({ row }) => {
-                const s = row.original.status;
+                const s = cashOfficeTransactionStatus(row.original);
+                const rowSessionOpen = isTransactionRowSessionOpen(row.original, trfSessionOpen);
+                const isIncoming = row.original.transactionType === 'TRANSFER_IN';
+                const canDispatch =
+                    !isIncoming &&
+                    (s === 'SUBMITTED' || s === 'DRAFT' || s === 'PENDING_APPROVAL' || s === 'APPROVED');
                 return (
                     <div className="flex flex-wrap justify-end gap-1">
-                        {s === 'SUBMITTED' || s === 'DRAFT' ? (
+                        {canDispatch && rowSessionOpen ? (
                             <Button size="sm" className="h-8 bg-sky-600 hover:bg-sky-700" onClick={() => dispatchTransfer(row.original)}>
                                 <Send className="mr-1 h-3.5 w-3.5" /> Dispatch
                             </Button>
@@ -495,17 +534,47 @@ const PaymentsTransfersModule = () => {
                         </Button>
                     </div>
                     {tab === 'PAYMENTS' ? (
-                        <Button className="bg-blue-600 hover:bg-blue-700" onClick={() => setCreateOpen(true)}>
+                        <Button
+                            className="bg-blue-600 hover:bg-blue-700"
+                            disabled={!paySessionOpen}
+                            title={paySessionOpen ? undefined : 'Open a Cash Office session first.'}
+                            onClick={() => setCreateOpen(true)}
+                        >
                             <Plus className="mr-1 h-4 w-4" /> New Payment
                         </Button>
                     ) : tab === 'TRANSFERS' ? (
-                        <Button className="bg-blue-600 hover:bg-blue-700" onClick={() => setTransferOpen(true)}>
+                        <Button
+                            className="bg-blue-600 hover:bg-blue-700"
+                            disabled={!trfSessionOpen}
+                            title={trfSessionOpen ? undefined : 'Open a Cash Office session first.'}
+                            onClick={() => setTransferOpen(true)}
+                        >
                             <Plus className="mr-1 h-4 w-4" /> New Transfer
                         </Button>
                     ) : (
                         <div />
                     )}
                 </div>
+
+                {tab === 'PAYMENTS' &&
+                payFiltersHook.appliedFilters.cashOfficeId &&
+                !paySession.isLoading &&
+                !paySessionOpen ? (
+                    <div className="flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                        <AlertCircle className="h-4 w-4" />
+                        Open a Cash Office session first.
+                    </div>
+                ) : null}
+
+                {tab === 'TRANSFERS' &&
+                trfFiltersHook.appliedFilters.cashOfficeId &&
+                !trfSession.isLoading &&
+                !trfSessionOpen ? (
+                    <div className="flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                        <AlertCircle className="h-4 w-4" />
+                        Open a Cash Office session first.
+                    </div>
+                ) : null}
 
                 {tab === 'PAYMENTS' ? (
                     <DataTable
@@ -598,7 +667,7 @@ const PaymentsTransfersModule = () => {
                     <DialogHeader>
                         <DialogTitle>New Cash Office Payment</DialogTitle>
                         <DialogDescription>
-                            {openSessionId ? 'Creates a draft in the open session.' : 'No open session for the selected cash office.'}
+                            {openSessionId ? 'Creates a draft in the open session.' : 'Open a Cash Office session first.'}
                         </DialogDescription>
                     </DialogHeader>
                     <div className="space-y-4">
@@ -638,7 +707,7 @@ const PaymentsTransfersModule = () => {
                     </div>
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
-                        <Button className="bg-blue-600 hover:bg-blue-700" disabled={createMut.isPending} onClick={handleCreatePayment}>
+                        <Button className="bg-blue-600 hover:bg-blue-700" disabled={createMut.isPending || !openSessionId} onClick={handleCreatePayment}>
                             {createMut.isPending ? 'Creating...' : 'Create Payment'}
                         </Button>
                     </DialogFooter>
@@ -681,7 +750,7 @@ const PaymentsTransfersModule = () => {
                     <DialogHeader>
                         <DialogTitle>New Cash Transfer</DialogTitle>
                         <DialogDescription>
-                            {openSessionId ? 'Sends physical cash/cheque from this office to another.' : 'No open session for the selected cash office.'}
+                            {transferSessionId ? 'Sends physical cash/cheque from this office to another.' : 'Open a Cash Office session first.'}
                         </DialogDescription>
                     </DialogHeader>
                     <div className="space-y-4">
@@ -694,7 +763,7 @@ const PaymentsTransfersModule = () => {
                                 options={[
                                     { label: 'Select destination cash office', value: '' },
                                     ...configs
-                                        .filter((c) => c.id !== payFiltersHook.appliedFilters.cashOfficeId)
+                                        .filter((c) => c.id !== trfFiltersHook.appliedFilters.cashOfficeId)
                                         .map((c) => ({ label: `${c.code} — ${c.name}`, value: c.id })),
                                 ]}
                                 onSelect={(val) => setTransferForm({ ...transferForm, destinationCashOfficeId: String(val || '') })}
@@ -718,7 +787,7 @@ const PaymentsTransfersModule = () => {
                     </div>
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setTransferOpen(false)}>Cancel</Button>
-                        <Button className="bg-blue-600 hover:bg-blue-700" disabled={createTransferMut.isPending} onClick={handleCreateTransfer}>
+                        <Button className="bg-blue-600 hover:bg-blue-700" disabled={createTransferMut.isPending || !transferSessionId} onClick={handleCreateTransfer}>
                             {createTransferMut.isPending ? 'Creating...' : 'Create Transfer'}
                         </Button>
                     </DialogFooter>
@@ -743,10 +812,28 @@ const PaymentsTransfersModule = () => {
                         <div className="text-xs text-muted-foreground">
                             Supervisor approval is required if the received amount differs from the dispatched amount beyond the allowed limit.
                         </div>
+                        {receiveDestinationOfficeId ? (
+                            receiveDestinationSessionLoading ? (
+                                <div className="text-xs text-muted-foreground">Checking the destination session...</div>
+                            ) : receiveDestinationSessionOpen ? (
+                                <div className="text-xs text-emerald-700">
+                                    Destination cash office session is open.
+                                </div>
+                            ) : (
+                                <div className="flex items-center gap-1 text-xs text-amber-700">
+                                    <AlertCircle className="h-3.5 w-3.5" />
+                                    Open a Cash Office session first for the destination office.
+                                </div>
+                            )
+                        ) : null}
                     </div>
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setReceiveTarget(null)}>Cancel</Button>
-                        <Button className="bg-emerald-600 hover:bg-emerald-700" disabled={receiveTransferMut.isPending} onClick={submitReceive}>
+                        <Button
+                            className="bg-emerald-600 hover:bg-emerald-700"
+                            disabled={receiveTransferMut.isPending || !receiveDestinationSessionOpen}
+                            onClick={submitReceive}
+                        >
                             {receiveTransferMut.isPending ? 'Receiving...' : 'Receive Transfer'}
                         </Button>
                     </DialogFooter>
