@@ -7,6 +7,7 @@ import { DataTable } from '@/components/dynamic-table/data-table';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import SelectPopover from '@/components/select-popover';
+import BankAccountSelect, { bankAccountLabel } from '@/components/custom-components/bank-account-select';
 import { AlertCircle, CheckCheck, Landmark, Plus, Undo2 } from 'lucide-react';
 import { type ColumnDef } from '@tanstack/react-table';
 import { toast } from 'sonner';
@@ -166,13 +167,14 @@ const BankingModule = () => {
         const chequeAmount = Number(form.chequeAmount) || 0;
         const amount = cashAmount + chequeAmount;
         if (amount <= 0) return toast.error('Enter a cash and/or cheque amount');
+        if (!form.bankAccountId) return toast.error('Please select a bank account.');
         const payload: CreateCashOfficeBankInput = {
             cashOfficeSessionId: openSessionId,
             transactionType: form.transactionType as 'BANK_DEPOSIT' | 'BANK_WITHDRAWAL',
             cashAmount,
             chequeAmount,
             amount,
-            bankAccountId: form.bankAccountId.trim() || undefined,
+            bankAccountId: form.bankAccountId,
             bankReference: form.bankReference.trim() || undefined,
             bankTransactionDate: moment(form.bankTransactionDate).toISOString(),
             clientDocumentId: generateCashOfficeDocumentId(form.transactionType === 'BANK_DEPOSIT' ? 'CO-DEP' : 'CO-WDL'),
@@ -185,7 +187,7 @@ const BankingModule = () => {
                 }
                 toast.success(form.transactionType === 'BANK_DEPOSIT' ? 'Bank deposit created' : 'Bank withdrawal created');
                 setCreateOpen(false);
-                setForm({ ...form, cashAmount: '', chequeAmount: '', bankReference: '' });
+                setForm({ ...form, cashAmount: '', chequeAmount: '', bankReference: '', bankAccountId: '' });
             },
             onError: (error) => {
                 // @ts-ignore
@@ -232,7 +234,7 @@ const BankingModule = () => {
     const columns: ColumnDef<CashOfficeTransaction>[] = [
         { accessorKey: 'clientDocumentId', header: 'Reference', cell: ({ row }) => <div className="font-semibold">{row.original.clientDocumentId || '—'}</div> },
         { accessorKey: 'transactionType', header: 'Type', cell: ({ row }) => <div>{String(row.original.transactionType || '—').replace('_', ' ')}</div> },
-        { accessorKey: 'bankAccountId', header: 'Bank Account', cell: ({ row }) => <div>{row.original.bankAccountId || '—'}</div> },
+        { accessorKey: 'bankAccountId', header: 'Bank Account', cell: ({ row }) => <div className="max-w-[260px] truncate">{row.original.bankAccount ? bankAccountLabel(row.original.bankAccount) : '—'}</div> },
         { accessorKey: 'bankReference', header: 'Bank Ref / Slip', cell: ({ row }) => <div className="max-w-[160px] truncate">{row.original.bankReference || row.original.depositSlipUrl || '—'}</div> },
         { accessorKey: 'cashAmount', header: 'Cash', cell: ({ row }) => <div>{formatMoney(row.original.cashAmount || 0)}</div> },
         { accessorKey: 'chequeAmount', header: 'Cheque', cell: ({ row }) => <div>{formatMoney(row.original.chequeAmount || 0)}</div> },
@@ -389,8 +391,12 @@ const BankingModule = () => {
                         </div>
                         <div className="grid grid-cols-2 gap-4">
                             <div>
-                                <Label>Bank Account Id</Label>
-                                <Input value={form.bankAccountId} onChange={(e) => setForm({ ...form, bankAccountId: e.target.value })} placeholder="BANK-ACC-01" />
+                                <Label>Bank Account</Label>
+                                <BankAccountSelect
+                                    enabled={createOpen}
+                                    value={form.bankAccountId}
+                                    onChange={(id) => setForm({ ...form, bankAccountId: id })}
+                                />
                             </div>
                             <div>
                                 <Label>Bank Reference</Label>

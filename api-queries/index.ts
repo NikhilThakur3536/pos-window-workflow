@@ -574,6 +574,14 @@ export const apiUrls = {
             method: 'post',
         },
     },
+    bankAccount: {
+        list: { url: '/api/company/bankAccount/list', method: 'post' },
+        get: { url: '/api/company/bankAccount/get', method: 'post' },
+        create: { url: '/api/company/bankAccount/create', method: 'post' },
+        update: { url: '/api/company/bankAccount/update', method: 'post' },
+        changeStatus: { url: '/api/company/bankAccount/changeStatus', method: 'post' },
+        eligible: { url: '/api/company/bankAccount/eligible', method: 'post' },
+    },
     bankAccountType: {
         all: {
             url: '/api/company/bankAccountType/all',

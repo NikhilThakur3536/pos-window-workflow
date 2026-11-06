@@ -16,6 +16,8 @@ import ApprovalDialog from '@/components/approval/ApprovalDialog';
 import { useApprovalRequired, isApprovalRequiredError } from '@/hooks/use-approval-required';
 import {
     CASH_OFFICE_PAYMENT_TYPES,
+    CASH_OFFICE_SOURCE_REQUIRED_TYPES,
+    validateCashOfficeSource,
     useGetCashOfficeConfigurations,
     useGetCashOfficeSessionCurrent,
     useGetCashOfficeTransactions,
@@ -35,6 +37,7 @@ import {
 import { useAuthUser } from '@/stores/auth-user.store';
 import { CashOfficeStatusBadge, cashOfficeTransactionStatus, formatMoney, formatDateTime, isCashOfficeSessionOpen, isTransactionRowSessionOpen } from './shared';
 import PaymentCollection from './payment-collection';
+import SourceDocumentPicker, { CASH_OFFICE_SOURCE_TYPES, sourceTypeLabel } from './source-document-picker';
 
 type Tab = 'PAYMENTS' | 'TRANSFERS' | 'COLLECTION';
 
@@ -118,10 +121,12 @@ const PaymentsTransfersModule = () => {
         recipientType: '',
         recipientName: '',
         reason: '',
+        sourceDocumentType: '',
+        sourceDocumentId: '',
     });
 
     const [editDraft, setEditDraft] = useState<CashOfficeTransaction | null>(null);
-    const [editForm, setEditForm] = useState({ cashAmount: '', chequeAmount: '', reason: '' });
+    const [editForm, setEditForm] = useState({ cashAmount: '', chequeAmount: '', reason: '', sourceDocumentType: '', sourceDocumentId: '' });
 
     // Hide Edit/Submit as soon as a draft is accepted, before the refetched row arrives.
     const [submittedPaymentIds, setSubmittedPaymentIds] = useState<string[]>([]);
@@ -184,6 +189,9 @@ const PaymentsTransfersModule = () => {
         delete payload.__action;
         delete payload.__label;
         const mutate = (p: Record<string, unknown>) => {
+            if (action === 'create') return createMut.mutateAsync({ ...(p.body as Parameters<typeof createMut.mutateAsync>[0]), approvalToken: p.approvalToken as string | undefined });
+            if (action === 'update') return updateDraftMut.mutateAsync({ ...(p.body as Parameters<typeof updateDraftMut.mutateAsync>[0]), approvalToken: p.approvalToken as string | undefined });
+            if (action === 'submit') return submitMut.mutateAsync({ cashOfficeTransactionId: String(p.cashOfficeTransactionId), approvalToken: p.approvalToken as string | undefined });
             if (action === 'post') return postMut.mutateAsync({ cashOfficeTransactionId: String(p.cashOfficeTransactionId), approvalToken: p.approvalToken as string | undefined });
             if (action === 'reverse') return reverseMut.mutateAsync({ cashOfficeTransactionId: String(p.cashOfficeTransactionId), reason: (p.reason as string) || undefined, clientDocumentId: String(p.clientDocumentId), approvalToken: p.approvalToken as string | undefined });
             if (action === 'dispatch') return dispatchMut.mutateAsync({ cashOfficeTransactionId: String(p.cashOfficeTransactionId), approvalToken: p.approvalToken as string | undefined });
@@ -223,65 +231,70 @@ const PaymentsTransfersModule = () => {
 
     const handleApproved = (token: string) => runRetry(token);
 
+    const sourceRequired = (type: string) => CASH_OFFICE_SOURCE_REQUIRED_TYPES.includes(type);
+
     const handleCreatePayment = () => {
         if (!openSessionId) return toast.error('Open a Cash Office session first.');
         const cashAmount = Number(createForm.cashAmount) || 0;
         const chequeAmount = Number(createForm.chequeAmount) || 0;
         const amount = cashAmount + chequeAmount;
         if (amount <= 0) return toast.error('Enter a cash and/or cheque amount');
-        createMut.mutate(
-            {
-                cashOfficeSessionId: openSessionId,
-                transactionType: createForm.transactionType,
-                cashAmount,
-                chequeAmount,
-                amount,
-                recipientType: createForm.recipientType.trim() || undefined,
-                recipientId: undefined,
-                recipientName: createForm.recipientName.trim() || undefined,
-                reason: createForm.reason.trim() || undefined,
-                clientDocumentId: generateCashOfficeDocumentId('CO-PAY'),
-            },
-            {
-                onSuccess: (data) => {
-                    if (data?.success === false) {
-                        toast.error(data?.message || 'Create failed');
-                        return;
-                    }
-                    toast.success('Payment created');
-                    setCreateOpen(false);
-                    setCreateForm({ transactionType: 'PAYOUT', cashAmount: '', chequeAmount: '', recipientType: '', recipientName: '', reason: '' });
-                },
-                onError: (error) => {
-                    // @ts-ignore
-                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
-                },
+        const sourceError = validateCashOfficeSource(
+            createForm.sourceDocumentType,
+            createForm.sourceDocumentId,
+            sourceRequired(createForm.transactionType),
+        );
+        if (sourceError) return toast.error(sourceError);
+        const body = {
+            cashOfficeSessionId: openSessionId,
+            transactionType: createForm.transactionType,
+            cashAmount,
+            chequeAmount,
+            amount,
+            sourceDocumentType: createForm.sourceDocumentType.trim() || undefined,
+            sourceDocumentId: createForm.sourceDocumentId.trim() || undefined,
+            recipientType: createForm.recipientType.trim() || undefined,
+            recipientId: undefined,
+            recipientName: createForm.recipientName.trim() || undefined,
+            reason: createForm.reason.trim() || undefined,
+            // Kept in the retry body so an approved retry is the same request.
+            clientDocumentId: generateCashOfficeDocumentId('CO-PAY'),
+        };
+        runApprovalAware(
+            'Create Payment',
+            { body, __action: 'create', __label: 'Payment created' },
+            (p) => createMut.mutateAsync(p.body as typeof body),
+            () => {
+                toast.success('Payment created');
+                setCreateOpen(false);
+                setCreateForm({ transactionType: 'PAYOUT', cashAmount: '', chequeAmount: '', recipientType: '', recipientName: '', reason: '', sourceDocumentType: '', sourceDocumentId: '' });
             },
         );
     };
 
     const handleEditDraft = () => {
         if (!editDraft) return;
-        updateDraftMut.mutate(
-            {
-                cashOfficeTransactionId: editDraft.id,
-                cashAmount: editForm.cashAmount === '' ? undefined : Number(editForm.cashAmount),
-                chequeAmount: editForm.chequeAmount === '' ? undefined : Number(editForm.chequeAmount),
-                reason: editForm.reason.trim() || undefined,
-            },
-            {
-                onSuccess: (data) => {
-                    if (data?.success === false) {
-                        toast.error(data?.message || 'Update failed');
-                        return;
-                    }
-                    toast.success('Draft updated');
-                    setEditDraft(null);
-                },
-                onError: (error) => {
-                    // @ts-ignore
-                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
-                },
+        const sourceError = validateCashOfficeSource(
+            editForm.sourceDocumentType,
+            editForm.sourceDocumentId,
+            sourceRequired(String(editDraft.transactionType)),
+        );
+        if (sourceError) return toast.error(sourceError);
+        const body = {
+            cashOfficeTransactionId: editDraft.id,
+            cashAmount: editForm.cashAmount === '' ? undefined : Number(editForm.cashAmount),
+            chequeAmount: editForm.chequeAmount === '' ? undefined : Number(editForm.chequeAmount),
+            reason: editForm.reason.trim() || undefined,
+            sourceDocumentType: editForm.sourceDocumentType.trim() || undefined,
+            sourceDocumentId: editForm.sourceDocumentId.trim() || undefined,
+        };
+        runApprovalAware(
+            'Update Draft Payment',
+            { body, __action: 'update', __label: 'Draft updated' },
+            (p) => updateDraftMut.mutateAsync(p.body as typeof body),
+            () => {
+                toast.success('Draft updated');
+                setEditDraft(null);
             },
         );
     };
@@ -329,28 +342,26 @@ const PaymentsTransfersModule = () => {
             cashAmount: String(row.cashAmount ?? ''),
             chequeAmount: String(row.chequeAmount ?? ''),
             reason: row.reason || '',
+            sourceDocumentType: row.sourceDocumentType || '',
+            sourceDocumentId: row.sourceDocumentId || '',
         });
     };
 
     const submitPayment = (row: CashOfficeTransaction) => {
-        submitMut.mutate(
-            { cashOfficeTransactionId: row.id },
-            {
-                onSuccess: (data) => {
-                    if (data?.success === false) {
-                        toast.error(data?.message || 'Submit failed');
-                        return;
-                    }
-                    toast.success('Payment submitted');
-                    setSubmittedPaymentIds((prev) => (prev.includes(row.id) ? prev : [...prev, row.id]));
-                    // Refresh the list immediately so the row shows SUBMITTED and the
-                    // Edit/Submit actions are replaced by Post/Reverse.
-                    void paymentsQuery.refetch();
-                },
-                onError: (error) => {
-                    // @ts-ignore
-                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
-                },
+        // Validate before submitting: the saved draft must already carry its source document.
+        if (sourceRequired(String(row.transactionType)) && (!row.sourceDocumentType || !row.sourceDocumentId)) {
+            toast.error('Add the Source Document Type and Source Reference first (Edit the draft), then submit.');
+            return;
+        }
+        runApprovalAware(
+            'Submit Payment',
+            { cashOfficeTransactionId: row.id, __action: 'submit', __label: 'Payment submitted' },
+            (p) => submitMut.mutateAsync({ cashOfficeTransactionId: String(p.cashOfficeTransactionId) }),
+            () => {
+                toast.success('Payment submitted');
+                setSubmittedPaymentIds((prev) => (prev.includes(row.id) ? prev : [...prev, row.id]));
+                // Refresh so the row shows SUBMITTED and Edit/Submit are replaced by Post/Reverse.
+                void paymentsQuery.refetch();
             },
         );
     };
@@ -424,6 +435,15 @@ const PaymentsTransfersModule = () => {
         { accessorKey: 'cashAmount', header: 'Cash', cell: ({ row }) => <div>{formatMoney(row.original.cashAmount || 0)}</div> },
         { accessorKey: 'chequeAmount', header: 'Cheque', cell: ({ row }) => <div>{formatMoney(row.original.chequeAmount || 0)}</div> },
         { accessorKey: 'amount', header: 'Total', cell: ({ row }) => <div className="font-semibold">{formatMoney(row.original.amount ?? (row.original.cashAmount || 0))}</div> },
+        {
+            id: 'source',
+            header: 'Source Document',
+            cell: ({ row }) => (
+                <div className="max-w-[170px] truncate">
+                    {row.original.sourceDocumentType ? sourceTypeLabel(row.original.sourceDocumentType) : '—'}
+                </div>
+            ),
+        },
         { accessorKey: 'recipientName', header: 'Recipient', cell: ({ row }) => <div>{(row.original.recipientName || row.original.recipientId || '—')}</div> },
         { accessorKey: 'reason', header: 'Reason', cell: ({ row }) => <div className="max-w-[160px] truncate">{row.original.reason || '—'}</div> },
         { id: 'status', header: 'Status', cell: ({ row }) => <CashOfficeStatusBadge status={cashOfficeTransactionStatus(row.original)} /> },
@@ -697,6 +717,32 @@ const PaymentsTransfersModule = () => {
                                 <Input type="number" value={createForm.chequeAmount} onChange={(e) => setCreateForm({ ...createForm, chequeAmount: e.target.value })} />
                             </div>
                         </div>
+                        <div className="grid grid-cols-2 gap-4">
+                            <div>
+                                <Label>Source Document Type{sourceRequired(createForm.transactionType) ? ' *' : ''}</Label>
+                                <SelectPopover
+                                    title="Source Document Type"
+                                    onlyTitle="Select source type"
+                                    selectedValue={createForm.sourceDocumentType}
+                                    options={[
+                                        ...(createForm.sourceDocumentType && !CASH_OFFICE_SOURCE_TYPES.some((t) => t.value === createForm.sourceDocumentType)
+                                            ? [{ value: createForm.sourceDocumentType, label: sourceTypeLabel(createForm.sourceDocumentType) }]
+                                            : []),
+                                        ...CASH_OFFICE_SOURCE_TYPES,
+                                    ]}
+                                    // A different type means a different list, so clear the picked reference.
+                                    onSelect={(val) => setCreateForm({ ...createForm, sourceDocumentType: String(val || ''), sourceDocumentId: '' })}
+                                />
+                            </div>
+                            <div>
+                                <Label>Source Reference{sourceRequired(createForm.transactionType) ? ' *' : ''}</Label>
+                                <SourceDocumentPicker
+                                    sourceDocumentType={createForm.sourceDocumentType}
+                                    value={createForm.sourceDocumentId}
+                                    onSelect={(id) => setCreateForm({ ...createForm, sourceDocumentId: id })}
+                                />
+                            </div>
+                        </div>
                         <div>
                             <Label>Reason</Label>
                             <Textarea value={createForm.reason} onChange={(e) => setCreateForm({ ...createForm, reason: e.target.value })} />
@@ -729,6 +775,32 @@ const PaymentsTransfersModule = () => {
                             <div>
                                 <Label>Cheque Amount</Label>
                                 <Input type="number" value={editForm.chequeAmount} onChange={(e) => setEditForm({ ...editForm, chequeAmount: e.target.value })} />
+                            </div>
+                        </div>
+                        <div className="grid grid-cols-2 gap-4">
+                            <div>
+                                <Label>Source Document Type{sourceRequired(String(editDraft?.transactionType)) ? ' *' : ''}</Label>
+                                <SelectPopover
+                                    title="Source Document Type"
+                                    onlyTitle="Select source type"
+                                    selectedValue={editForm.sourceDocumentType}
+                                    options={[
+                                        ...(editForm.sourceDocumentType && !CASH_OFFICE_SOURCE_TYPES.some((t) => t.value === editForm.sourceDocumentType)
+                                            ? [{ value: editForm.sourceDocumentType, label: sourceTypeLabel(editForm.sourceDocumentType) }]
+                                            : []),
+                                        ...CASH_OFFICE_SOURCE_TYPES,
+                                    ]}
+                                    // A different type means a different list, so clear the picked reference.
+                                    onSelect={(val) => setEditForm({ ...editForm, sourceDocumentType: String(val || ''), sourceDocumentId: '' })}
+                                />
+                            </div>
+                            <div>
+                                <Label>Source Reference{sourceRequired(String(editDraft?.transactionType)) ? ' *' : ''}</Label>
+                                <SourceDocumentPicker
+                                    sourceDocumentType={editForm.sourceDocumentType}
+                                    value={editForm.sourceDocumentId}
+                                    onSelect={(id) => setEditForm({ ...editForm, sourceDocumentId: id })}
+                                />
                             </div>
                         </div>
                         <div>

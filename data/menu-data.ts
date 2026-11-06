@@ -6,6 +6,7 @@ import type { LucideIcon } from 'lucide-react';
 import {
     ArrowRightLeft,
     Banknote,
+    Landmark,
     BarChart,
     FileBarChart,
     Bell,
@@ -1211,6 +1212,15 @@ export const getMenuData = (
                           //           },
                           //       ]
                           //     : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.UTILITIES.BANK_ACCOUNTS.code)
+                              ? [
+                                    {
+                                        label: 'Bank Accounts',
+                                        href: '/utilities/bank-accounts',
+                                        icon: Landmark,
+                                    },
+                                ]
+                              : []),
                           ...(isMenuPermission(SYSTEM_MODULES.UTILITIES.LABELS.code)
                               ? [
                                     {
@@ -2529,6 +2539,15 @@ export const getMenuData = (
                                         href: '/utilities/labels',
                                         icon: Barcode,
                                     },
+                                    ...(isMenuPermission(SYSTEM_MODULES.UTILITIES.BANK_ACCOUNTS.code)
+                                        ? [
+                                              {
+                                                  label: 'Bank Accounts',
+                                                  href: '/utilities/bank-accounts',
+                                                  icon: Landmark,
+                                              },
+                                          ]
+                                        : []),
                                     ...(isMenuPermission(SYSTEM_MODULES.UTILITIES.PROGRAM_SHORTCUTS.code)
                                         ? [
                                               {

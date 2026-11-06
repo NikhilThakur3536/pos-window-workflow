@@ -218,6 +218,7 @@ export const SYSTEM_MODULES = {
                 },
             },
         },
+        BANK_ACCOUNTS: { code: '11198' },
         LABELS: {
             code: '11030',
         },

@@ -389,7 +389,9 @@ const PaymentCollection = () => {
 
                         {selectedDirectDebtorId && (
                             <div className="rounded-md border">
-                                <div className="grid grid-cols-[1fr_auto_auto_1fr] gap-2 border-b bg-slate-50 px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                              <div className="max-h-[280px] overflow-y-auto">
+                                <div className="sticky top-0 z-10 grid grid-cols-[1.5rem_1fr_auto_auto_1fr] gap-2 border-b bg-slate-50 px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                                    <span />
                                     <span>Invoice No</span>
                                     <span>Invoice Date</span>
                                     <span>Outstanding Amount</span>
@@ -415,11 +417,19 @@ const PaymentCollection = () => {
                                                     setAmount(String(Number(inv.outstandingAmount ?? 0) || 0));
                                                 }}
                                                 className={cn(
-                                                    'grid w-full grid-cols-[1fr_auto_auto_1fr] items-center gap-2 px-3 py-2 text-left text-sm transition-colors hover:bg-slate-50',
-                                                    isSelected && 'bg-blue-50',
+                                                    'grid w-full grid-cols-[1.5rem_1fr_auto_auto_1fr] items-center gap-2 border-b px-3 py-2 text-left text-sm transition-colors last:border-b-0 hover:bg-slate-50',
+                                                    isSelected && 'bg-blue-50 ring-1 ring-inset ring-blue-300',
                                                 )}
                                             >
-                                                <span className="font-semibold">{inv.invoiceNumber || '—'}</span>
+                                                <span
+                                                    className={cn(
+                                                        'flex h-4 w-4 items-center justify-center rounded-full border',
+                                                        isSelected ? 'border-blue-600 bg-blue-600' : 'border-slate-300',
+                                                    )}
+                                                >
+                                                    {isSelected && <CheckCircle2 className="h-3 w-3 text-white" />}
+                                                </span>
+                                                <span className="break-all font-semibold">{inv.invoiceNumber || '—'}</span>
                                                 <span className="text-muted-foreground">
                                                     {inv.createdAt ? moment(inv.createdAt).format('DD MMM YYYY') : '—'}
                                                 </span>
@@ -431,6 +441,33 @@ const PaymentCollection = () => {
                                         );
                                     })
                                 )}
+                              </div>
+                              <div className="flex items-center justify-between border-t bg-slate-50 px-3 py-2 text-xs text-muted-foreground">
+                                  <span>
+                                      {unpaidInvoices.length} invoice{unpaidInvoices.length === 1 ? '' : 's'}
+                                      {unpaidInvoices.length >= 50 ? ' (first 50 shown — refine with search/dates)' : ''}
+                                  </span>
+                                  {selectedInvoice ? (
+                                      <span className="flex items-center gap-2">
+                                          <span>
+                                              Selected: <span className="font-semibold text-foreground">{selectedInvoice.invoiceNumber}</span>{' '}
+                                              ({formatMoney(Number(selectedInvoice.outstandingAmount ?? 0))})
+                                          </span>
+                                          <button
+                                              type="button"
+                                              className="text-blue-600 hover:underline"
+                                              onClick={() => {
+                                                  setSelectedDirectInvoiceId('');
+                                                  setAmount('');
+                                              }}
+                                          >
+                                              Clear
+                                          </button>
+                                      </span>
+                                  ) : (
+                                      <span>Select an invoice to collect</span>
+                                  )}
+                              </div>
                             </div>
                         )}
                     </div>

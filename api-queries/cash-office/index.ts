@@ -201,6 +201,19 @@ export interface CashOfficeTransaction {
     destinationCashOfficeId?: string | null;
     destinationCashOfficeName?: string | null;
     bankAccountId?: string | null;
+    /** Display details of the linked bank account (list/get responses). */
+    bankAccount?: {
+        id: string;
+        code: string;
+        name: string;
+        bankName: string;
+        accountNumber: string;
+        accountHolder?: string | null;
+        branchCode?: string | null;
+        accountType?: string | null;
+        currencyCode?: string | null;
+        status?: string;
+    } | null;
     bankReference?: string | null;
     bankTransactionDate?: string | null;
     depositSlipUrl?: string | null;
@@ -980,16 +993,39 @@ export interface CreateCashOfficeTransactionInput {
     reason?: string;
     attachmentUrls?: string[];
     clientDocumentId: string;
+    approvalToken?: string;
+}
+
+/** Payment types that must carry a source document before they can be submitted/posted. */
+export const CASH_OFFICE_SOURCE_REQUIRED_TYPES = ['PAYOUT', 'EXPENSE', 'WAGE', 'SUPPLIER_PAYMENT', 'REFUND'];
+
+
+/**
+ * Mirrors the backend rule: both fields together, type = code made of letters,
+ * digits and underscores (2-80), reference = the id picked from the document list.
+ * Returns an error message or null.
+ */
+export function validateCashOfficeSource(type: string, ref: string, required: boolean): string | null {
+    const t = (type || '').trim();
+    const r = (ref || '').trim();
+    if (!t && !r) return required ? 'Source Document Type and Source Reference are required for this payment.' : null;
+    if (!t) return 'Select a Source Document Type.';
+    if (!r) return 'Select the Source Reference from the list.';
+    if (!/^[A-Za-z0-9_ ]{2,80}$/.test(t)) return 'Source Document Type may contain only letters, numbers and underscores.';
+    if (r.length > 100) return 'Source Reference must be 100 characters or fewer.';
+    return null;
 }
 
 export async function createCashOfficeTransaction(
     data: CreateCashOfficeTransactionInput,
 ): Promise<MutateCashOfficeResponse<CashOfficeTransaction>> {
+    const { approvalToken, ...payload } = data;
     return (
         await axiosInstance({
             url: apiUrls.cashOffice.transactionCreate.url,
             method: apiUrls.cashOffice.transactionCreate.method,
-            data,
+            data: payload,
+            ...(approvalToken ? { headers: { 'X-Approval-Token': approvalToken } } : {}),
         })
     ).data;
 }
@@ -1011,12 +1047,17 @@ export async function updateCashOfficeTransactionDraft(data: {
     chequeAmount?: number;
     amount?: number;
     reason?: string;
+    sourceDocumentType?: string;
+    sourceDocumentId?: string;
+    approvalToken?: string;
 }): Promise<MutateCashOfficeResponse<CashOfficeTransaction>> {
+    const { approvalToken, ...payload } = data;
     return (
         await axiosInstance({
             url: apiUrls.cashOffice.transactionUpdateDraft.url,
             method: apiUrls.cashOffice.transactionUpdateDraft.method,
-            data,
+            data: payload,
+            ...(approvalToken ? { headers: { 'X-Approval-Token': approvalToken } } : {}),
         })
     ).data;
 }
@@ -1033,12 +1074,15 @@ export const useUpdateCashOfficeTransactionDraft = () => {
 
 export async function submitCashOfficeTransaction(data: {
     cashOfficeTransactionId: string;
+    approvalToken?: string;
 }): Promise<MutateCashOfficeResponse<CashOfficeTransaction>> {
+    const { approvalToken, ...payload } = data;
     return (
         await axiosInstance({
             url: apiUrls.cashOffice.transactionSubmit.url,
             method: apiUrls.cashOffice.transactionSubmit.method,
-            data,
+            data: payload,
+            ...(approvalToken ? { headers: { 'X-Approval-Token': approvalToken } } : {}),
         })
     ).data;
 }
