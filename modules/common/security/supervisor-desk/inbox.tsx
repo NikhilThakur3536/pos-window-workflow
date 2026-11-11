@@ -22,12 +22,7 @@ import {
     approvalUserName,
     formatApprovalDate,
 } from '@/components/approval/approval-status';
-import {
-    useGetInbox,
-    useGetInboxList,
-    useGetInboxSummary,
-    type ApprovalRecord,
-} from '@/api-queries/security';
+import { useGetInbox, useGetInboxList, useGetInboxSummary, type ApprovalRecord } from '@/api-queries/security';
 import { useDebtorList } from '@/api-queries/debtor';
 import { useGetWarehouses, type WarehouseDetails } from '@/api-queries/warehouse';
 import { Eye, RefreshCw } from 'lucide-react';
@@ -56,28 +51,37 @@ const INITIAL_FILTERS: InboxFilters = {
 };
 
 const SupervisorInbox = () => {
-    const { filters, setFilters, handleFilters, clearFilters, appliedFilters, showClearButton, pagination, setPagination } =
-        useTableFilters<InboxFilters>(INITIAL_FILTERS, 20);
+    const {
+        filters,
+        setFilters,
+        handleFilters,
+        clearFilters,
+        appliedFilters,
+        showClearButton,
+        pagination,
+        setPagination,
+    } = useTableFilters<InboxFilters>(INITIAL_FILTERS, 20);
 
     const debtors = useDebtorList({ limit: 1000, offset: 0 })?.data?.data?.rows || [];
     const rawWarehouses = useGetWarehouses({ limit: 1000, offset: 0 })?.data?.data as
-        | WarehouseDetails[]
-        | { count?: number; rows?: WarehouseDetails[] }
-        | undefined;
+        WarehouseDetails[] | { count?: number; rows?: WarehouseDetails[] } | undefined;
     const warehouses = Array.isArray(rawWarehouses) ? rawWarehouses : rawWarehouses?.rows || [];
 
-    const summaryQuery = useGetInboxSummary({});
-    const listQuery = useGetInboxList({
-        ...(appliedFilters.search ? { search: appliedFilters.search } : {}),
-        ...(appliedFilters.actionCode ? { actionCode: appliedFilters.actionCode } : {}),
-        ...(appliedFilters.resourceType ? { resourceType: appliedFilters.resourceType } : {}),
-        ...(appliedFilters.companyDebtorId ? { companyDebtorId: appliedFilters.companyDebtorId } : {}),
-        ...(appliedFilters.warehouseId ? { warehouseId: appliedFilters.warehouseId } : {}),
-        ...(appliedFilters.fromDate ? { dateFrom: appliedFilters.fromDate } : {}),
-        ...(appliedFilters.toDate ? { dateTo: appliedFilters.toDate } : {}),
-        limit: pagination.pageSize,
-        offset: pagination.pageIndex * pagination.pageSize,
-    });
+    const summaryQuery = useGetInboxSummary({}, { refetchInterval: 15000 });
+    const listQuery = useGetInboxList(
+        {
+            ...(appliedFilters.search ? { search: appliedFilters.search } : {}),
+            ...(appliedFilters.actionCode ? { actionCode: appliedFilters.actionCode } : {}),
+            ...(appliedFilters.resourceType ? { resourceType: appliedFilters.resourceType } : {}),
+            ...(appliedFilters.companyDebtorId ? { companyDebtorId: appliedFilters.companyDebtorId } : {}),
+            ...(appliedFilters.warehouseId ? { warehouseId: appliedFilters.warehouseId } : {}),
+            ...(appliedFilters.fromDate ? { dateFrom: appliedFilters.fromDate } : {}),
+            ...(appliedFilters.toDate ? { dateTo: appliedFilters.toDate } : {}),
+            limit: pagination.pageSize,
+            offset: pagination.pageIndex * pagination.pageSize,
+        },
+        { refetchInterval: 20000 },
+    );
 
     const rows: ApprovalRecord[] = listQuery.data?.data?.rows || [];
     const totalRowCount = listQuery.data?.data?.count || 0;
@@ -89,11 +93,10 @@ const SupervisorInbox = () => {
 
     const detailQuery = useGetInbox(selectedRow?.id || '', selectedRow?.companyDebtorId);
     const detail = detailQuery.data?.data || selectedRow;
-    const detailError =
-        detailQuery.isError
-            ? // @ts-ignore
-              detailQuery.error?.response?.data?.message || 'This request is no longer available in your scope.'
-            : null;
+    const detailError = detailQuery.isError
+        ? // @ts-ignore
+          detailQuery.error?.response?.data?.message || 'This request is no longer available in your scope.'
+        : null;
 
     const actionsDisabled = !detail || !detail.canDecide || approvalEffectiveStatus(detail) !== 'PENDING';
 
@@ -105,7 +108,7 @@ const SupervisorInbox = () => {
                 cell: ({ row }) => (
                     <div className="min-w-0">
                         <div className="truncate font-medium">{approvalActionName(row.original)}</div>
-                        <div className="font-mono text-[11px] text-muted-foreground">
+                        <div className="text-muted-foreground font-mono text-[11px]">
                             {row.original.action?.code || row.original.actionCode || '—'}
                         </div>
                     </div>
@@ -123,7 +126,7 @@ const SupervisorInbox = () => {
                     <div className="min-w-0">
                         <div className="truncate font-mono text-xs">{approvalDocumentLabel(row.original)}</div>
                         {row.original.resourceType ? (
-                            <div className="text-[11px] text-muted-foreground">{row.original.resourceType}</div>
+                            <div className="text-muted-foreground text-[11px]">{row.original.resourceType}</div>
                         ) : null}
                     </div>
                 ),
@@ -159,7 +162,7 @@ const SupervisorInbox = () => {
                     <div className="space-y-1">
                         <ApprovalStatusBadge status={approvalEffectiveStatus(row.original)} />
                         {row.original.stage ? (
-                            <div className="text-[11px] text-muted-foreground">
+                            <div className="text-muted-foreground text-[11px]">
                                 {String(row.original.stage).replace(/_/g, ' ')}
                             </div>
                         ) : null}
@@ -207,7 +210,7 @@ const SupervisorInbox = () => {
                                 {pendingCount} pending
                             </Badge>
                         </div>
-                        <p className="text-xs text-muted-foreground">
+                        <p className="text-muted-foreground text-xs">
                             Requests routed to your approval group that you are allowed to decide.
                             {oldestPending ? ` Oldest: ${formatApprovalDate(oldestPending)}.` : ''}
                         </p>
@@ -289,9 +292,7 @@ const SupervisorInbox = () => {
                                         value: warehouse.id,
                                         label: warehouse.warehouse || warehouse.name || warehouse.id,
                                     }))}
-                                    onSelect={(value) =>
-                                        setFilters({ ...filters, warehouseId: String(value || '') })
-                                    }
+                                    onSelect={(value) => setFilters({ ...filters, warehouseId: String(value || '') })}
                                     wrapperClass="mt-1 min-w-[200px]"
                                 />
                             </div>
@@ -305,7 +306,7 @@ const SupervisorInbox = () => {
                                 showClearButton={showClearButton}
                             />
                         </div>
-                        <div className="text-xs text-muted-foreground">Showing {totalRowCount} matching requests</div>
+                        <div className="text-muted-foreground text-xs">Showing {totalRowCount} matching requests</div>
                     </div>
                 </DataTable>
 

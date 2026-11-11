@@ -1009,9 +1009,16 @@ export async function getInboxSummary(
     ).data;
 }
 
-export const useGetInboxSummary = (props: { companyDebtorId?: string; scopeType?: string; actionCode?: string }) => {
+export const useGetInboxSummary = (
+    props: { companyDebtorId?: string; scopeType?: string; actionCode?: string },
+    options?: { enabled?: boolean; refetchInterval?: number },
+) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.security), 'inbox-summary', props],
+        enabled: options?.enabled ?? true,
+        refetchInterval: options?.refetchInterval,
+        refetchIntervalInBackground: false,
+        refetchOnWindowFocus: true,
         queryFn: async () => await getInboxSummary(props),
     });
 }
@@ -1057,9 +1064,16 @@ export async function getInboxList(props: InboxListFilters): Promise<InboxListRe
     ).data;
 }
 
-export const useGetInboxList = (props: InboxListFilters) => {
+export const useGetInboxList = (
+    props: InboxListFilters,
+    options?: { enabled?: boolean; refetchInterval?: number },
+) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.security), 'inbox-list', props],
+        enabled: options?.enabled ?? true,
+        refetchInterval: options?.refetchInterval,
+        refetchIntervalInBackground: false,
+        refetchOnWindowFocus: true,
         queryFn: async () => await getInboxList(props),
     });
 }

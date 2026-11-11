@@ -5,13 +5,21 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useInboxApprove } from '@/api-queries/security';
 import type { AuthMethod, InboxApproveInput } from '@/api-queries/security';
-import { Fingerprint, Loader2 } from 'lucide-react';
+import { useAvailableAuthMethods } from '@/hooks/use-available-auth-methods';
+import { AlertTriangle, Fingerprint, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 const approvalSchema = z
@@ -63,7 +71,8 @@ const ApproveRequestDialog = ({
     allowedMethods,
     onApproved,
 }: ApproveRequestDialogProps) => {
-    const methods = allowedMethods?.length ? allowedMethods : FALLBACK_METHODS;
+    const requestedMethods = allowedMethods?.length ? allowedMethods : FALLBACK_METHODS;
+    const { methods, noMethodAvailable, requestedFingerprintOnly } = useAvailableAuthMethods(requestedMethods);
     const [fingerprintStatus, setFingerprintStatus] = useState<'idle' | 'scanning' | 'scanned' | 'error'>('idle');
     const [fingerprintError, setFingerprintError] = useState<string | null>(null);
     const approveMutation = useInboxApprove();
@@ -181,6 +190,17 @@ const ApproveRequestDialog = ({
 
                 <Form {...form}>
                     <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4" noValidate>
+                        {noMethodAvailable ? (
+                            <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                                <div>
+                                    {requestedFingerprintOnly
+                                        ? 'This action only allows fingerprint approval, but no scanner is available on this device. Approve from a desktop terminal with the scanner connected.'
+                                        : 'No approval method is available on this device.'}
+                                </div>
+                            </div>
+                        ) : null}
+
                         {methods.length > 1 ? (
                             <FormField
                                 control={form.control}
@@ -219,7 +239,7 @@ const ApproveRequestDialog = ({
                             />
                         ) : null}
 
-                        {method === 'PASSWORD' ? (
+                        {method === 'PASSWORD' && !noMethodAvailable ? (
                             <FormField
                                 control={form.control}
                                 name="password"
@@ -233,13 +253,15 @@ const ApproveRequestDialog = ({
                                     </FormItem>
                                 )}
                             />
-                        ) : (
+                        ) : noMethodAvailable ? null : (
                             <div className="space-y-2">
                                 <Button
                                     type="button"
                                     variant={fingerprintStatus === 'scanned' ? 'default' : 'outline'}
                                     className={
-                                        fingerprintStatus === 'scanned' ? 'w-full bg-green-600 hover:bg-green-700' : 'w-full'
+                                        fingerprintStatus === 'scanned'
+                                            ? 'w-full bg-green-600 hover:bg-green-700'
+                                            : 'w-full'
                                     }
                                     onClick={handleFingerprintScan}
                                     disabled={fingerprintStatus === 'scanning' || approveMutation.isPending}
@@ -252,7 +274,9 @@ const ApproveRequestDialog = ({
                                     ) : (
                                         <>
                                             <Fingerprint className="mr-2 h-4 w-4" />
-                                            {fingerprintStatus === 'scanned' ? 'Fingerprint captured' : 'Scan fingerprint'}
+                                            {fingerprintStatus === 'scanned'
+                                                ? 'Fingerprint captured'
+                                                : 'Scan fingerprint'}
                                         </>
                                     )}
                                 </Button>
@@ -282,6 +306,7 @@ const ApproveRequestDialog = ({
                                 type="submit"
                                 className="bg-green-600 text-white hover:bg-green-700"
                                 disabled={
+                                    noMethodAvailable ||
                                     approveMutation.isPending ||
                                     (method === 'FINGERPRINT' && fingerprintStatus !== 'scanned')
                                 }

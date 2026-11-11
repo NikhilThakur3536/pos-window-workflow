@@ -5,7 +5,14 @@ import { useQueries } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { Form, FormItem, FormField, FormControl, FormMessage } from '@/components/ui/form';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useForm } from 'react-hook-form';
@@ -22,9 +29,19 @@ import {
     type AuthMethod,
 } from '@/api-queries/security';
 import type { ApprovalAction } from '@/hooks/use-approval-required';
+import { useAvailableAuthMethods } from '@/hooks/use-available-auth-methods';
 import { toast } from 'sonner';
-import { CheckCircle2, Clock, Fingerprint, Loader2, RefreshCw, ShieldCheck, XCircle } from 'lucide-react';
-import { ApprovalCountdown, ApprovalStatusBadge } from './approval-status';
+import {
+    AlertTriangle,
+    CheckCircle2,
+    Clock,
+    Fingerprint,
+    Loader2,
+    RefreshCw,
+    ShieldCheck,
+    XCircle,
+} from 'lucide-react';
+import { ApprovalCountdown, ApprovalStatusBadge, formatApprovalDate } from './approval-status';
 
 const approvalFormSchema = z
     .object({
@@ -38,7 +55,11 @@ const approvalFormSchema = z
     .superRefine((data, ctx) => {
         if (data.authenticationMethod === 'PASSWORD') {
             if (!data.staffNumber || !data.staffNumber.trim()) {
-                ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['staffNumber'], message: 'Staff number is required' });
+                ctx.addIssue({
+                    code: z.ZodIssueCode.custom,
+                    path: ['staffNumber'],
+                    message: 'Staff number is required',
+                });
             }
             if (!data.password || !data.password.trim()) {
                 ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['password'], message: 'Password is required' });
@@ -114,6 +135,15 @@ const ApprovalDialog = ({
 
     const approveMutation = useApproveApproval();
 
+    // Only offer methods the backend allows *and* this client can perform. Fingerprint
+    // is hidden on web (no scanner bridge) even when the policy lists it.
+    const {
+        methods: usableMethods,
+        noMethodAvailable,
+        requestedFingerprintOnly,
+    } = useAvailableAuthMethods(allowedMethods);
+    const usableMethodsKey = usableMethods.join(',');
+
     const form = useForm<ApprovalFormValues>({
         resolver: zodResolver(approvalFormSchema),
         defaultValues: {
@@ -136,22 +166,21 @@ const ApprovalDialog = ({
         [approvals, approvalRequestId],
     );
     const targetsKey = targets.map((target) => `${target.actionCode}:${target.approvalRequestId}`).join('|');
-    const allowedMethodsKey = allowedMethods.join(',');
 
     useEffect(() => {
         if (!open) return;
-        const available = allowedMethods && allowedMethods.length ? allowedMethods : DEFAULT_ALLOWED_METHODS;
+        const firstMethod = usableMethods[0] === 'FINGERPRINT' ? 'FINGERPRINT' : 'PASSWORD';
         setView(mode === 'supervisor' ? 'local' : 'waiting');
         setClaimError(null);
         setClaimedTokens({});
         setClaimedExpiries({});
         setCancelError(null);
         setConfirmCancel(false);
-        setMethod(available[0] === 'FINGERPRINT' ? 'FINGERPRINT' : 'PASSWORD');
-        form.reset({ authenticationMethod: available[0] === 'FINGERPRINT' ? 'FINGERPRINT' : 'PASSWORD' });
+        setMethod(firstMethod);
+        form.reset({ authenticationMethod: firstMethod });
         setFingerprintStatus('idle');
         setFingerprintError(null);
-    }, [open, targetsKey, allowedMethodsKey, mode]);
+    }, [open, targetsKey, usableMethodsKey, mode]);
 
     const statusQueries = useQueries({
         queries: targets.map((target) => ({
@@ -167,7 +196,7 @@ const ApprovalDialog = ({
                 if (status === 'APPROVED') return 5000;
                 return false;
             },
-            refetchIntervalInBackground: true,
+            refetchIntervalInBackground: false,
             retry: 1,
         })),
     });
@@ -217,7 +246,7 @@ const ApprovalDialog = ({
             if (!firstToken) throw new Error('The approval did not return a token.');
             setClaimedTokens(tokens);
             setClaimedExpiries(expiries);
-            toast.success('Approval received');
+            toast.success('Approval received — completing the action');
             onApproved?.(firstToken, tokens, Object.values(expiries)[0]);
             form.reset();
             onClose();
@@ -225,10 +254,7 @@ const ApprovalDialog = ({
             setClaimedTokens(tokens);
             setClaimedExpiries(expiries);
             setClaimError(
-                errorMessage(
-                    error,
-                    'Could not collect the approval token. The approval window may have expired.',
-                ),
+                errorMessage(error, 'Could not collect the approval token. The approval window may have expired.'),
             );
         } finally {
             setClaiming(false);
@@ -269,11 +295,9 @@ const ApprovalDialog = ({
                     ...authPayload,
                 });
                 if (data.success && data.data?.approvalToken) {
-                    tokens[target.actionCode || `APPROVAL_${Object.keys(tokens).length + 1}`] =
-                        data.data.approvalToken;
+                    tokens[target.actionCode || `APPROVAL_${Object.keys(tokens).length + 1}`] = data.data.approvalToken;
                     if (data.data.expiresAt) {
-                        expiries[target.actionCode || `APPROVAL_${Object.keys(tokens).length}`] =
-                            data.data.expiresAt;
+                        expiries[target.actionCode || `APPROVAL_${Object.keys(tokens).length}`] = data.data.expiresAt;
                     }
                 } else {
                     toast.error(data.message || 'Approval failed');
@@ -343,17 +367,17 @@ const ApprovalDialog = ({
         await submitApproval(
             values.authenticationMethod === 'PASSWORD'
                 ? {
-                    authenticationMethod: values.authenticationMethod,
-                    staffNumber: values.staffNumber,
-                    password: values.password,
-                    reason: values.reason?.trim() || undefined,
-                }
+                      authenticationMethod: values.authenticationMethod,
+                      staffNumber: values.staffNumber,
+                      password: values.password,
+                      reason: values.reason?.trim() || undefined,
+                  }
                 : {
-                    authenticationMethod: values.authenticationMethod,
-                    templateReference: values.templateReference,
-                    deviceId: values.deviceId,
-                    reason: values.reason?.trim() || undefined,
-                },
+                      authenticationMethod: values.authenticationMethod,
+                      templateReference: values.templateReference,
+                      deviceId: values.deviceId,
+                      reason: values.reason?.trim() || undefined,
+                  },
         );
     };
 
@@ -381,8 +405,6 @@ const ApprovalDialog = ({
         }
     };
 
-    const passwordAllowed = allowedMethods.includes('PASSWORD');
-    const fingerprintAllowed = allowedMethods.includes('FINGERPRINT');
     const hasPending = statuses.some((status) => status.effectiveStatus === 'PENDING');
 
     const renderWaitingBody = () => {
@@ -391,7 +413,7 @@ const ApprovalDialog = ({
                 <div className="flex flex-col items-center gap-3 py-8 text-center">
                     <Loader2 className="h-7 w-7 animate-spin text-blue-600" />
                     <div className="text-sm font-medium">Approved — preparing your action…</div>
-                    <div className="text-xs text-muted-foreground">Collecting the one-time approval token.</div>
+                    <div className="text-muted-foreground text-xs">Collecting the one-time approval token.</div>
                 </div>
             );
         }
@@ -495,7 +517,8 @@ const ApprovalDialog = ({
                         {statusesLoading ? <Loader2 className="h-4 w-4 animate-spin text-amber-700" /> : null}
                     </div>
                     <div className="mt-1 text-xs text-amber-800">
-                        The request is in the Supervisor Desk pending list. You can leave this open while it is reviewed.
+                        The request is in the Supervisor Desk pending list. You can leave this open while it is
+                        reviewed.
                     </div>
                     <div className="mt-2 flex items-center gap-2 text-xs text-amber-900">
                         <span>Time left</span>
@@ -548,7 +571,6 @@ const ApprovalDialog = ({
                         </Button>
                     ) : null}
                 </div>
-
             </div>
         );
     };
@@ -562,15 +584,21 @@ const ApprovalDialog = ({
                         {view === 'waiting' ? 'Waiting for Supervisor Approval' : 'Supervisor Approval Required'}
                     </DialogTitle>
                     <DialogDescription>
-                        {actionLabel ? `${actionLabel} requires supervisor approval.` : 'This action requires supervisor approval.'}
-                        {(approverGroupName || scopeLabel) ? (
-                            <span className="mt-1 block text-xs text-muted-foreground">
+                        {actionLabel
+                            ? `${actionLabel} requires supervisor approval.`
+                            : 'This action requires supervisor approval.'}
+                        {approverGroupName || scopeLabel ? (
+                            <span className="text-muted-foreground mt-1 block text-xs">
                                 {approverGroupName ? (
                                     <span className="block">Approver Group: {approverGroupName}</span>
                                 ) : null}
                                 {scopeLabel ? <span className="block">Scope: {scopeLabel}</span> : null}
                             </span>
                         ) : null}
+                        <span className="text-muted-foreground mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+                            <span>Methods: {usableMethods.length ? usableMethods.join(', ') : 'none available'}</span>
+                            {expiresAt ? <span>Expires: {formatApprovalDate(expiresAt)}</span> : null}
+                        </span>
                     </DialogDescription>
                 </DialogHeader>
 
@@ -583,7 +611,7 @@ const ApprovalDialog = ({
                                     type="button"
                                     variant="ghost"
                                     size="sm"
-                                    className="h-7 px-2 text-xs text-muted-foreground"
+                                    className="text-muted-foreground h-7 px-2 text-xs"
                                     onClick={() => setView('local')}
                                 >
                                     Supervisor at this terminal? Approve here
@@ -599,7 +627,18 @@ const ApprovalDialog = ({
                 ) : (
                     <Form {...form}>
                         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5" noValidate>
-                            {passwordAllowed && fingerprintAllowed ? (
+                            {noMethodAvailable ? (
+                                <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                                    <div>
+                                        {requestedFingerprintOnly
+                                            ? 'This action only allows fingerprint approval, but no scanner is available on this device. Approve from a desktop terminal or use the Supervisor Desk.'
+                                            : 'No approval method is available on this device. Approve from a desktop terminal or use the Supervisor Desk.'}
+                                    </div>
+                                </div>
+                            ) : null}
+
+                            {usableMethods.length > 1 ? (
                                 <div className="flex items-start gap-4">
                                     <Label className="min-w-[160px] text-sm font-medium">Authentication Method</Label>
                                     <div className="flex-1">
@@ -626,7 +665,7 @@ const ApprovalDialog = ({
                                 </div>
                             ) : null}
 
-                            {method === 'PASSWORD' ? (
+                            {method === 'PASSWORD' && !noMethodAvailable ? (
                                 <>
                                     <div className="flex items-start gap-4">
                                         <Label className="min-w-[160px] text-sm font-medium">
@@ -672,7 +711,7 @@ const ApprovalDialog = ({
                                         </div>
                                     </div>
                                 </>
-                            ) : (
+                            ) : noMethodAvailable ? null : (
                                 <div className="space-y-4">
                                     <div className="flex items-start gap-4">
                                         <Label className="min-w-[160px] text-sm font-medium">
@@ -688,9 +727,7 @@ const ApprovalDialog = ({
                                                         : ''
                                                 }`}
                                                 onClick={handleFingerprintScan}
-                                                disabled={
-                                                    fingerprintStatus === 'scanning' || approveMutation.isPending
-                                                }
+                                                disabled={fingerprintStatus === 'scanning' || approveMutation.isPending}
                                             >
                                                 {fingerprintStatus === 'scanning' ? (
                                                     <>
@@ -740,7 +777,7 @@ const ApprovalDialog = ({
                                         type="button"
                                         variant="ghost"
                                         size="sm"
-                                        className="h-7 px-2 text-xs text-muted-foreground"
+                                        className="text-muted-foreground h-7 px-2 text-xs"
                                         onClick={() => setView('waiting')}
                                     >
                                         Back to waiting
@@ -756,6 +793,7 @@ const ApprovalDialog = ({
                                         type="submit"
                                         className="bg-blue-600 hover:bg-blue-700"
                                         disabled={
+                                            noMethodAvailable ||
                                             approveMutation.isPending ||
                                             (method === 'FINGERPRINT' && fingerprintStatus !== 'scanned')
                                         }
@@ -773,8 +811,8 @@ const ApprovalDialog = ({
                         <DialogHeader>
                             <DialogTitle>Cancel approval request?</DialogTitle>
                             <DialogDescription>
-                                The supervisor will no longer see this request. You can start the action again to raise a
-                                new request.
+                                The supervisor will no longer see this request. You can start the action again to raise
+                                a new request.
                             </DialogDescription>
                         </DialogHeader>
                         <DialogFooter>

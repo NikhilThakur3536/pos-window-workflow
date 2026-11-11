@@ -17,8 +17,10 @@ import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { useAuthUser } from '@/stores/auth-user.store';
 import UserActions from './user-actions';
-import { APP_VERSION } from '@/lib/constant';
+import { APP_VERSION, SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
+import { hasPermission } from '@/components/permission-guards';
+import { useGetInboxSummary } from '@/api-queries/security';
 import { PageLoader } from '../PageLoader';
 import ConfirmDialog from '@/components/confirm-dialog';
 import TillShortcutHandler from '@/modules/common/shortcuts/till-shortcut-handler';
@@ -30,6 +32,22 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
     const authUserType = useAuthUser((state) => state.user?.userType);
     const userGroupPermissions = useUsersPermissions();
+
+    // Supervisor Desk badge (3241): only users with desk access may call the inbox
+    // summary, and it refreshes quietly so the pending count stays live.
+    const canSeeSupervisorDesk =
+        !!userGroupPermissions?.length &&
+        (hasPermission(userGroupPermissions, SYSTEM_MODULES.UTILITIES.SUPERVISOR_DESK.code, [
+            SYSTEM_PERMISSIONS.READ,
+        ]) ||
+            hasPermission(userGroupPermissions, SYSTEM_MODULES.UTILITIES.SUPERVISOR_DESK.PENDING_REQUESTS.code, [
+                SYSTEM_PERMISSIONS.READ,
+            ]));
+    const inboxSummaryQuery = useGetInboxSummary(
+        {},
+        { enabled: isAuthenticated && canSeeSupervisorDesk, refetchInterval: 30000 },
+    );
+    const pendingApprovalCount = inboxSummaryQuery.data?.data?.pendingCount ?? 0;
 
     const [MENU_DATA, setMenuData] = useState<ReturnType<typeof getMenuData> | null>(null);
 
@@ -67,10 +85,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                     // Sub menus can nest (Stock > Maintenance > Store Classification > ...), so
                     // check every level for a match rather than only the first.
                     const containsPath = (items: typeof action.subMenuItems): boolean =>
-                                        items.some(
-                                            (subItem) =>
-                                                subItem.href === path || containsPath(subItem.subMenuItems || []),
-                                        );
+                        items.some((subItem) => subItem.href === path || containsPath(subItem.subMenuItems || []));
 
                     if (containsPath(action.subMenuItems)) return setActiveTabId(tabId);
                 }
@@ -143,7 +158,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                     <div className="relative">
                         <div
                             ref={menubarRef}
-                            className="overflow-x-auto border-b border-gray-300 bg-gray-100 px-4 py-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+                            className="[scrollbar-width:none] overflow-x-auto border-b border-gray-300 bg-gray-100 px-4 py-1 [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
                         >
                             <Menubar className="h-auto border-0 bg-transparent p-0 py-1 shadow-none">
                                 {MENU_DATA?.topMenuItems?.map((item) => {
@@ -189,17 +204,18 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                             </Menubar>
                         </div>
                         {isSubmenuOpen && activeTabId && (
-                            <div className="absolute top-12 right-0 left-0 z-30 flex items-start space-x-2 overflow-x-auto bg-[#E0EEF9] px-4 py-1 shadow-inner [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+                            <div className="absolute top-12 right-0 left-0 z-30 flex [scrollbar-width:none] items-start space-x-2 overflow-x-auto bg-[#E0EEF9] px-4 py-1 shadow-inner [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
                                 {currentTabActions.map((action) => {
                                     const Icon = action.icon;
                                     const isActive =
                                         (action.href && router.pathname === action.href) ||
                                         (action.subMenuItems &&
-                                            action.subMenuItems.some((subItem) =>
-                                                subItem.href === router.pathname ||
-                                                subItem.subMenuItems?.some(
-                                                    (nested) => nested.href === router.pathname,
-                                                ),
+                                            action.subMenuItems.some(
+                                                (subItem) =>
+                                                    subItem.href === router.pathname ||
+                                                    subItem.subMenuItems?.some(
+                                                        (nested) => nested.href === router.pathname,
+                                                    ),
                                             ));
 
                                     const content = (
@@ -319,6 +335,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                                                 >
                                                                     {SubIcon && <SubIcon className="h-4 w-4" />}
                                                                     {subItem.label}
+                                                                    {subItem.href === '/security/approvals/inbox' &&
+                                                                    pendingApprovalCount > 0 ? (
+                                                                        <span className="ml-auto rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 tabular-nums">
+                                                                            {pendingApprovalCount > 99
+                                                                                ? '99+'
+                                                                                : pendingApprovalCount}
+                                                                        </span>
+                                                                    ) : null}
                                                                 </Link>
                                                             </DropdownMenuItem>
                                                         );
