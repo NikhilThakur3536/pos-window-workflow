@@ -5,6 +5,7 @@ import moment from 'moment-timezone';
 import { getApiKey, getIDBKey, getMutateIDBKey } from '@/utils/helpers';
 import { getDBData, setDBData } from '@/offline/db';
 import { StockDetails } from '../company/stock-details';
+import type { PackageScan } from '../company-stock-barcodes';
 import { TenderDetails } from './tenders';
 import { CompanyCreditor } from '@/types';
 import { SalesRepresentativeDetails } from '../sales-representatives';
@@ -95,6 +96,14 @@ export interface CashSaleCartItemBase {
     discountOverride?: boolean;
     isPriceOverride?: boolean;
     priceOverride?: boolean;
+
+    // Backlog 3013: the exact package barcode scan this line was built from. It is
+    // posted unchanged so the backend can re-validate the conversion.
+    packageScan?: PackageScan;
+
+    // Client-only line identity. Different package barcodes for the same product stay
+    // on separate cart lines so each scan keeps its complete metadata.
+    lineKey?: string;
 }
 
 export type CashSaleCartItem = CashSaleCartItemBase & StockDetails;
@@ -228,6 +237,13 @@ export const cartItemSchema = z.object({
     lineTotal: z.number().nonnegative(),
     stockDispositionId: z.string().optional(),
     stockDispositionVersion: z.number().optional(),
+    // Scan metadata is carried through create / mt-create / update unchanged.
+    packageScan: z
+        .object({
+            barcode: z.string().min(1, 'Barcode is required'),
+            scannedPackageQuantity: z.number().positive('Scanned package quantity must be positive'),
+        })
+        .optional(),
 });
 
 export const cashSalesBaseSchema = z.object({

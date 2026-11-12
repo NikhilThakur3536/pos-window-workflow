@@ -7,7 +7,12 @@ import {
     useCompanyStockDetailsOffline,
 } from '@/api-queries/company/stock-details';
 import { type CartItemPricingType, useGetStockPrices } from '@/api-queries/point-of-sale';
-import { resolveStockBarcode } from '@/api-queries/company-stock-barcodes';
+import {
+    type PackageScan,
+    isBlockingBarcodeError,
+    resolvePackageScanLine,
+    resolveStockBarcode,
+} from '@/api-queries/company-stock-barcodes';
 import { isPackSellingUnit } from '@/utils/selling-unit';
 import ConfirmDialog from '@/components/confirm-dialog';
 import { Input } from '@/components/ui/input';
@@ -23,6 +28,7 @@ interface ProductSearchSelectionProps {
         product: StockDetails | null,
         companyStockPrice: CartItemPricingType | null,
         scannedBaseQuantity?: number,
+        packageScan?: PackageScan,
     ) => void;
     companyDebtorId: string | null;
     placeholder?: string;
@@ -51,6 +57,7 @@ export function ProductSearchSelection({
     const [selectedProduct, setSelectedProduct] = useState<StockDetails | null>(null);
     const [selectedDefectiveProduct, setSelectedDefectiveProduct] = useState<StockDetails | null>(null);
     const scannedBaseQuantityRef = useRef(1);
+    const scannedPackageRef = useRef<PackageScan | undefined>(undefined);
     const [internalOpen, setInternalOpen] = useState(false);
     const [isFocused, setIsFocused] = useState(false);
     const processedBarcodeRef = useRef<string | null>(null);
@@ -60,8 +67,13 @@ export function ProductSearchSelection({
         barcode: string;
         product: StockDetails;
         quantity: number;
+        packageScan?: PackageScan;
+        description?: string;
     } | null>(null);
     const [resolveSettled, setResolveSettled] = useState<string | null>(null);
+    // A barcode the backend rejected (inactive/expired/ambiguous/invalid) must not fall
+    // back to the fuzzy product search, which would silently add a single unit.
+    const [blockedBarcode, setBlockedBarcode] = useState<string | null>(null);
 
     const initialFilters = {
         search: scannedBarcode || '',
@@ -111,8 +123,9 @@ export function ProductSearchSelection({
         defaultPriceType =
             rows.length > 0 && rows[0].pricingTypes.length > 0 ? rows[0].pricingTypes[0] : fallbackPriceType;
 
-        onSelectProduct(selectedProduct, defaultPriceType, scannedBaseQuantityRef.current);
+        onSelectProduct(selectedProduct, defaultPriceType, scannedBaseQuantityRef.current, scannedPackageRef.current);
         scannedBaseQuantityRef.current = 1;
+        scannedPackageRef.current = undefined;
         setPopoverOpen(false);
     }, [priceData, isPriceLoading, selectedProduct, onSelectProduct, isOnline]);
 
@@ -128,7 +141,12 @@ export function ProductSearchSelection({
         if (e.key === 'Escape') setPopoverOpen(false);
     };
 
-    const handleSelectAndClose = (product: StockDetails, scannedBaseQuantity = 1, fromPackageScan = false) => {
+    const handleSelectAndClose = (
+        product: StockDetails,
+        scannedBaseQuantity = 1,
+        fromPackageScan = false,
+        packageScan?: PackageScan,
+    ) => {
         if (!product) return;
 
         if (product.itemOnHold) {
@@ -161,6 +179,7 @@ export function ProductSearchSelection({
 
         setFilters({ search: '' });
         scannedBaseQuantityRef.current = Math.max(1, Number(scannedBaseQuantity) || 1);
+        scannedPackageRef.current = packageScan;
 
         if (isOnline) {
             setSelectedProduct(null);
@@ -177,8 +196,10 @@ export function ProductSearchSelection({
                 { ...product, stockOnHand: productOnHand },
                 defaultPriceType,
                 scannedBaseQuantityRef.current,
+                scannedPackageRef.current,
             );
             scannedBaseQuantityRef.current = 1;
+            scannedPackageRef.current = undefined;
             setPopoverOpen(false);
         }
     };
@@ -236,18 +257,23 @@ export function ProductSearchSelection({
 
     // Every scanned barcode is resolved through the barcode service first. The product
     // search is fuzzy and can return an unrelated first row, which previously hid package
-    // barcodes (SHRINK/CASE/PALLET) from the resolve call.
+    // barcodes (SHRINK/CASE/PALLET) from the resolve call. Offline EXE resolves against its
+    // local BE, which carries the same synced barcode masters.
+    const canResolveAgainstBackend = isOnline || process.env.NEXT_PUBLIC_IS_ELECTRON_APP === 'true';
+
     useEffect(() => {
         if (!scannedBarcode) {
             setResolvedScan(null);
             setResolveSettled(null);
+            setBlockedBarcode(null);
             return;
         }
-        if (!isOnline) return;
+        if (!canResolveAgainstBackend) return;
 
         let cancelled = false;
         setResolvedScan(null);
         setResolveSettled(null);
+        setBlockedBarcode(null);
 
         (async () => {
             try {
@@ -260,22 +286,54 @@ export function ProductSearchSelection({
 
                 const data = resolved?.data;
                 if (resolved?.success && data?.companyStockDetailId) {
-                    const byId = await companyStockDetailById(data.companyStockDetailId);
+                    // Sell the resolver's selected product (the pack SKU when the barcode
+                    // maps to one) and convert its base quantity only once.
+                    const selectedId = data.selectedCompanyStockDetailId || data.companyStockDetailId;
+                    const byId = await companyStockDetailById(selectedId);
                     if (cancelled) return;
 
                     const product = byId?.data;
-                    if (product) {
-                        // The resolved base quantity is already in base units. If the resolved row
-                        // is itself a pack SKU, the backend converts its selling quantity to base
-                        // units, so submit one selling unit per scan instead of multiplying again.
-                        const convertedQty = Number(data.baseStockQuantity ?? data.baseQuantityPerScan ?? 1);
-                        const sellingQty = isPackSellingUnit(product) ? 1 : Math.max(1, convertedQty || 1);
-                        setResolvedScan({ barcode: scannedBarcode, product, quantity: sellingQty });
+                    if (!product) {
+                        setBlockedBarcode(scannedBarcode);
+                        setResolveSettled(scannedBarcode);
+                        toast.error('The scanned barcode product could not be loaded.');
                         return;
                     }
+
+                    const line = resolvePackageScanLine(data, scannedBarcode, product, 1);
+                    if (!line) {
+                        // Never guess one unit for a mapping whose conversion is missing.
+                        setBlockedBarcode(scannedBarcode);
+                        setResolveSettled(scannedBarcode);
+                        toast.error(
+                            resolved.message ||
+                                'The barcode conversion is incomplete. Correct the packaging barcode factor or product mapping.',
+                        );
+                        return;
+                    }
+
+                    if (line.packageType !== 'UNIT' || line.packageScan.scannedPackageQuantity > 1) {
+                        toast.info(line.description, { duration: 3000 });
+                    }
+
+                    setResolvedScan({
+                        barcode: scannedBarcode,
+                        product,
+                        quantity: line.documentQuantity,
+                        packageScan: line.packageScan,
+                        description: line.description,
+                    });
+                    return;
+                }
+
+                if (resolved?.success === false && isBlockingBarcodeError(resolved.message)) {
+                    setBlockedBarcode(scannedBarcode);
+                    setResolveSettled(scannedBarcode);
+                    toast.error(resolved.message || 'This barcode cannot be used.');
+                    return;
                 }
             } catch {
-                // Not a mapped barcode; fall back to the product search below.
+                // Not a mapped barcode or local BE unavailable; fall back to the product search.
             }
 
             if (!cancelled) setResolveSettled(scannedBarcode);
@@ -284,7 +342,7 @@ export function ProductSearchSelection({
         return () => {
             cancelled = true;
         };
-    }, [scannedBarcode, warehouseId, isOnline]);
+    }, [scannedBarcode, warehouseId, canResolveAgainstBackend]);
 
     // Apply the resolved package quantity first; only after resolution settles may the
     // normal product barcode path use the search results.
@@ -295,13 +353,21 @@ export function ProductSearchSelection({
         }
         if (processedBarcodeRef.current === scannedBarcode) return;
 
-        if (resolvedScan?.barcode === scannedBarcode) {
+        if (blockedBarcode === scannedBarcode) {
             processedBarcodeRef.current = scannedBarcode;
-            handleSelectAndClose(resolvedScan.product, resolvedScan.quantity, true);
+            // Close the picker so the cashier can rescan (and so an unchanged barcode
+            // prop does not dead-end the retry).
+            onClose();
             return;
         }
 
-        if (isOnline && resolveSettled !== scannedBarcode) return;
+        if (resolvedScan?.barcode === scannedBarcode) {
+            processedBarcodeRef.current = scannedBarcode;
+            handleSelectAndClose(resolvedScan.product, resolvedScan.quantity, true, resolvedScan.packageScan);
+            return;
+        }
+
+        if (canResolveAgainstBackend && resolveSettled !== scannedBarcode) return;
         if (isLoading) return;
 
         processedBarcodeRef.current = scannedBarcode;
@@ -317,8 +383,7 @@ export function ProductSearchSelection({
         toast.error('No product found for the matched barcode');
         setSelectedProduct(null);
         onClose();
-    }, [scannedBarcode, resolvedScan, resolveSettled, isLoading, products, isOnline]);
-
+    }, [scannedBarcode, resolvedScan, resolveSettled, blockedBarcode, isLoading, products, canResolveAgainstBackend]);
 
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
@@ -485,10 +550,7 @@ export function ProductSearchSelection({
                             : 'Ok'
                     }
                     hideCancel={
-                        !(
-                            selectedDefectiveProduct?.baseStockDetailId ||
-                            selectedDefectiveProduct?.baseInventoryItemId
-                        )
+                        !(selectedDefectiveProduct?.baseStockDetailId || selectedDefectiveProduct?.baseInventoryItemId)
                     }
                 />
             )}

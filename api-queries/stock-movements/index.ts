@@ -10,6 +10,7 @@ export const STOCK_MOVEMENT_TYPES = [
     'ADJUSTMENT',
     'RETURN',
     'DISPATCH',
+    'STOCK_TAKE',
 ] as const;
 export type StockMovementType = (typeof STOCK_MOVEMENT_TYPES)[number];
 
@@ -17,6 +18,9 @@ export interface StockMovementItemInput {
     companyStockDetailId: string;
     salesOrderItemId?: string;
     quantity: number;
+    // Backlog 3013: physical-count movements carry the same scan metadata as the
+    // count screen so the backend re-validates the converted quantity.
+    packageScan?: { barcode: string; scannedPackageQuantity: number };
 }
 
 export interface CreateStockMovementInput {
@@ -112,8 +116,7 @@ const normalizeStockMovement = (raw: Record<string, unknown>): StockMovementReco
         warehouseName: (warehouse?.warehouse || warehouse?.name || raw.warehouseName) as string | undefined,
         salesOrderId: (raw.salesOrderId || salesOrder?.id) as string | undefined,
         salesOrderNumber: (raw.salesOrderNumber || salesOrder?.salesOrderNumber || salesOrder?.id) as
-            | string
-            | undefined,
+            string | undefined,
         companyDebtorName: (debtor?.name || raw.companyDebtorName) as string | undefined,
         overrideReason: raw.overrideReason as string | undefined,
         totalQuantity: numberOrUndefined(raw.totalQuantity),
@@ -140,9 +143,7 @@ export async function getStockMovements(props: StockMovementListFilters): Promis
         message: body?.message,
         data: {
             count: Array.isArray(payload) ? rows.length : payload?.count || rows.length,
-            rows: rows
-                .map((row) => normalizeStockMovement(row))
-                .filter((row): row is StockMovementRecord => !!row),
+            rows: rows.map((row) => normalizeStockMovement(row)).filter((row): row is StockMovementRecord => !!row),
         },
     };
 }
@@ -164,14 +165,18 @@ export const createStockMovementSchema = z.object({
                 companyStockDetailId: z.string().min(1),
                 salesOrderItemId: z.string().optional(),
                 quantity: z.number().positive('Quantity must be greater than zero'),
+                packageScan: z
+                    .object({
+                        barcode: z.string().min(1),
+                        scannedPackageQuantity: z.number().positive(),
+                    })
+                    .optional(),
             }),
         )
         .min(1, 'At least one item is required'),
 });
 
-export async function createStockMovement(
-    data: CreateStockMovementInput,
-): Promise<StockMovementCreateResponse> {
+export async function createStockMovement(data: CreateStockMovementInput): Promise<StockMovementCreateResponse> {
     return (
         await axiosInstance({
             url: apiUrls.stockMovements.create.url,

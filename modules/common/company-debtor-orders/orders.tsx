@@ -1668,7 +1668,7 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
         }
         setIsPending(true);
         checkingTemplate
-            .mutateAsync({ saleOrderId, direction, ...(companyDebtorId ? { companyDebtorId } : {}) })
+            .mutateAsync({ id: saleOrderId, direction, ...(companyDebtorId ? { companyDebtorId } : {}) })
             .then(async (resData) => {
                 if (!resData?.success) {
                     throw new Error(resData?.message || 'Could not generate template');
@@ -1678,7 +1678,7 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
                 // The backend reports an already-open check for this order/direction.
                 // Its id is authoritative: never open a second session, just load it.
                 let existingSessionId = '';
-                if (payload?.hasExistingInvoiceCheck) {
+                if (payload?.hasExistingInvoiceCheck || payload?.existingInvoiceCheck?.id) {
                     existingSessionId = payload.existingInvoiceCheck?.id || '';
                     if (!existingSessionId) {
                         throw new Error('Backend reported an existing invoice check, but returned no session id');

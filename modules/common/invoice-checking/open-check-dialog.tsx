@@ -20,6 +20,7 @@ import {
     useOpenInvoiceCheck,
     useValidateInvoiceSource,
     type InvoiceCheckDirection,
+    type InvoiceCheckingSession,
     type OpenInvoiceCheckInput,
     INVOICE_SOURCE_DOCUMENT_TYPES,
 } from '@/api-queries/invoice-checking';
@@ -43,12 +44,37 @@ interface OpenItem {
     expiryDate?: string;
 }
 
+// The template returns the API value (SALE_ORDER); the picker shows SALES_ORDER.
+const toPickerSourceDocumentType = (type?: string) => (type === 'SALE_ORDER' ? 'SALES_ORDER' : type || 'GRV');
+
+// Structural shape shared by checking-template and validate-source responses.
+interface TemplateSourceData {
+    sourceDocumentType?: string | null;
+    sourceDocumentId?: string | null;
+    sourceDocumentNumber?: string | null;
+    direction?: string | null;
+    clientDocumentId?: string | null;
+    warehouseId?: string | null;
+    companyDebtorId?: string | null;
+    items?: Array<{
+        companyStockDetailId?: string;
+        description?: string;
+        expectedQuantity?: number;
+        expectedUnitPrice?: number;
+        batchNumber?: string | null;
+        expiryDate?: string | null;
+    }> | null;
+}
+
 interface OpenInvoiceCheckDialogProps {
     open: boolean;
     onClose: () => void;
+    // Raised when the backend reports an already-open check for the document. The
+    // parent opens that session read/write instead of creating a duplicate.
+    onExistingSession?: (session: InvoiceCheckingSession) => void;
 }
 
-const OpenInvoiceCheckDialog = ({ open, onClose }: OpenInvoiceCheckDialogProps) => {
+const OpenInvoiceCheckDialog = ({ open, onClose, onExistingSession }: OpenInvoiceCheckDialogProps) => {
     const isOnline = useNetworkStore((state) => state?.online);
 
     const { data: debtorRes } = useDebtorList({ limit: 1000, offset: 0 });
@@ -72,6 +98,9 @@ const OpenInvoiceCheckDialog = ({ open, onClose }: OpenInvoiceCheckDialogProps) 
     const [companyCreditorId, setCompanyCreditorId] = useState('');
     const [warehouseId, setWarehouseId] = useState('');
     const [notes, setNotes] = useState('');
+    // Supplied by the checking template; must be reused so a retry targets the same
+    // client document rather than creating another one.
+    const [clientDocumentId, setClientDocumentId] = useState('');
     const [items, setItems] = useState<OpenItem[]>([]);
     const [isProductSelectionOpen, setIsProductSelectionOpen] = useState(false);
     const [scannedBarcode, setScannedBarcode] = useState('');
@@ -128,24 +157,19 @@ const OpenInvoiceCheckDialog = ({ open, onClose }: OpenInvoiceCheckDialogProps) 
         setCompanyCreditorId('');
         setWarehouseId('');
         setNotes('');
+        setClientDocumentId('');
         setItems([]);
     };
 
-    const applyTemplateItems = (data?: {
-        sourceDocumentNumber?: string;
-        warehouseId?: string | null;
-        companyDebtorId?: string | null;
-        items?: Array<{
-            companyStockDetailId?: string;
-            description?: string;
-            expectedQuantity?: number;
-            expectedUnitPrice?: number;
-            batchNumber?: string;
-            expiryDate?: string;
-        }> | null;
-    }) => {
+    const applyTemplateItems = (data?: TemplateSourceData | null) => {
         if (!data) return;
+        // Reuse every detail the backend returned for the document instead of
+        // re-deriving it locally.
+        if (data.sourceDocumentType) setSourceDocumentType(toPickerSourceDocumentType(data.sourceDocumentType));
+        if (data.sourceDocumentId) setSourceDocumentId(data.sourceDocumentId);
         if (data.sourceDocumentNumber) setSourceDocumentNumber(data.sourceDocumentNumber);
+        if (data.direction) setDirection(data.direction as InvoiceCheckDirection);
+        if (data.clientDocumentId) setClientDocumentId(data.clientDocumentId);
         if (data.warehouseId) setWarehouseId(data.warehouseId);
         if (data.companyDebtorId) setCompanyDebtorId(data.companyDebtorId);
         if (!Array.isArray(data.items) || !data.items.length) {
@@ -153,14 +177,17 @@ const OpenInvoiceCheckDialog = ({ open, onClose }: OpenInvoiceCheckDialogProps) 
             return;
         }
         setItems(
-            data.items.map((it) => ({
-                companyStockDetailId: it.companyStockDetailId || '',
-                description: it.description || '',
-                expectedQuantity: it.expectedQuantity || 1,
-                expectedUnitPrice: it.expectedUnitPrice || 0,
-                ...(it.batchNumber ? { batchNumber: it.batchNumber } : {}),
-                ...(it.expiryDate ? { expiryDate: it.expiryDate } : {}),
-            })),
+            data.items
+                .filter((it) => !!it.companyStockDetailId)
+                .map((it) => ({
+                    companyStockDetailId: it.companyStockDetailId as string,
+                    description: it.description || '',
+                    // Never invent an expected quantity: use exactly what the template returned.
+                    expectedQuantity: Number(it.expectedQuantity) || 0,
+                    expectedUnitPrice: Number(it.expectedUnitPrice) || 0,
+                    ...(it.batchNumber ? { batchNumber: it.batchNumber } : {}),
+                    ...(it.expiryDate ? { expiryDate: it.expiryDate } : {}),
+                })),
         );
         toast.success('Source document items loaded');
     };
@@ -171,17 +198,28 @@ const OpenInvoiceCheckDialog = ({ open, onClose }: OpenInvoiceCheckDialogProps) 
         if (sourceDocumentType === 'SALES_ORDER') {
             checkingTemplateMutation.mutate(
                 {
-                    saleOrderId: documentId,
+                    id: documentId,
                     ...(companyDebtorId ? { companyDebtorId } : {}),
                     direction: direction === 'INCOMING' ? 'INCOMING' : 'OUTGOING',
                 },
                 {
                     onSuccess: (res) => {
-                        if (res?.success && res.data) {
-                            applyTemplateItems(res.data);
-                        } else {
+                        if (!res?.success || !res.data) {
                             toast.error(res?.message || 'Could not load the sales order');
+                            return;
                         }
+                        // Never open a second session: the backend says one already exists.
+                        const existingId = res.data.existingInvoiceCheck?.id;
+                        if (existingId) {
+                            resetState();
+                            onClose();
+                            onExistingSession?.({
+                                id: existingId,
+                                status: res.data.existingInvoiceCheck?.status as InvoiceCheckingSession['status'],
+                            } as InvoiceCheckingSession);
+                            return;
+                        }
+                        applyTemplateItems(res.data);
                     },
                     onError: (error: any) => {
                         toast.error(error?.response?.data?.message || 'Could not load the sales order');
@@ -221,13 +259,18 @@ const OpenInvoiceCheckDialog = ({ open, onClose }: OpenInvoiceCheckDialogProps) 
 
     const handleSubmit = () => {
         if (!sourceDocumentType) return toast.error('Select a source document type');
+        if (sourceDocumentType === 'SALES_ORDER' && !sourceDocumentId)
+            return toast.error('Select the store order to check');
         if (!items.length) return toast.error('Add at least one product');
         if (items.some((it) => !it.expectedQuantity || it.expectedQuantity < 1))
             return toast.error('Expected quantity must be at least 1');
 
         const payload: OpenInvoiceCheckInput = {
+            // Reuse the template's client document id when there is one so a retry
+            // continues the same document instead of creating a duplicate.
             clientDocumentId:
-                typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `IC-${Date.now()}`,
+                clientDocumentId ||
+                (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `IC-${Date.now()}`),
             sourceDocumentType: toApiSourceDocumentType(sourceDocumentType),
             ...(sourceDocumentId ? { sourceDocumentId } : {}),
             ...(sourceDocumentNumber ? { sourceDocumentNumber } : {}),
@@ -283,7 +326,17 @@ const OpenInvoiceCheckDialog = ({ open, onClose }: OpenInvoiceCheckDialogProps) 
                         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                             <div>
                                 <Label className="text-sm font-medium">Source Document Type</Label>
-                                <Select value={sourceDocumentType} onValueChange={setSourceDocumentType}>
+                                <Select
+                                    value={sourceDocumentType}
+                                    onValueChange={(value) => {
+                                        setSourceDocumentType(value);
+                                        // A new document type invalidates the template metadata.
+                                        setClientDocumentId('');
+                                        setSourceDocumentId('');
+                                        setSourceDocumentNumber('');
+                                        setItems([]);
+                                    }}
+                                >
                                     <SelectTrigger className="mt-1">
                                         <SelectValue placeholder="Select type" />
                                     </SelectTrigger>
@@ -311,6 +364,7 @@ const OpenInvoiceCheckDialog = ({ open, onClose }: OpenInvoiceCheckDialogProps) 
                                     onSelect={(option) => {
                                         setSourceDocumentId(option?.id || '');
                                         setSourceDocumentNumber(option?.number || '');
+                                        setClientDocumentId('');
                                         setItems([]);
                                         setNotes('');
                                         // the picked document is known good, so pull its lines right away
@@ -334,7 +388,11 @@ const OpenInvoiceCheckDialog = ({ open, onClose }: OpenInvoiceCheckDialogProps) 
                                 <Label className="text-sm font-medium">Direction</Label>
                                 <Select
                                     value={direction}
-                                    onValueChange={(value) => setDirection(value as InvoiceCheckDirection)}
+                                    onValueChange={(value) => {
+                                        setDirection(value as InvoiceCheckDirection);
+                                        // Direction is part of the template context; load it again.
+                                        setClientDocumentId('');
+                                    }}
                                 >
                                     <SelectTrigger className="mt-1">
                                         <SelectValue placeholder="Select direction" />

@@ -174,6 +174,44 @@ const RecordCheckDialog = ({ session, open, onClose, onRecorded }: RecordCheckDi
         (r) => qtyValue(r.rejectedQuantity) > 0 || qtyValue(r.unresolvedQuantity) > 0,
     );
 
+    // Variance types that must carry a reason. NONE (and an empty value) are clean lines.
+    const VARIANCE_DISCREPANCY_TYPES = ['SHORT', 'EXCESS', 'DAMAGED', 'WRONG_ITEM', 'PRICE', 'EXPIRY'];
+
+    // Validates the counting rules documented for invoiceChecking/check:
+    //  - no negative quantities
+    //  - accepted + rejected + unresolved = actual
+    //  - shortage / excess / damage / wrong item / other variance needs a reason
+    const validateRows = (): string | null => {
+        const qtyEqual = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+        for (const row of rows) {
+            const label = row.itemCode || row.description || `line ${row.sequenceNo ?? rows.indexOf(row) + 1}`;
+            const actual = qtyValue(row.actualQuantity);
+            const accepted = row.acceptedQuantity || 0;
+            const rejected = qtyValue(row.rejectedQuantity);
+            const unresolved = qtyValue(row.unresolvedQuantity);
+
+            if ([actual, accepted, rejected, unresolved].some((value) => value < 0)) {
+                return `${label}: quantities cannot be negative`;
+            }
+            if (!qtyEqual(accepted + rejected + unresolved, actual)) {
+                return `${label}: accepted + rejected + unresolved must equal the actual quantity (${actual})`;
+            }
+            if (rejected + unresolved > actual && !qtyEqual(rejected + unresolved, actual)) {
+                return `${label}: rejected + unresolved cannot exceed the actual quantity (${actual})`;
+            }
+
+            const hasVariance =
+                !qtyEqual(actual, row.expectedQuantity) ||
+                rejected > 0 ||
+                unresolved > 0 ||
+                (!!row.discrepancyType && VARIANCE_DISCREPANCY_TYPES.includes(row.discrepancyType));
+            if (hasVariance && !row.reasonId && !row.reason?.trim()) {
+                return `${label}: select a reason (or describe the variance) for the discrepancy`;
+            }
+        }
+        return null;
+    };
+
     const buildPayload = (): CheckInvoiceCheckInput => ({
         id: session?.id || '',
         direction,
@@ -235,6 +273,8 @@ const RecordCheckDialog = ({ session, open, onClose, onRecorded }: RecordCheckDi
     const handleSubmit = () => {
         if (!session) return;
         if (!rows.length) return toast.error('No lines to record');
+        const validationError = validateRows();
+        if (validationError) return toast.error(validationError);
         setIsPending(true);
         submitWithToken(buildPayload());
     };
@@ -305,6 +345,11 @@ const RecordCheckDialog = ({ session, open, onClose, onRecorded }: RecordCheckDi
                             </Select>
                         </div>
                     </div>
+
+                    <p className="text-muted-foreground text-xs">
+                        Accepted + rejected + unresolved must equal the actual quantity. Any shortage, excess, damage,
+                        wrong item or other variance needs a reason.
+                    </p>
 
                     {rows.length ? (
                         <div className="max-h-[55vh] overflow-y-auto rounded-md border">

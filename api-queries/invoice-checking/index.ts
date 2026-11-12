@@ -990,9 +990,23 @@ export const useResolveInvoiceCheck = () => {
 
 // Approve / post / cancel are protected lifecycle actions.
 
+// Action permissions are configured per user group (Utilities -> Setup -> User Group
+// Maintenance -> Groups / Profiles) independently of the module menu rights.
+export const INVOICE_CHECK_ACTION_CODES = {
+    VIEW: 'INVOICE_CHECK_VIEW',
+    OPEN: 'INVOICE_CHECK_OPEN',
+    RECORD: 'INVOICE_CHECK_RECORD',
+    RESOLVE: 'INVOICE_CHECK_RESOLVE',
+    APPROVE: 'INVOICE_CHECK_APPROVE',
+    POST: 'INVOICE_CHECK_POST',
+    CANCEL: 'INVOICE_CHECK_CANCEL',
+} as const;
+
+export const INVOICE_CHECK_ACTION_CODE_LIST = Object.values(INVOICE_CHECK_ACTION_CODES);
+
 // Posting a check that had a variance is a supervisor-gated action. The backend answers with
 // HTTP 428 and the approver's token must then be resent as approvalTokens[<actionCode>].
-export const INVOICE_CHECK_APPROVE_ACTION_CODE = 'INVOICE_CHECK_APPROVE';
+export const INVOICE_CHECK_APPROVE_ACTION_CODE = INVOICE_CHECK_ACTION_CODES.APPROVE;
 
 export interface InvoiceCheckLifecycleInput {
     id: string;

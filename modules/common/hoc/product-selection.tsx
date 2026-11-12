@@ -6,8 +6,12 @@ import {
     useCompanyStockDetailsOffline,
 } from '@/api-queries/company/stock-details';
 import { CartItemPricingType, getStockPrices, useGetStockPrices } from '@/api-queries/point-of-sale';
-import { resolveStockBarcode } from '@/api-queries/company-stock-barcodes';
-import { isPackSellingUnit } from '@/utils/selling-unit';
+import {
+    type PackageScan,
+    isBlockingBarcodeError,
+    resolvePackageScanLine,
+    resolveStockBarcode,
+} from '@/api-queries/company-stock-barcodes';
 import ConfirmDialog from '@/components/confirm-dialog';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { ListOnlyTable } from '@/components/list-only-table';
@@ -17,6 +21,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Input } from '@/components/ui/input';
 import { Check, Eye, X } from 'lucide-react';
 import { Dispatch, SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { ProductDetailsDialog } from '../point-of-sale/cash-sales/product-details';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -28,6 +33,7 @@ interface ProductSelectionProps {
         product: StockDetails,
         companyStockPrice: CartItemPricingType | null,
         scannedBaseQuantity?: number,
+        packageScan?: PackageScan,
     ) => void;
     companyDebtorId?: string | null;
     // When set, the products list is filtered to this warehouse.
@@ -77,8 +83,13 @@ export function ProductSelection({
         product: StockDetails;
         quantity: number;
         price: CartItemPricingType | null;
+        packageScan?: PackageScan;
+        description?: string;
     } | null>(null);
     const [resolveSettled, setResolveSettled] = useState<string | null>(null);
+    // A rejected barcode (inactive/expired/ambiguous/invalid) must not fall back to the
+    // fuzzy product search and silently add a single unit.
+    const [blockedBarcode, setBlockedBarcode] = useState<string | null>(null);
 
     const {
         filters,
@@ -165,18 +176,22 @@ export function ProductSelection({
     }, [scannedBarcode]);
 
     // Resolve the scanned barcode first so package mappings are used even when the fuzzy
-    // product search returns an unrelated row.
+    // product search returns an unrelated row. Offline EXE resolves against its local BE.
+    const canResolveAgainstBackend = isOnline || process.env.NEXT_PUBLIC_IS_ELECTRON_APP === 'true';
+
     useEffect(() => {
         if (!scannedBarcode) {
             setResolvedScan(null);
             setResolveSettled(null);
+            setBlockedBarcode(null);
             return;
         }
-        if (!isOnline) return;
+        if (!canResolveAgainstBackend) return;
 
         let cancelled = false;
         setResolvedScan(null);
         setResolveSettled(null);
+        setBlockedBarcode(null);
 
         (async () => {
             try {
@@ -189,40 +204,70 @@ export function ProductSelection({
 
                 const data = resolved?.data;
                 if (resolved?.success && data?.companyStockDetailId) {
-                    const byId = await companyStockDetailById(data.companyStockDetailId);
+                    const selectedId = data.selectedCompanyStockDetailId || data.companyStockDetailId;
+                    const byId = await companyStockDetailById(selectedId);
                     if (cancelled) return;
 
                     const product = byId?.data;
-                    if (product) {
-                        // baseStockQuantity is already in base units. A pack SKU converts its
-                        // own selling quantity, so it is submitted as one selling unit.
-                        const convertedQty = Number(data.baseStockQuantity ?? data.baseQuantityPerScan ?? 1);
-                        const quantity = isPackSellingUnit(product) ? 1 : Math.max(1, convertedQty || 1);
-
-                        // Price the resolved product exactly like a manually selected one.
-                        let price: CartItemPricingType | null = null;
-                        if (!isGRV) {
-                            try {
-                                const priceRes = await getStockPrices({
-                                    companyStockDetailId: product.id,
-                                    ...(companyDebtorId ? { companyDebtorId } : {}),
-                                });
-                                const priceRows = priceRes?.data?.rows || [];
-                                price =
-                                    priceRows.length > 0 && priceRows[0].pricingTypes.length > 0
-                                        ? priceRows[0].pricingTypes[0]
-                                        : (product.pricingTypes?.find((p) => p.isDefault) ??
-                                          product.pricingTypes?.[0] ??
-                                          null);
-                            } catch {
-                                price = null;
-                            }
-                            if (cancelled) return;
-                        }
-
-                        setResolvedScan({ barcode: scannedBarcode, product, quantity, price });
+                    if (!product) {
+                        setBlockedBarcode(scannedBarcode);
+                        setResolveSettled(scannedBarcode);
+                        toast.error('The scanned barcode product could not be loaded.');
                         return;
                     }
+
+                    const line = resolvePackageScanLine(data, scannedBarcode, product, 1);
+                    if (!line) {
+                        setBlockedBarcode(scannedBarcode);
+                        setResolveSettled(scannedBarcode);
+                        toast.error(
+                            resolved.message ||
+                                'The barcode conversion is incomplete. Correct the packaging barcode factor or product mapping.',
+                        );
+                        return;
+                    }
+
+                    // Price the resolved product exactly like a manually selected one.
+                    let price: CartItemPricingType | null = null;
+                    if (!isGRV) {
+                        try {
+                            const priceRes = await getStockPrices({
+                                companyStockDetailId: product.id,
+                                ...(companyDebtorId ? { companyDebtorId } : {}),
+                            });
+                            const priceRows = priceRes?.data?.rows || [];
+                            price =
+                                priceRows.length > 0 && priceRows[0].pricingTypes.length > 0
+                                    ? priceRows[0].pricingTypes[0]
+                                    : (product.pricingTypes?.find((p) => p.isDefault) ??
+                                      product.pricingTypes?.[0] ??
+                                      null);
+                        } catch {
+                            price = null;
+                        }
+                        if (cancelled) return;
+                    }
+
+                    if (line.packageType !== 'UNIT' || line.packageScan.scannedPackageQuantity > 1) {
+                        toast.info(line.description, { duration: 3000 });
+                    }
+
+                    setResolvedScan({
+                        barcode: scannedBarcode,
+                        product,
+                        quantity: line.documentQuantity,
+                        price,
+                        packageScan: line.packageScan,
+                        description: line.description,
+                    });
+                    return;
+                }
+
+                if (resolved?.success === false && isBlockingBarcodeError(resolved.message)) {
+                    setBlockedBarcode(scannedBarcode);
+                    setResolveSettled(scannedBarcode);
+                    toast.error(resolved.message || 'This barcode cannot be used.');
+                    return;
                 }
             } catch {
                 // Not a mapped barcode; fall back to the product search.
@@ -234,7 +279,7 @@ export function ProductSelection({
         return () => {
             cancelled = true;
         };
-    }, [scannedBarcode, warehouseId, isOnline, companyDebtorId, isGRV]);
+    }, [scannedBarcode, warehouseId, canResolveAgainstBackend, companyDebtorId, isGRV]);
 
     useEffect(() => {
         if (!scannedBarcode) {
@@ -243,15 +288,28 @@ export function ProductSelection({
         }
         if (processedBarcodeRef.current === scannedBarcode) return;
 
-        if (resolvedScan?.barcode === scannedBarcode) {
+        if (blockedBarcode === scannedBarcode) {
             processedBarcodeRef.current = scannedBarcode;
-            onSelectProduct(resolvedScan.product, isGRV ? null : resolvedScan.price, resolvedScan.quantity);
+            // Close the picker so the cashier can rescan after fixing the barcode.
             setScannedBarcode?.('');
             onClose();
             return;
         }
 
-        if (isOnline && resolveSettled !== scannedBarcode) return;
+        if (resolvedScan?.barcode === scannedBarcode) {
+            processedBarcodeRef.current = scannedBarcode;
+            onSelectProduct(
+                resolvedScan.product,
+                isGRV ? null : resolvedScan.price,
+                resolvedScan.quantity,
+                resolvedScan.packageScan,
+            );
+            setScannedBarcode?.('');
+            onClose();
+            return;
+        }
+
+        if (canResolveAgainstBackend && resolveSettled !== scannedBarcode) return;
         if (isLoading) return;
 
         processedBarcodeRef.current = scannedBarcode;
@@ -259,12 +317,20 @@ export function ProductSelection({
         const product = rows.find((row) => row.barcode === scannedBarcode);
         if (!product) return;
 
-        const defaultPrice =
-            product.pricingTypes?.find((p) => p.isDefault) ?? product.pricingTypes?.[0] ?? null;
+        const defaultPrice = product.pricingTypes?.find((p) => p.isDefault) ?? product.pricingTypes?.[0] ?? null;
         onSelectProduct(product, isGRV ? null : defaultPrice);
         setScannedBarcode?.('');
         onClose();
-    }, [scannedBarcode, resolvedScan, resolveSettled, isLoading, products?.data?.rows, isOnline, isGRV]);
+    }, [
+        scannedBarcode,
+        resolvedScan,
+        resolveSettled,
+        blockedBarcode,
+        isLoading,
+        products?.data?.rows,
+        canResolveAgainstBackend,
+        isGRV,
+    ]);
 
     const { refetch } = useGetStockPrices(
         {
@@ -382,12 +448,12 @@ export function ProductSelection({
                     onOpenAutoFocus={(e) => e.preventDefault()}
                 >
                     {/* <PageLoader isLoading={isLoading && !scannedBarcode} width="w-[80vw]" height="h-[95vh]"> */}
-                        <DialogHeader className="mb-2 shrink-0 p-4 pb-0">
-                            <DialogTitle>Select Product</DialogTitle>
+                    <DialogHeader className="mb-2 shrink-0 p-4 pb-0">
+                        <DialogTitle>Select Product</DialogTitle>
 
-                            <div className="mt-2 space-y-2">
-                                <div className="flex items-center gap-2">
-                                    {/* <MultiSelectPopover
+                        <div className="mt-2 space-y-2">
+                            <div className="flex items-center gap-2">
+                                {/* <MultiSelectPopover
                                     title="Select Categories"
                                     options={categoryOptions}
                                     selectedValue={filters?.selectedCategories}
@@ -399,7 +465,7 @@ export function ProductSelection({
                                     }
                                 /> */}
 
-                                    {/* <MultiSelectPopover
+                                {/* <MultiSelectPopover
                                     title="Select Subcategories"
                                     options={subcategoryOptions}
                                     selectedValue={filters?.selectedSubcategories}
@@ -410,94 +476,94 @@ export function ProductSelection({
                                         }))
                                     }
                                 /> */}
-                                </div>
-
-                                <div className="flex items-center gap-2">
-                                    <Input
-                                        placeholder="Search by code, description, barcode"
-                                        value={filters.search || ''}
-                                        onChange={(e) => setFilters({ ...filters, search: e.target.value })}
-                                        onKeyDown={handleKeyDown}
-                                        className="max-w-sm"
-                                    />
-
-                                    <FilterActionButtons
-                                        onApplyFilters={handleApplyFilters}
-                                        onClearClick={handleClearSearch}
-                                        showClearButton={showClearButton}
-                                    />
-                                </div>
                             </div>
-                        </DialogHeader>
 
-                        <div className="min-h-0 flex-1 overflow-hidden px-4">
-                            <div className="h-full overflow-y-auto">
-                                <ListOnlyTable
-                                    columns={productSelectionColumns}
-                                    data={products?.data?.rows || []}
-                                    onRowClick={setSelectedProductInModal}
-                                    onRowDoubleClick={handleOpenProductDetailsModal}
-                                    selectedRowKey={selectedProductInModal?.id}
-                                    rowKeyExtractor={(row) => row.id}
-                                    pagination={pagination}
-                                    setPagination={setPagination}
-                                    totalCount={products?.data?.count}
-                                    isLoading={isLoading}
+                            <div className="flex items-center gap-2">
+                                <Input
+                                    placeholder="Search by code, description, barcode"
+                                    value={filters.search || ''}
+                                    onChange={(e) => setFilters({ ...filters, search: e.target.value })}
+                                    onKeyDown={handleKeyDown}
+                                    className="max-w-sm"
+                                />
+
+                                <FilterActionButtons
+                                    onApplyFilters={handleApplyFilters}
+                                    onClearClick={handleClearSearch}
+                                    showClearButton={showClearButton}
                                 />
                             </div>
                         </div>
+                    </DialogHeader>
 
-                        {showItemOnHoldDialog && (
-                            <ConfirmDialog
-                                open={showItemOnHoldDialog}
-                                title="Item on Hold"
-                                description={`Item with code ${selectedProductInModal?.itemCode} is on hold. Please try different item.`}
-                                setOpen={setShowItemOnHoldDialog}
-                                onConfirm={() => setShowItemOnHoldDialog(false)}
-                                confirmBtnTitle="Ok"
-                                hideCancel={true}
+                    <div className="min-h-0 flex-1 overflow-hidden px-4">
+                        <div className="h-full overflow-y-auto">
+                            <ListOnlyTable
+                                columns={productSelectionColumns}
+                                data={products?.data?.rows || []}
+                                onRowClick={setSelectedProductInModal}
+                                onRowDoubleClick={handleOpenProductDetailsModal}
+                                selectedRowKey={selectedProductInModal?.id}
+                                rowKeyExtractor={(row) => row.id}
+                                pagination={pagination}
+                                setPagination={setPagination}
+                                totalCount={products?.data?.count}
+                                isLoading={isLoading}
                             />
-                        )}
+                        </div>
+                    </div>
 
-                        {showEmptyStockDialog && (
-                            <ConfirmDialog
-                                open={showEmptyStockDialog}
-                                title="No Stock Alert"
-                                description={`Item with code ${selectedProductInModal?.itemCode} is not available. Please try again after restocking this item.`}
-                                setOpen={setShowEmptyStockDialog}
-                                onConfirm={() => setShowEmptyStockDialog(false)}
-                                confirmBtnTitle="Ok"
-                                hideCancel={true}
-                                variant="destructive"
-                            />
-                        )}
+                    {showItemOnHoldDialog && (
+                        <ConfirmDialog
+                            open={showItemOnHoldDialog}
+                            title="Item on Hold"
+                            description={`Item with code ${selectedProductInModal?.itemCode} is on hold. Please try different item.`}
+                            setOpen={setShowItemOnHoldDialog}
+                            onConfirm={() => setShowItemOnHoldDialog(false)}
+                            confirmBtnTitle="Ok"
+                            hideCancel={true}
+                        />
+                    )}
 
-                        <DialogFooter className="flex shrink-0 justify-between px-6 pt-2 pb-6">
-                            <Button variant="outline" onClick={onClose} className="h-8 gap-2 px-6 text-base">
-                                <X className="h-5 w-5" />
-                                Cancel
+                    {showEmptyStockDialog && (
+                        <ConfirmDialog
+                            open={showEmptyStockDialog}
+                            title="No Stock Alert"
+                            description={`Item with code ${selectedProductInModal?.itemCode} is not available. Please try again after restocking this item.`}
+                            setOpen={setShowEmptyStockDialog}
+                            onConfirm={() => setShowEmptyStockDialog(false)}
+                            confirmBtnTitle="Ok"
+                            hideCancel={true}
+                            variant="destructive"
+                        />
+                    )}
+
+                    <DialogFooter className="flex shrink-0 justify-between px-6 pt-2 pb-6">
+                        <Button variant="outline" onClick={onClose} className="h-8 gap-2 px-6 text-base">
+                            <X className="h-5 w-5" />
+                            Cancel
+                        </Button>
+
+                        <div className="flex gap-3">
+                            <Button
+                                onClick={handleViewDetailsAndKeepOpen}
+                                disabled={!selectedProductInModal}
+                                className="h-8 gap-2 px-6 text-base"
+                            >
+                                <Eye className="h-5 w-5" />
+                                See Details
                             </Button>
 
-                            <div className="flex gap-3">
-                                <Button
-                                    onClick={handleViewDetailsAndKeepOpen}
-                                    disabled={!selectedProductInModal}
-                                    className="h-8 gap-2 px-6 text-base"
-                                >
-                                    <Eye className="h-5 w-5" />
-                                    See Details
-                                </Button>
-
-                                <Button
-                                    onClick={handleSelectAndClose}
-                                    disabled={!selectedProductInModal}
-                                    className="h-8 gap-2 px-6 text-base"
-                                >
-                                    <Check className="h-5 w-5" />
-                                    Select Item
-                                </Button>
-                            </div>
-                        </DialogFooter>
+                            <Button
+                                onClick={handleSelectAndClose}
+                                disabled={!selectedProductInModal}
+                                className="h-8 gap-2 px-6 text-base"
+                            >
+                                <Check className="h-5 w-5" />
+                                Select Item
+                            </Button>
+                        </div>
+                    </DialogFooter>
                     {/* </PageLoader> */}
                 </DialogContent>
             </Dialog>

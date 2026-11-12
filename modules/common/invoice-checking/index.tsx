@@ -5,7 +5,14 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { DataTable } from '@/components/dynamic-table/data-table';
@@ -24,10 +31,13 @@ import {
     useCancelInvoiceCheck,
     type InvoiceCheckingSession,
     type InvoiceCheckStatus,
+    INVOICE_CHECK_ACTION_CODES,
+    INVOICE_CHECK_ACTION_CODE_LIST,
     INVOICE_CHECK_DIRECTIONS,
     INVOICE_CHECK_STATUSES,
 } from '@/api-queries/invoice-checking';
 import { useApprovalRequired, isApprovalRequiredError } from '@/hooks/use-approval-required';
+import { useSecurityActionPermissions } from '@/hooks/use-security-action-permissions';
 import ApprovalDialog from '@/components/approval/ApprovalDialog';
 import OpenInvoiceCheckDialog from './open-check-dialog';
 import RecordCheckDialog from './record-check-dialog';
@@ -57,12 +67,20 @@ const InvoiceChecking = () => {
     const [cancelTarget, setCancelTarget] = useState<InvoiceCheckingSession | null>(null);
     const [cancelReason, setCancelReason] = useState('');
 
-    const { filters, setFilters, handleFilters, clearFilters, appliedFilters, showClearButton, pagination, setPagination } =
-        useTableFilters<{ search: string; status: string; direction: string }>({
-            search: '',
-            status: '',
-            direction: '',
-        });
+    const {
+        filters,
+        setFilters,
+        handleFilters,
+        clearFilters,
+        appliedFilters,
+        showClearButton,
+        pagination,
+        setPagination,
+    } = useTableFilters<{ search: string; status: string; direction: string }>({
+        search: '',
+        status: '',
+        direction: '',
+    });
 
     const query = useGetInvoiceCheckList({
         limit: pagination.pageSize,
@@ -82,10 +100,38 @@ const InvoiceChecking = () => {
 
     const pendingLifecycleRef = useRef<{ type: LifecycleType; id: string; reason?: string } | null>(null);
 
-    const canUpdate = () =>
-        hasPermission(userGroupPermissions, MODULE_CODE, [SYSTEM_PERMISSIONS.UPDATE]);
-    const canCreate = () =>
-        hasPermission(userGroupPermissions, MODULE_CODE, [SYSTEM_PERMISSIONS.CREATE]);
+    const canUpdate = () => hasPermission(userGroupPermissions, MODULE_CODE, [SYSTEM_PERMISSIONS.UPDATE]);
+    const canCreate = () => hasPermission(userGroupPermissions, MODULE_CODE, [SYSTEM_PERMISSIONS.CREATE]);
+    const canRead = () => hasPermission(userGroupPermissions, MODULE_CODE, [SYSTEM_PERMISSIONS.READ]);
+
+    // Action rights are granted separately from the module menu rights. Module rights are
+    // only used when the action-permission payload cannot be loaded at all, so a Goods
+    // Checker can record a check without silently gaining Approve/Post.
+    const actionPermissions = useSecurityActionPermissions(INVOICE_CHECK_ACTION_CODE_LIST, (actionCode) => {
+        switch (actionCode) {
+            case INVOICE_CHECK_ACTION_CODES.VIEW:
+                return canRead();
+            case INVOICE_CHECK_ACTION_CODES.OPEN:
+                return canCreate();
+            default:
+                return canUpdate();
+        }
+    });
+
+    const canDo = (actionCode: string) => actionPermissions.can(actionCode);
+
+    const canViewChecks = canDo(INVOICE_CHECK_ACTION_CODES.VIEW);
+    const canOpenChecks = canDo(INVOICE_CHECK_ACTION_CODES.OPEN);
+    const canRecordChecks = canDo(INVOICE_CHECK_ACTION_CODES.RECORD);
+    const canResolveChecks = canDo(INVOICE_CHECK_ACTION_CODES.RESOLVE);
+    const canApproveChecks = canDo(INVOICE_CHECK_ACTION_CODES.APPROVE);
+    const canPostChecks = canDo(INVOICE_CHECK_ACTION_CODES.POST);
+    const canCancelChecks = canDo(INVOICE_CHECK_ACTION_CODES.CANCEL);
+
+    const requireAction = (actionCode: string, action: () => void) => {
+        if (canDo(actionCode)) action();
+        else setIsPermissionDeniedOpen(true);
+    };
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
         if (e.key === 'Enter') handleFilters(filters);
@@ -111,8 +157,23 @@ const InvoiceChecking = () => {
         }
     };
 
+    const showLifecycleError = (error: unknown) => {
+        // @ts-ignore
+        const status = error?.response?.status;
+        // @ts-ignore
+        const message = error?.response?.data?.message;
+        if (status === 403) {
+            toast.error(message || 'You do not have permission to perform this action');
+            return;
+        }
+        toast.error(message || 'Internal Server Error!');
+    };
+
     const runLifecycle = (type: LifecycleType, id: string, reason?: string) => {
         const mutation = lifecycleMutation(type);
+        // Ignore repeated clicks while the same lifecycle call is in flight so a
+        // retry cannot produce a duplicate posting.
+        if (mutation.isPending) return;
         const payload = { id, ...(reason ? { reason } : {}) };
         pendingLifecycleRef.current = { type, id, reason };
 
@@ -129,8 +190,7 @@ const InvoiceChecking = () => {
                     setApproval({ ...info, actionLabel: `${label} Invoice Check` });
                 } else {
                     pendingLifecycleRef.current = null;
-                    // @ts-ignore
-                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                    showLifecycleError(error);
                 }
             });
     };
@@ -165,8 +225,7 @@ const InvoiceChecking = () => {
                 } else {
                     closeApproval();
                     pendingLifecycleRef.current = null;
-                    // @ts-ignore
-                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                    showLifecycleError(error);
                 }
             });
     };
@@ -178,15 +237,6 @@ const InvoiceChecking = () => {
         setCancelReason('');
     };
 
-    const requireUpdate = (action: () => void) => {
-        if (canUpdate()) action();
-        else setIsPermissionDeniedOpen(true);
-    };
-    const requireCreate = (action: () => void) => {
-        if (canCreate()) action();
-        else setIsPermissionDeniedOpen(true);
-    };
-
     const columns: ColumnDef<InvoiceCheckingSession>[] = useMemo(
         () => [
             {
@@ -194,8 +244,8 @@ const InvoiceChecking = () => {
                 header: 'Source Document',
                 cell: ({ row }) => (
                     <div>
-                        <div className="font-medium text-sm">{row.original.sourceDocumentType || '—'}</div>
-                        <div className="font-mono text-xs text-muted-foreground">
+                        <div className="text-sm font-medium">{row.original.sourceDocumentType || '—'}</div>
+                        <div className="text-muted-foreground font-mono text-xs">
                             {row.original.sourceDocumentNumber || row.original.sourceDocumentId || row.original.id}
                         </div>
                     </div>
@@ -216,7 +266,11 @@ const InvoiceChecking = () => {
             {
                 accessorKey: 'direction',
                 header: 'Direction',
-                cell: ({ row }) => <Badge variant="outline" className="text-xs">{row.original.direction || '—'}</Badge>,
+                cell: ({ row }) => (
+                    <Badge variant="outline" className="text-xs">
+                        {row.original.direction || '—'}
+                    </Badge>
+                ),
             },
             {
                 accessorKey: 'discrepancies',
@@ -227,9 +281,7 @@ const InvoiceChecking = () => {
                     return (
                         <div className="text-center">
                             <span className="text-sm">{count}</span>
-                            {openCount > 0 && (
-                                <span className="ml-1 text-xs text-amber-700">({openCount} open)</span>
-                            )}
+                            {openCount > 0 && <span className="ml-1 text-xs text-amber-700">({openCount} open)</span>}
                         </div>
                     );
                 },
@@ -253,7 +305,7 @@ const InvoiceChecking = () => {
                         <div>
                             <div className="text-sm">{fullName || '—'}</div>
                             {row.original.startedAt ? (
-                                <div className="text-xs text-muted-foreground">
+                                <div className="text-muted-foreground text-xs">
                                     {new Date(row.original.startedAt).toLocaleDateString()}
                                 </div>
                             ) : null}
@@ -269,78 +321,93 @@ const InvoiceChecking = () => {
                     const status = session.status as InvoiceCheckStatus;
                     return (
                         <div className="flex items-center justify-center gap-1">
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                className="h-8 w-8 p-0"
-                                title="View"
-                                onClick={() => setViewTarget(session)}
-                            >
-                                <Eye className="h-4 w-4" />
-                            </Button>
+                            {canViewChecks && (
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-8 w-8 p-0"
+                                    title="View"
+                                    onClick={() => setViewTarget(session)}
+                                >
+                                    <Eye className="h-4 w-4" />
+                                </Button>
+                            )}
 
-                            {status === 'OPEN' && (
+                            {status === 'OPEN' && canRecordChecks && (
                                 <Button
                                     variant="ghost"
                                     size="sm"
                                     className="h-8 w-8 p-0"
                                     title="Record check"
-                                    onClick={() => requireUpdate(() => {
-                                        setRecordTarget(session);
-                                        setResolveTarget(null);
-                                    })}
+                                    onClick={() =>
+                                        requireAction(INVOICE_CHECK_ACTION_CODES.RECORD, () => {
+                                            setRecordTarget(session);
+                                            setResolveTarget(null);
+                                        })
+                                    }
                                 >
                                     <ClipboardCheck className="h-4 w-4" />
                                 </Button>
                             )}
 
-                            {status === 'CHECKING' && (
+                            {status === 'CHECKING' && canResolveChecks && (
                                 <Button
                                     variant="ghost"
                                     size="sm"
                                     className="h-8 w-8 p-0"
                                     title="Resolve discrepancies"
-                                    onClick={() => requireUpdate(() => {
-                                        setResolveTarget(session);
-                                        setRecordTarget(null);
-                                    })}
+                                    onClick={() =>
+                                        requireAction(INVOICE_CHECK_ACTION_CODES.RESOLVE, () => {
+                                            setResolveTarget(session);
+                                            setRecordTarget(null);
+                                        })
+                                    }
                                 >
                                     <Handshake className="h-4 w-4" />
                                 </Button>
                             )}
 
-                            {status === 'REVIEW' && (
+                            {status === 'REVIEW' && canApproveChecks && (
                                 <Button
                                     variant="ghost"
                                     size="sm"
                                     className="h-8 w-8 p-0 text-cyan-700"
                                     title="Approve"
-                                    onClick={() => requireUpdate(() => runLifecycle('approve', session.id))}
+                                    onClick={() =>
+                                        requireAction(INVOICE_CHECK_ACTION_CODES.APPROVE, () =>
+                                            runLifecycle('approve', session.id),
+                                        )
+                                    }
                                 >
                                     <CheckCircle2 className="h-4 w-4" />
                                 </Button>
                             )}
 
-                            {status === 'CHECKING' || status === 'REVIEW' || status === 'APPROVED' ? (
+                            {(status === 'CHECKING' || status === 'REVIEW' || status === 'APPROVED') &&
+                            canPostChecks ? (
                                 <Button
                                     variant="ghost"
                                     size="sm"
                                     className="h-8 w-8 p-0 text-emerald-700"
                                     title="Post check"
-                                    onClick={() => requireUpdate(() => runLifecycle('post', session.id))}
+                                    onClick={() =>
+                                        requireAction(INVOICE_CHECK_ACTION_CODES.POST, () =>
+                                            runLifecycle('post', session.id),
+                                        )
+                                    }
                                 >
                                     <SendHorizonal className="h-4 w-4" />
                                 </Button>
                             ) : null}
 
-                            {status === 'OPEN' || status === 'CHECKING' || status === 'REVIEW' ? (
+                            {(status === 'OPEN' || status === 'CHECKING' || status === 'REVIEW') && canCancelChecks ? (
                                 <Button
                                     variant="ghost"
                                     size="sm"
                                     className="h-8 w-8 p-0 text-red-600 hover:bg-red-50"
                                     title="Cancel"
                                     onClick={() =>
-                                        requireUpdate(() => {
+                                        requireAction(INVOICE_CHECK_ACTION_CODES.CANCEL, () => {
                                             setCancelTarget(session);
                                             setCancelReason('');
                                         })
@@ -354,7 +421,7 @@ const InvoiceChecking = () => {
                 },
             },
         ],
-        [userGroupPermissions],
+        [canViewChecks, canRecordChecks, canResolveChecks, canApproveChecks, canPostChecks, canCancelChecks],
     );
 
     return (
@@ -388,7 +455,7 @@ const InvoiceChecking = () => {
                                     handleFilters({ ...filters, status: value === 'ALL' ? '' : value })
                                 }
                             >
-                                <SelectTrigger className="w-36 h-9">
+                                <SelectTrigger className="h-9 w-36">
                                     <SelectValue placeholder="Status" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -406,7 +473,7 @@ const InvoiceChecking = () => {
                                     handleFilters({ ...filters, direction: value === 'ALL' ? '' : value })
                                 }
                             >
-                                <SelectTrigger className="w-36 h-9">
+                                <SelectTrigger className="h-9 w-36">
                                     <SelectValue placeholder="Direction" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -420,35 +487,51 @@ const InvoiceChecking = () => {
                             </Select>
                         </div>
 
-                        <Button
-                            className="flex items-center gap-2"
-                            onClick={() =>
-                                requireCreate(() => {
-                                    setCreateOpen(true);
-                                })
-                            }
-                        >
-                            <Plus className="h-4 w-4" />
-                            Open Invoice Check
-                        </Button>
+                        {canOpenChecks && (
+                            <Button
+                                className="flex items-center gap-2"
+                                onClick={() =>
+                                    requireAction(INVOICE_CHECK_ACTION_CODES.OPEN, () => {
+                                        setCreateOpen(true);
+                                    })
+                                }
+                            >
+                                <Plus className="h-4 w-4" />
+                                Open Invoice Check
+                            </Button>
+                        )}
                     </div>
                 </DataTable>
             </div>
 
-            <OpenInvoiceCheckDialog open={createOpen} onClose={() => setCreateOpen(false)} />
+            <OpenInvoiceCheckDialog
+                open={createOpen}
+                onClose={() => setCreateOpen(false)}
+                onExistingSession={(session) => {
+                    // The backend already has a check for this document: continue it
+                    // instead of opening a second session.
+                    toast.info('An existing check was found for this document — opening it.');
+                    if (session.status === 'OPEN') setRecordTarget(session);
+                    else setViewTarget(session);
+                }}
+            />
 
             {recordTarget && (
-                <RecordCheckDialog
-                    session={recordTarget}
-                    open={!!recordTarget}
-                    onClose={() => setRecordTarget(null)}
-                />
+                <RecordCheckDialog session={recordTarget} open={!!recordTarget} onClose={() => setRecordTarget(null)} />
             )}
 
             <ResolveCheckDialog session={resolveTarget} open={!!resolveTarget} onClose={() => setResolveTarget(null)} />
             <ViewCheckDialog session={viewTarget} open={!!viewTarget} onClose={() => setViewTarget(null)} />
 
-            <Dialog open={!!cancelTarget} onOpenChange={(next) => { if (!next) { setCancelTarget(null); setCancelReason(''); } }}>
+            <Dialog
+                open={!!cancelTarget}
+                onOpenChange={(next) => {
+                    if (!next) {
+                        setCancelTarget(null);
+                        setCancelReason('');
+                    }
+                }}
+            >
                 <DialogContent className="sm:max-w-[420px]">
                     <DialogHeader>
                         <DialogTitle>Cancel Invoice Check</DialogTitle>

@@ -1,5 +1,10 @@
 import { StockDetails, companyStockDetailById, useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
-import { resolveStockBarcode } from '@/api-queries/company-stock-barcodes';
+import {
+    type PackageScan,
+    isBlockingBarcodeError,
+    resolvePackageScanLine,
+    resolveStockBarcode,
+} from '@/api-queries/company-stock-barcodes';
 import {
     GoodsReceivingDetails,
     GoodsReceivingSchema,
@@ -310,6 +315,7 @@ export default function GoodsReceivingForm({ onClose, grvId: initialGrvId }: Goo
                 priceMatchStatus: row.priceMatchStatus,
                 priceMatchNotes: row.priceMatchNotes,
                 supplierDealId: row.supplierDealId,
+                ...(row.packageScan ? { packageScan: row.packageScan } : {}),
             })),
         });
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1465,12 +1471,42 @@ function ItemsTable({
         form.setValue('discountAmount', discountAmount);
     }, [items, form]);
 
-    const addProductToItems = async (product: StockDetails, quantity = 1) => {
+    const addProductToItems = async (product: StockDetails, quantity = 1, packageScan?: PackageScan) => {
         const currentItems = form.getValues('items') || [];
 
-        const existingItemIndex = currentItems.findIndex((item) => item.companyStockDetailId === product.id);
+        // A scan-derived GRV quantity must be whole units: the document schema rejects
+        // decimals. Surface a precision error instead of rounding a pack conversion.
+        if (packageScan && !Number.isInteger(quantity)) {
+            toast.error(
+                `The scanned pack converts to ${quantity} units, which is not a whole quantity. Correct the pack factor or product mapping.`,
+            );
+            setScannedBarcode('');
+            return;
+        }
+
+        // Scanned lines merge only with the same package barcode so each line keeps a
+        // single complete scan breakdown. A different barcode becomes its own line.
+        const existingItemIndex = currentItems.findIndex((item) => {
+            if (item.companyStockDetailId !== product.id) return false;
+            if (packageScan) return item.packageScan?.barcode === packageScan.barcode;
+            return !item.packageScan;
+        });
         if (existingItemIndex !== -1) {
-            await updateItem(existingItemIndex, { quantity: currentItems[existingItemIndex].quantity + quantity });
+            const existing = currentItems[existingItemIndex];
+            const nextQuantity = existing.quantity + quantity;
+            const nextPackageScan =
+                packageScan && existing.packageScan?.barcode === packageScan.barcode
+                    ? {
+                          ...packageScan,
+                          scannedPackageQuantity:
+                              existing.packageScan.scannedPackageQuantity + packageScan.scannedPackageQuantity,
+                      }
+                    : (packageScan ?? existing.packageScan);
+
+            await updateItem(existingItemIndex, {
+                quantity: nextQuantity,
+                ...(nextPackageScan ? { packageScan: nextPackageScan } : {}),
+            });
             setIsItemDialogOpen(false);
             setScannedBarcode('');
             return;
@@ -1518,6 +1554,7 @@ function ItemsTable({
             taxRateId: product.subCategory?.taxRate?.id,
             taxName: product.subCategory?.taxRate?.name,
             taxPercent: product.subCategory?.taxRate?.taxRatePercent || 0,
+            ...(packageScan ? { packageScan } : {}),
         };
 
         (newItem as any).companySupplierDeal = (product as any)?.companySupplierDeal || null;
@@ -1530,7 +1567,12 @@ function ItemsTable({
         void refreshRebatePreview(product.id, latestCost, quantity);
     };
 
-    const handleSelectProduct = async (product: StockDetails, _price?: unknown, scannedBaseQuantity = 1) => {
+    const handleSelectProduct = async (
+        product: StockDetails,
+        _price?: unknown,
+        scannedBaseQuantity = 1,
+        packageScan?: PackageScan,
+    ) => {
         // When a temp line is waiting for LINK, resolve it with the chosen product id
         // (3080/3081) instead of adding a normal GRV line.
         if (linkResolveTarget) {
@@ -1544,7 +1586,7 @@ function ItemsTable({
             setLinkResolveTarget(null);
             return;
         }
-        await addProductToItems(product, Math.max(1, Number(scannedBaseQuantity) || 1));
+        await addProductToItems(product, Math.max(1, Number(scannedBaseQuantity) || 1), packageScan);
     };
 
     // Barcode Scan (3075/3078): known barcode -> add the matched product as a normal GRV
@@ -1590,18 +1632,30 @@ function ItemsTable({
             });
             const resolvedData = resolved?.data;
             if (resolved?.success && resolvedData?.companyStockDetailId) {
+                const selectedId = resolvedData.selectedCompanyStockDetailId || resolvedData.companyStockDetailId;
                 const product =
-                    stockList.find((p) => p.id === resolvedData.companyStockDetailId) ||
-                    (await companyStockDetailById(resolvedData.companyStockDetailId))?.data;
+                    stockList.find((p) => p.id === selectedId) || (await companyStockDetailById(selectedId))?.data;
                 if (product) {
-                    const quantity =
-                        typeof resolvedData.baseStockQuantity === 'number' && resolvedData.baseStockQuantity > 0
-                            ? resolvedData.baseStockQuantity
-                            : 1;
-                    await addProductToItems(product, quantity);
+                    const line = resolvePackageScanLine(resolvedData, code, product, 1);
+                    if (!line) {
+                        // Never guess one unit when the conversion is missing.
+                        toast.error(
+                            resolved.message ||
+                                'The barcode conversion is incomplete. Correct the packaging barcode factor or product mapping.',
+                        );
+                        setIsScanning(false);
+                        return;
+                    }
+                    await addProductToItems(product, line.documentQuantity, line.packageScan);
                     setIsScanning(false);
                     return;
                 }
+            }
+
+            if (resolved?.success === false && isBlockingBarcodeError(resolved.message)) {
+                toast.error(resolved.message || 'This barcode cannot be used.');
+                setIsScanning(false);
+                return;
             }
         } catch {
             // Not a mapped barcode; use the GRV scan endpoint.
@@ -1622,13 +1676,17 @@ function ItemsTable({
                     if (matchedStockDetailId) {
                         const product = stockList.find((p) => p.id === matchedStockDetailId);
                         if (product) {
-                            // 3078: baseStockQuantity (scannedPackageQuantity * baseQuantityPerScan)
-                            // is the item quantity returned for a known scan.
-                            const quantity =
-                                typeof result?.baseStockQuantity === 'number' && result.baseStockQuantity > 0
-                                    ? result.baseStockQuantity
-                                    : 1;
-                            addProductToItems(product, quantity);
+                            // 3078/3013: the scan response carries the barcode conversion.
+                            // Keep the exact packageScan metadata on the GRV line.
+                            const line = resolvePackageScanLine(result, code, product, 1);
+                            if (!line) {
+                                toast.error(
+                                    result?.message ||
+                                        'The barcode conversion is incomplete. Correct the packaging barcode factor or product mapping.',
+                                );
+                                return;
+                            }
+                            void addProductToItems(product, line.documentQuantity, line.packageScan);
                             if (result?.replacedBarcode) {
                                 toast.info('Old/replaced barcode recognised.');
                             }
@@ -2731,7 +2789,7 @@ function GrvPriceMatchPanel({ grvId, onRefreshGrv }: { grvId: string; onRefreshG
                                                 </div>
                                             )}
                                             {line.priceMatchNotes && (
-                                                <div className="text-muted-foreground max-w-[220px] text-[10px] font-sans">
+                                                <div className="text-muted-foreground max-w-[220px] font-sans text-[10px]">
                                                     {line.priceMatchNotes}
                                                 </div>
                                             )}

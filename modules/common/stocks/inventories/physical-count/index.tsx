@@ -15,16 +15,27 @@ import {
     FilterProps,
     usePhysicalCountStock,
 } from '@/api-queries/company/stock-inventories';
+import { type PackageScan, resolvePackageScanLine, resolveStockBarcode } from '@/api-queries/company-stock-barcodes';
+import BarcodeScanner from '@/modules/common/hoc/bar-code-scanner';
 import { generateUniqueUUID } from '@/utils/helpers';
 
-type CountEntry = { countedQuantity: string; remarks: string; lastPhysicalCountDate: string };
+type CountEntry = {
+    countedQuantity: string;
+    remarks: string;
+    lastPhysicalCountDate: string;
+    // Backlog 3013: set only when the count was produced by package scans.
+    packageScan?: PackageScan;
+    scanDescription?: string;
+};
 
 type PhysicalCountContextValue = {
     counts: Record<string, CountEntry>;
     savedIds: Record<string, boolean>;
     isSavingId: string | null;
+    scanTargetId: string | null;
     setCountValue: (id: string, key: 'countedQuantity' | 'remarks' | 'lastPhysicalCountDate', value: string) => void;
     handleSave: (row: StockInventoryDetails) => void;
+    handleScan: (row: StockInventoryDetails) => void;
 };
 
 /**
@@ -46,17 +57,37 @@ const usePhysicalCountContext = () => {
     return ctx;
 };
 
-const CountedQuantityCell = ({ id }: { id: string }) => {
-    const { counts, setCountValue } = usePhysicalCountContext();
+const CountedQuantityCell = ({ row }: { row: StockInventoryDetails }) => {
+    const { counts, setCountValue, handleScan, scanTargetId } = usePhysicalCountContext();
+    const id = row.id;
     return (
-        <Input
-            type="number"
-            min={0}
-            placeholder="0"
-            value={counts[id]?.countedQuantity ?? ''}
-            onChange={(e) => setCountValue(id, 'countedQuantity', e.target.value)}
-            className="!w-28"
-        />
+        <div className="space-y-1">
+            <div className="flex items-center gap-1">
+                <Input
+                    type="number"
+                    min={0}
+                    placeholder="0"
+                    value={counts[id]?.countedQuantity ?? ''}
+                    onChange={(e) => setCountValue(id, 'countedQuantity', e.target.value)}
+                    className="!w-28"
+                />
+                <Button
+                    type="button"
+                    variant={scanTargetId === id ? 'default' : 'outline'}
+                    size="icon"
+                    className="h-8 w-8 shrink-0"
+                    title="Scan a package barcode for this count"
+                    onClick={() => handleScan(row)}
+                >
+                    <QrCode className="h-4 w-4" />
+                </Button>
+            </div>
+            {counts[id]?.scanDescription && (
+                <p className="text-muted-foreground max-w-[220px] text-[10px] leading-tight">
+                    {counts[id]?.scanDescription}
+                </p>
+            )}
+        </div>
     );
 };
 
@@ -167,10 +198,8 @@ const columns: ColumnDef<StockInventoryDetails>[] = [
         accessorKey: 'CompanyStockDetail.description',
         header: 'Stock Details',
         cell: ({ row }) => {
-            const name =
-                row?.original?.CompanyStockDetail?.description || 'N/A';
-            const itemCode =
-                row?.original?.CompanyStockDetail?.itemCode || 'N/A';
+            const name = row?.original?.CompanyStockDetail?.description || 'N/A';
+            const itemCode = row?.original?.CompanyStockDetail?.itemCode || 'N/A';
 
             return (
                 <div className="space-y-1">
@@ -192,31 +221,18 @@ const columns: ColumnDef<StockInventoryDetails>[] = [
         cell: ({ row }) => {
             const wh = row?.original?.warehouse;
 
-            return (
-                <div>
-                    {wh?.warehouse ||
-                        wh?.name ||
-                        wh?.description ||
-                        'N/A'}
-                </div>
-            );
+            return <div>{wh?.warehouse || wh?.name || wh?.description || 'N/A'}</div>;
         },
     },
     {
         accessorKey: 'stockOnHand',
         header: 'Stock On Hand',
-        cell: ({ row }) => (
-            <div className="font-medium">
-                {row.original.stockOnHand}
-            </div>
-        ),
+        cell: ({ row }) => <div className="font-medium">{row.original.stockOnHand}</div>,
     },
     {
         accessorKey: 'availableStock',
         header: 'Available',
-        cell: ({ row }) => (
-            <div>{row.original.availableStock}</div>
-        ),
+        cell: ({ row }) => <div>{row.original.availableStock}</div>,
     },
 
     // Expiry Date
@@ -226,13 +242,7 @@ const columns: ColumnDef<StockInventoryDetails>[] = [
         cell: ({ row }) => {
             const date = row.original.expiryDate;
 
-            return (
-                <div>
-                    {date
-                        ? new Date(date).toLocaleDateString()
-                        : 'N/A'}
-                </div>
-            );
+            return <div>{date ? new Date(date).toLocaleDateString() : 'N/A'}</div>;
         },
     },
 
@@ -243,13 +253,7 @@ const columns: ColumnDef<StockInventoryDetails>[] = [
         cell: ({ row }) => {
             const date = row.original.lastRestockDate;
 
-            return (
-                <div>
-                    {date
-                        ? new Date(date).toLocaleDateString()
-                        : 'N/A'}
-                </div>
-            );
+            return <div>{date ? new Date(date).toLocaleDateString() : 'N/A'}</div>;
         },
     },
 
@@ -260,13 +264,7 @@ const columns: ColumnDef<StockInventoryDetails>[] = [
         cell: ({ row }) => {
             const date = row.original.lastSaleDate;
 
-            return (
-                <div>
-                    {date
-                        ? new Date(date).toLocaleDateString()
-                        : 'N/A'}
-                </div>
-            );
+            return <div>{date ? new Date(date).toLocaleDateString() : 'N/A'}</div>;
         },
     },
 
@@ -277,13 +275,7 @@ const columns: ColumnDef<StockInventoryDetails>[] = [
         cell: ({ row }) => {
             const date = row.original.lastPhysicalCountDate;
 
-            return (
-                <div>
-                    {date
-                        ? new Date(date).toLocaleDateString()
-                        : 'N/A'}
-                </div>
-            );
+            return <div>{date ? new Date(date).toLocaleDateString() : 'N/A'}</div>;
         },
     },
 
@@ -294,13 +286,7 @@ const columns: ColumnDef<StockInventoryDetails>[] = [
         cell: ({ row }) => {
             const date = row.original.createdAt;
 
-            return (
-                <div>
-                    {date
-                        ? new Date(date).toLocaleDateString()
-                        : 'N/A'}
-                </div>
-            );
+            return <div>{date ? new Date(date).toLocaleDateString() : 'N/A'}</div>;
         },
     },
 
@@ -311,59 +297,29 @@ const columns: ColumnDef<StockInventoryDetails>[] = [
         cell: ({ row }) => {
             const date = row.original.updatedAt;
 
-            return (
-                <div>
-                    {date
-                        ? new Date(date).toLocaleDateString()
-                        : 'N/A'}
-                </div>
-            );
+            return <div>{date ? new Date(date).toLocaleDateString() : 'N/A'}</div>;
         },
     },
 
     {
         id: 'physicalCountDate',
-        header: () => (
-            <div className="min-w-[160px]">
-                Physical Count Date
-            </div>
-        ),
-        cell: ({ row }) => (
-            <PhysicalCountDateCell id={row.original.id} />
-        ),
+        header: () => <div className="min-w-[160px]">Physical Count Date</div>,
+        cell: ({ row }) => <PhysicalCountDateCell id={row.original.id} />,
     },
     {
         id: 'countedQuantity',
-        header: () => (
-            <div className="min-w-[120px]">
-                Counted Quantity
-            </div>
-        ),
-        cell: ({ row }) => (
-            <CountedQuantityCell id={row.original.id} />
-        ),
+        header: () => <div className="min-w-[120px]">Counted Quantity</div>,
+        cell: ({ row }) => <CountedQuantityCell row={row.original} />,
     },
     {
         id: 'remarks',
-        header: () => (
-            <div className="min-w-[160px]">
-                Remarks
-            </div>
-        ),
-        cell: ({ row }) => (
-            <RemarksCell id={row.original.id} />
-        ),
+        header: () => <div className="min-w-[160px]">Remarks</div>,
+        cell: ({ row }) => <RemarksCell id={row.original.id} />,
     },
     {
         id: 'action',
-        header: () => (
-            <div className="text-center">
-                Action
-            </div>
-        ),
-        cell: ({ row }) => (
-            <ActionCell row={row.original} />
-        ),
+        header: () => <div className="text-center">Action</div>,
+        cell: ({ row }) => <ActionCell row={row.original} />,
     },
 ];
 
@@ -371,6 +327,8 @@ const PhysicalStockCount = () => {
     const [counts, setCounts] = useState<Record<string, CountEntry>>({});
     const [savedIds, setSavedIds] = useState<Record<string, boolean>>({});
     const [isSavingId, setIsSavingId] = useState<string | null>(null);
+    const [scanTarget, setScanTarget] = useState<StockInventoryDetails | null>(null);
+    const [isResolvingScan, setIsResolvingScan] = useState(false);
 
     const initialFilters = {
         search: '',
@@ -403,6 +361,9 @@ const PhysicalStockCount = () => {
             [id]: {
                 ...(prev[id] || { countedQuantity: '', remarks: '', lastPhysicalCountDate: '' }),
                 [key]: value,
+                // A manual edit replaces the scan-derived total, so the old scan
+                // breakdown must not be posted with the new count.
+                ...(key === 'countedQuantity' ? { packageScan: undefined, scanDescription: undefined } : {}),
             },
         }));
         setSavedIds((prev) => {
@@ -411,6 +372,101 @@ const PhysicalStockCount = () => {
             delete next[id];
             return next;
         });
+    };
+
+    const handleScan = (row: StockInventoryDetails) => {
+        setScanTarget((current) => (current?.id === row.id ? null : row));
+    };
+
+    // Resolve a package barcode against this row's warehouse and convert it to the
+    // base inventory record. Repeated scans of the same barcode accumulate packages.
+    const handleResolveScan = async (barcode: string) => {
+        const row = scanTarget;
+        if (!row || isResolvingScan) return;
+        const code = String(barcode || '').trim();
+        if (!code) return;
+
+        setIsResolvingScan(true);
+        try {
+            const resolved = await resolveStockBarcode({
+                barcode: code,
+                scannedPackageQuantity: 1,
+                ...(row.warehouseId ? { warehouseId: row.warehouseId } : {}),
+            });
+            const data = resolved?.data;
+            if (!resolved?.success || !data?.companyStockDetailId) {
+                toast.error(resolved?.message || 'The scanned barcode could not be resolved.');
+                return;
+            }
+
+            const selectedId = data.selectedCompanyStockDetailId || data.companyStockDetailId;
+            const baseId = data.baseCompanyStockDetailId;
+            if (selectedId !== row.companyStockDetailId && baseId !== row.companyStockDetailId) {
+                toast.error('The scanned barcode belongs to a different stock item. Scan the barcode for this row.');
+                return;
+            }
+
+            const line = resolvePackageScanLine(data, code, row.CompanyStockDetail, 1);
+            if (!line) {
+                // Do not silently count one unit when the conversion is missing.
+                toast.error(
+                    resolved.message ||
+                        'The barcode conversion is incomplete. Correct the packaging barcode factor or product mapping.',
+                );
+                return;
+            }
+
+            // A count row is normally the base inventory record, so the converted total
+            // (base units) is what is counted. If the row itself is the selected pack
+            // SKU, count in that SKU's units instead of inflating it by the pack size.
+            const rowIsSelectedSku =
+                selectedId === row.companyStockDetailId && !!baseId && baseId !== row.companyStockDetailId;
+            const perScanBase = line.baseStockQuantity / line.packageScan.scannedPackageQuantity;
+            const perScanCounted = rowIsSelectedSku
+                ? line.documentQuantity / line.packageScan.scannedPackageQuantity
+                : perScanBase;
+            const existing = counts[row.id] || {
+                countedQuantity: '',
+                remarks: '',
+                lastPhysicalCountDate: '',
+            };
+            const sameBarcode = existing.packageScan?.barcode === line.packageScan.barcode;
+            const scannedPackageQuantity = sameBarcode
+                ? (existing.packageScan?.scannedPackageQuantity || 0) + line.packageScan.scannedPackageQuantity
+                : line.packageScan.scannedPackageQuantity;
+            const countedQuantity = perScanCounted * scannedPackageQuantity;
+            const packageScan = { ...line.packageScan, scannedPackageQuantity };
+            const description = rowIsSelectedSku
+                ? `${scannedPackageQuantity} ${line.packageType} = ${countedQuantity} pack units.`
+                : `${scannedPackageQuantity} ${line.packageType} × ${perScanCounted} units = ${countedQuantity} base units.`;
+
+            setCounts((prev) => ({
+                ...prev,
+                [row.id]: {
+                    ...(prev[row.id] || existing),
+                    countedQuantity: String(countedQuantity),
+                    packageScan,
+                    scanDescription: description,
+                },
+            }));
+
+            setSavedIds((prev) => {
+                if (!prev[row.id]) return prev;
+                const next = { ...prev };
+                delete next[row.id];
+                return next;
+            });
+            // Keep the row in scan mode so several packages can be scanned in a row;
+            // the operator toggles it off with the scan button.
+            toast.success(description);
+        } catch (error: unknown) {
+            const message =
+                (error as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+                'The scanned barcode could not be resolved.';
+            toast.error(message);
+        } finally {
+            setIsResolvingScan(false);
+        }
     };
 
     const handleSave = (row: StockInventoryDetails) => {
@@ -440,6 +496,7 @@ const PhysicalStockCount = () => {
                 lastPhysicalCountDate: entry.lastPhysicalCountDate,
                 ...(row.warehouseId ? { warehouseId: row.warehouseId } : {}),
                 remarks: entry.remarks,
+                ...(entry.packageScan ? { packageScan: entry.packageScan } : {}),
             },
             {
                 onSuccess: (data) => {
@@ -449,6 +506,7 @@ const PhysicalStockCount = () => {
                         setCounts((prev) =>
                             prev[row.id] ? { ...prev, [row.id]: { ...prev[row.id], remarks: '' } } : prev,
                         );
+                        setScanTarget((current) => (current?.id === row.id ? null : current));
                         toast.success('Stock count submitted successfully');
                     } else {
                         toast.error(data.message || 'Stock count submission failed');
@@ -477,7 +535,18 @@ const PhysicalStockCount = () => {
     const handleRowClick = () => {};
 
     return (
-        <PhysicalCountContext.Provider value={{ counts, savedIds, isSavingId, setCountValue, handleSave }}>
+        <PhysicalCountContext.Provider
+            value={{
+                counts,
+                savedIds,
+                isSavingId,
+                scanTargetId: scanTarget?.id || null,
+                setCountValue,
+                handleSave,
+                handleScan,
+            }}
+        >
+            <BarcodeScanner active={!!scanTarget && !isResolvingScan} onScan={handleResolveScan} />
             <PageLoader isLoading={isLoading}>
                 <div className="space-y-4">
                     <div className="px-4 pt-4">
@@ -485,6 +554,13 @@ const PhysicalStockCount = () => {
                         <p className="mt-1 text-sm text-slate-500">
                             Enter the counted quantity for each stock item and submit the physical count.
                         </p>
+                        {scanTarget && (
+                            <p className="mt-2 text-sm font-medium text-amber-700">
+                                Scan a package barcode for{' '}
+                                {scanTarget.CompanyStockDetail?.description || 'the selected row'} now. The converted
+                                base quantity and scan metadata will be attached to that count.
+                            </p>
+                        )}
                     </div>
 
                     <div className="px-4 pb-4">

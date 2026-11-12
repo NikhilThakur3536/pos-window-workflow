@@ -54,7 +54,12 @@ import { UserDetails } from '@/api-queries/user';
 import SupervisorLogin from '../../hoc/supervisor-login';
 import BarcodeScanner from '../../hoc/bar-code-scanner';
 import { LoyaltyPointRedemptionDetails } from '@/api-queries/loyalty';
-import { AppliedPromotionDetails, EvaluatePromotionData, useEvaluatePromotion, EvaluatePromotionFreeItemOffer } from '@/api-queries/promotions';
+import {
+    AppliedPromotionDetails,
+    EvaluatePromotionData,
+    useEvaluatePromotion,
+    EvaluatePromotionFreeItemOffer,
+} from '@/api-queries/promotions';
 import { getApplicableDiscount } from '@/api-queries/quantity-wise-discount';
 import {
     getStockDispositionById,
@@ -76,6 +81,7 @@ import { useNegativeStockOverride, getNegativeStockLines } from '@/hooks/use-neg
 import NegativeStockOverrideDialog from './negative-stock-override-dialog';
 import { useGetSecurityActions } from '@/api-queries/security';
 import { useResolvePricingMatrix } from '@/api-queries/pricing-policy';
+import { type PackageScan } from '@/api-queries/company-stock-barcodes';
 import { useActiveTillSession, getTillBalanceStatus, isTillSessionActive } from '@/api-queries/till-session';
 import { useTillSessionState } from '@/stores/till-session.store';
 import OpenTillDialog from './open-till-dialog';
@@ -141,9 +147,19 @@ export interface PaymentSuccessType {
 // A discounted-stock line is limited by its allocation, not by the product's overall
 // on-hand quantity: the cart must show the NST remaining quantity as its stock.
 const getCartLineStock = (item: CashSaleCartItem) =>
-    item.stockDispositionId
-        ? (item.dispositionRemainingQuantity ?? 0)
-        : (item.availableStock ?? item.stockOnHand ?? 0);
+    item.stockDispositionId ? (item.dispositionRemainingQuantity ?? 0) : (item.availableStock ?? item.stockOnHand ?? 0);
+
+// Different package barcodes for one product stay on separate cart lines, so every
+// line keeps one complete scan breakdown. Repeated scans of the same barcode merge.
+const buildScanLineKey = (productId: string, packageScan?: PackageScan) =>
+    packageScan ? `${productId}::scan::${packageScan.barcode}` : `${productId}::manual`;
+
+const lineMatches = (item: CashSaleCartItem, itemId: string, serialNumber?: string, lineKey?: string) => {
+    if (lineKey) return item.lineKey === lineKey;
+    return (
+        item.id === itemId && (serialNumber ? item.selectedSerialNumber === serialNumber : !item.selectedSerialNumber)
+    );
+};
 
 export default function POSScreen() {
     const queryClient = useQueryClient();
@@ -176,8 +192,7 @@ export default function POSScreen() {
     // surfaces the "contact your administrator" message instead.
     const authUser = useAuthUser((state) => state.user);
     const nstInventoryScope = authUser?.userType === 'COMPANY-DEBTOR-USER' ? 'STORE' : 'COMPANY';
-    const nstCompanyDebtorId =
-        nstInventoryScope === 'STORE' ? authUser?.companyDebtorId || null : null;
+    const nstCompanyDebtorId = nstInventoryScope === 'STORE' ? authUser?.companyDebtorId || null : null;
     const hasActiveTillAssignment = (authUser?.eligibleTills?.length || 0) > 0;
     const storedTillSession = useTillSessionState((state) => state.tillSession);
     const hasOpenSessionForUi = isTillSessionActive(storedTillSession);
@@ -258,7 +273,14 @@ export default function POSScreen() {
         (line: CashSaleCartItem, d: StockDisposition | null) => {
             setCartItems((prevItems) =>
                 prevItems.map((item) => {
-                    if (item.id !== line.id || item.selectedSerialNumber !== line.selectedSerialNumber) return item;
+                    if (item.id !== line.id) return item;
+                    if (
+                        line.lineKey
+                            ? item.lineKey !== line.lineKey
+                            : item.selectedSerialNumber !== line.selectedSerialNumber
+                    ) {
+                        return item;
+                    }
                     if (!d) {
                         const unitPrice =
                             item.originalUnitPrice ?? item.selectedPricing?.priceInclusive ?? item.unitPrice;
@@ -286,7 +308,14 @@ export default function POSScreen() {
                         item.originalUnitPrice ?? item.selectedPricing?.priceInclusive ?? item.unitPrice;
                     const attach = buildDispositionAttach(d, baseUnitPrice);
                     if (!attach) return item;
-                    return { ...item, ...attach, lineTotal: attach.unitPrice * item.quantity };
+                    // A discounted-stock allocation prices and counts itself; the package
+                    // scan conversion no longer describes this line, so it is dropped.
+                    return {
+                        ...item,
+                        ...attach,
+                        packageScan: undefined,
+                        lineTotal: attach.unitPrice * item.quantity,
+                    };
                 }),
             );
         },
@@ -358,6 +387,10 @@ export default function POSScreen() {
     const [showQuickAddDialog, setShowQuickAddDialog] = useState(false);
     const [quickAddProduct, setQuickAddProduct] = useState<StockDetails | null>(null);
     const [quickAddPrice, setQuickAddPrice] = useState<CartItemPricingType | null>(null);
+    const [quickAddPackageScan, setQuickAddPackageScan] = useState<PackageScan | undefined>(undefined);
+    // Document units produced by the original scan. Used to keep scannedPackageQuantity
+    // consistent when the cashier edits the quantity on the quick-add dialog.
+    const [quickAddScanBaseQuantity, setQuickAddScanBaseQuantity] = useState<number | null>(null);
     const [quickAddQuantity, setQuickAddQuantity] = useState<number>(1);
 
     const quantityInputRef = useRef<HTMLInputElement>(null);
@@ -403,7 +436,6 @@ export default function POSScreen() {
     const [appliedPromotion, setAppliedPromotion] = useState<AppliedPromotionDetails | null>(null);
     const [appliedPromotionDiscount, setAppliedPromotionDiscount] = useState<number | 0>(0);
     const { mutate: evaluatePromotion, isPending: isEvaluatingPromotion } = useEvaluatePromotion();
-
 
     // ----------------- Modals End -----------------
 
@@ -571,14 +603,25 @@ export default function POSScreen() {
     );
 
     const addQuickItemToCart = useCallback(
-        (product: StockDetails, pricing: CartItemPricingType, quantity: number = 1, discount: number = 0) => {
+        (
+            product: StockDetails,
+            pricing: CartItemPricingType,
+            quantity: number = 1,
+            discount: number = 0,
+            packageScan?: PackageScan,
+        ) => {
             const quantityToAdd = Math.max(1, quantity);
             const finalDiscount = Math.max(0, discount);
+            const lineKey = buildScanLineKey(product.id, packageScan);
 
             setCartItems((prevItems) => {
-                const existingItemIndex = prevItems.findIndex(
-                    (item) => item.id === product.id && !item.selectedSerialNumber,
-                );
+                const existingItemIndex = prevItems.findIndex((item) => {
+                    if (item.selectedSerialNumber || item.stockDispositionId) return false;
+                    // Package-scan lines only merge with the same barcode; a manual line
+                    // only merges with another manual line for the same product.
+                    if (item.lineKey) return item.lineKey === lineKey;
+                    return !packageScan && item.id === product.id && !item.packageScan;
+                });
 
                 if (existingItemIndex > -1) {
                     const existingItem = prevItems[existingItemIndex];
@@ -593,6 +636,16 @@ export default function POSScreen() {
 
                     const updatedItems = [...prevItems];
 
+                    const nextPackageScan =
+                        packageScan && existingItem.packageScan?.barcode === packageScan.barcode
+                            ? {
+                                  ...packageScan,
+                                  scannedPackageQuantity:
+                                      existingItem.packageScan.scannedPackageQuantity +
+                                      packageScan.scannedPackageQuantity,
+                              }
+                            : (packageScan ?? existingItem.packageScan);
+
                     updatedItems[existingItemIndex] = {
                         ...existingItem,
                         quantity: newQuantity,
@@ -602,6 +655,8 @@ export default function POSScreen() {
                         lineComment: '',
                         companyStockPricingId: pricing.id,
                         selectedPricing: pricing,
+                        lineKey,
+                        ...(nextPackageScan ? { packageScan: nextPackageScan } : {}),
                     };
 
                     return updatedItems;
@@ -622,6 +677,8 @@ export default function POSScreen() {
                         lineComment: '',
                         companyStockPricingId: pricing.id,
                         selectedPricing: pricing,
+                        lineKey,
+                        ...(packageScan ? { packageScan } : {}),
                     },
                 ];
             });
@@ -630,7 +687,12 @@ export default function POSScreen() {
     );
 
     const handleQuickAddFromScan = useCallback(
-        (product: StockDetails | null, pricing: CartItemPricingType | null, scannedBaseQuantity = 1) => {
+        (
+            product: StockDetails | null,
+            pricing: CartItemPricingType | null,
+            scannedBaseQuantity = 1,
+            packageScan?: PackageScan,
+        ) => {
             if (!product || !pricing) return;
 
             const quantityToAdd = Math.max(1, Number(scannedBaseQuantity) || 1);
@@ -639,7 +701,7 @@ export default function POSScreen() {
             console.log('Session:', barcodeSessionActive);
 
             if (barcodeSessionActive && fastScanMode) {
-                addQuickItemToCart(product, pricing, quantityToAdd);
+                addQuickItemToCart(product, pricing, quantityToAdd, 0, packageScan);
 
                 setScannedBarcode('');
 
@@ -652,6 +714,8 @@ export default function POSScreen() {
             setQuickAddProduct(product);
             setQuickAddPrice(pricing);
             setQuickAddQuantity(quantityToAdd);
+            setQuickAddPackageScan(packageScan);
+            setQuickAddScanBaseQuantity(packageScan ? quantityToAdd : null);
             setShowQuickAddDialog(true);
 
             // Clear normal form to avoid conflict
@@ -723,11 +787,32 @@ export default function POSScreen() {
         if (!quickAddProduct || !quickAddPrice) return;
 
         // A manual / matrix discount is not allowed on an already-selected NST line.
+        // If the cashier changed the scanned document quantity, keep the scan count
+        // consistent; when it no longer maps to whole packages, send a manual line
+        // without scan metadata instead of posting a mismatched conversion.
+        let effectivePackageScan = quickAddPackageScan;
+        if (quickAddPackageScan && quickAddScanBaseQuantity) {
+            const unitsPerPackage = quickAddScanBaseQuantity / quickAddPackageScan.scannedPackageQuantity;
+            const scanCount = unitsPerPackage > 0 ? quickAddQuantity / unitsPerPackage : 0;
+            if (Number.isInteger(scanCount) && scanCount > 0) {
+                effectivePackageScan = {
+                    ...quickAddPackageScan,
+                    scannedPackageQuantity: scanCount,
+                };
+            } else {
+                effectivePackageScan = undefined;
+                toast.warning(
+                    'The changed quantity no longer matches a whole package. The line was added without scan metadata.',
+                );
+            }
+        }
+
         addQuickItemToCart(
             quickAddProduct,
             quickAddPrice,
             quickAddQuantity,
             quickAddExistingNstLine ? 0 : quickAddDiscount,
+            effectivePackageScan,
         );
 
         if (!barcodeSessionActive) {
@@ -740,11 +825,15 @@ export default function POSScreen() {
         setShowQuickAddDialog(false);
         setQuickAddProduct(null);
         setQuickAddPrice(null);
+        setQuickAddPackageScan(undefined);
+        setQuickAddScanBaseQuantity(null);
         setQuickAddDiscount(0);
     }, [
         quickAddProduct,
         quickAddPrice,
         quickAddQuantity,
+        quickAddPackageScan,
+        quickAddScanBaseQuantity,
         quickAddExistingNstLine,
         addQuickItemToCart,
         quickAddDiscount,
@@ -857,7 +946,9 @@ export default function POSScreen() {
 
         const quantityToAdd = Math.max(1, formQuantity);
 
-        const existingItem = cartItems.find((item) => item.id === formProduct.id && !item.selectedSerialNumber);
+        const existingItem = cartItems.find(
+            (item) => item.id === formProduct.id && !item.selectedSerialNumber && !item.packageScan,
+        );
 
         const totalQuantity = existingItem ? existingItem.quantity + quantityToAdd : quantityToAdd;
 
@@ -890,7 +981,7 @@ export default function POSScreen() {
 
         setCartItems((prevItems) => {
             const existingItemIndex = prevItems.findIndex(
-                (item) => item.id === formProduct.id && !item.selectedSerialNumber,
+                (item) => item.id === formProduct.id && !item.selectedSerialNumber && !item.packageScan,
             );
 
             if (existingItemIndex > -1) {
@@ -945,7 +1036,8 @@ export default function POSScreen() {
                     lineTotal: roundDiscount(baseAmount - finalDiscount),
                     comment: formComment,
                     lineComment: formLineComment,
-                    companyStockPricingId: existingItem.companyStockPricingId || existingItem?.selectedPricing?.id || '',
+                    companyStockPricingId:
+                        existingItem.companyStockPricingId || existingItem?.selectedPricing?.id || '',
                     selectedPricing: existingItem?.selectedPricing,
                 };
 
@@ -976,6 +1068,7 @@ export default function POSScreen() {
                     lineComment: formLineComment,
                     companyStockPricingId: formPrice?.id,
                     selectedPricing: formPrice,
+                    lineKey: buildScanLineKey(formProduct.id),
                 },
             ];
         });
@@ -1164,12 +1257,8 @@ export default function POSScreen() {
     }
 
     const handleCartQuantityChange = useCallback(
-        async (itemId: string, change: number, serialNumber?: string) => {
-            const targetItem = cartItems.find(
-                (item) =>
-                    item.id === itemId &&
-                    (serialNumber ? item.selectedSerialNumber === serialNumber : !item.selectedSerialNumber),
-            );
+        async (itemId: string, change: number, serialNumber?: string, lineKey?: string) => {
+            const targetItem = cartItems.find((item) => lineMatches(item, itemId, serialNumber, lineKey));
 
             if (!targetItem) return;
 
@@ -1183,6 +1272,30 @@ export default function POSScreen() {
                     effectiveQuantity = Math.max(targetItem.dispositionRemainingQuantity, 0);
                     toast.warning(
                         `Only ${effectiveQuantity} remaining on this discounted-stock line. Quantity updated.`,
+                    );
+                }
+            }
+
+            // Keep a scan-derived line's scannedPackageQuantity consistent with its
+            // document quantity. When the new quantity is not a whole multiple of the
+            // original package size, the line becomes a plain manual line.
+            let nextPackageScan = targetItem.packageScan;
+            if (
+                targetItem.packageScan &&
+                effectiveQuantity !== targetItem.quantity &&
+                targetItem.packageScan.scannedPackageQuantity > 0
+            ) {
+                const unitsPerPackage = targetItem.quantity / targetItem.packageScan.scannedPackageQuantity;
+                const scanCount = unitsPerPackage > 0 ? effectiveQuantity / unitsPerPackage : 0;
+                if (Number.isInteger(scanCount) && scanCount > 0) {
+                    nextPackageScan = {
+                        ...targetItem.packageScan,
+                        scannedPackageQuantity: scanCount,
+                    };
+                } else {
+                    nextPackageScan = undefined;
+                    toast.warning(
+                        'The changed quantity no longer matches whole packages. This line is now a manual line.',
                     );
                 }
             }
@@ -1229,11 +1342,7 @@ export default function POSScreen() {
                 (prevItems) =>
                     prevItems
                         .map((item) => {
-                            const isMatch =
-                                item.id === itemId &&
-                                (serialNumber
-                                    ? item.selectedSerialNumber === serialNumber
-                                    : !item.selectedSerialNumber);
+                            const isMatch = lineMatches(item, itemId, serialNumber, lineKey);
 
                             if (!isMatch) return item;
 
@@ -1249,6 +1358,7 @@ export default function POSScreen() {
                                 quantity: effectiveQuantity,
                                 discount: finalDiscount,
                                 lineTotal: newLineTotal,
+                                packageScan: nextPackageScan,
                             };
                         })
                         .filter(Boolean) as CashSaleCartItem[],
@@ -1257,12 +1367,10 @@ export default function POSScreen() {
         [cartItems],
     );
 
-    const handleRemoveFromCart = useCallback((itemId: string, serialNumber?: string) => {
+    const handleRemoveFromCart = useCallback((itemId: string, serialNumber?: string, lineKey?: string) => {
         setCartItems((prevItems) => {
             return prevItems.filter((item) => {
-                const isMatch = item.id === itemId;
-                // && (serialNumber ? item.selectedSerialNumber === serialNumber : !item.selectedSerialNumber);
-                return !isMatch;
+                return !lineMatches(item, itemId, serialNumber, lineKey);
             });
         });
     }, []);
@@ -1272,14 +1380,11 @@ export default function POSScreen() {
             itemId: string,
             value: Parameters<typeof withManualDiscount<CashSaleCartItem>>[1],
             selectedSerialNumber?: string,
+            lineKey?: string,
         ) => {
             setCartItems((prevItems) =>
                 prevItems.map((item) => {
-                    const isMatch =
-                        item.id === itemId &&
-                        (selectedSerialNumber
-                            ? item.selectedSerialNumber === selectedSerialNumber
-                            : !item.selectedSerialNumber);
+                    const isMatch = lineMatches(item, itemId, selectedSerialNumber, lineKey);
                     if (!isMatch || item.stockDispositionId) return item;
                     return withManualDiscount(item, value, (item.unitPrice || 0) * item.quantity);
                 }),
@@ -1342,16 +1447,16 @@ export default function POSScreen() {
                             : {}),
                         quantity: item.quantity,
                         unitPrice: item.unitPrice,
-                        discount: getAutomaticDiscountAmount(
-                            item,
-                            (item.unitPrice || 0) * item.quantity,
-                        ),
+                        discount: getAutomaticDiscountAmount(item, (item.unitPrice || 0) * item.quantity),
                         ...toManualDiscountPayload(item),
                         ...(item.selectedPricing?.priceInclusive != null
                             ? { originalUnitPrice: item.selectedPricing.priceInclusive }
                             : {}),
                         isDiscountOverride: isItemDiscounted(item),
                         isPriceOverride: isItemPriceOverridden(item),
+                        // Keep the exact scan metadata so preview and posting validate
+                        // the same barcode conversion.
+                        ...(item.packageScan ? { packageScan: item.packageScan } : {}),
                     })),
                 });
                 const required = (response?.requiredActions || []).includes('POS_DISCOUNT_OVERRIDE');
@@ -1785,13 +1890,14 @@ export default function POSScreen() {
                             lineTotal: item.unitPrice * item.quantity - item.discount,
                             // Manual discount is sent in its own fields; never fold it into
                             // the legacy discount or the backend would subtract it twice.
-                            discount: getAutomaticDiscountAmount(
-                                item,
-                                (item.unitPrice || 0) * item.quantity,
-                            ),
+                            discount: getAutomaticDiscountAmount(item, (item.unitPrice || 0) * item.quantity),
                             ...toManualDiscountPayload(item),
                             comment: item.comment,
                             lineComment: item.lineComment,
+                            // Backlog 3013: the scan line posts the exact barcode
+                            // conversion the cashier scanned. Free lines must not carry
+                            // it because free quantities keep product-unit meaning.
+                            ...(item.packageScan ? { packageScan: item.packageScan } : {}),
                             ...(item.stockDispositionId
                                 ? {
                                       stockDispositionId: item.stockDispositionId,
@@ -1819,6 +1925,7 @@ export default function POSScreen() {
                                 baseItem,
                                 {
                                     ...baseItem,
+                                    packageScan: undefined,
                                     freeQuantity: item.freeQuantity,
                                     quantity: 0,
                                     isFree: true,
@@ -1960,6 +2067,10 @@ export default function POSScreen() {
                                         promotionalPrice,
                                         ...product
                                     } = item;
+                                    // Client-only scan bookkeeping must not leak into the
+                                    // product record stored for the offline invoice.
+                                    delete product.packageScan;
+                                    delete product.lineKey;
                                     return {
                                         companyStockPricingId,
                                         quantity: quantity,
@@ -2004,15 +2115,17 @@ export default function POSScreen() {
                                 data: {
                                     count: offlineStockDetailsData?.data?.count,
                                     rows: offlineStockDetailsData?.data?.rows?.map((row) => {
-                                        const cartItem = payload.items.find(
-                                            (item) => item.companyStockDetailId === row.id,
-                                        );
-                                        if (cartItem)
+                                        // A product can appear on several lines (different package
+                                        // barcodes), so offline stock decrements by the total.
+                                        const orderedQuantity = (payload.items || [])
+                                            .filter((item) => item.companyStockDetailId === row.id)
+                                            .reduce((sum, item) => sum + item.quantity, 0);
+                                        if (orderedQuantity > 0)
                                             return {
                                                 ...row,
-                                                stockOnHand: row.stockOnHand - cartItem.quantity,
+                                                stockOnHand: row.stockOnHand - orderedQuantity,
                                                 availableStock:
-                                                    (row.availableStock ?? row.stockOnHand) - cartItem.quantity,
+                                                    (row.availableStock ?? row.stockOnHand) - orderedQuantity,
                                             };
                                         else return row;
                                     }),
@@ -2262,10 +2375,23 @@ export default function POSScreen() {
                     <TooltipProvider>
                         <Tooltip>
                             <TooltipTrigger asChild>
-                                <span className="block truncate">{item.description}</span>
+                                <div className="min-w-0">
+                                    <span className="block truncate">{item.description}</span>
+                                    {item.packageScan && (
+                                        <span className="text-muted-foreground block truncate text-[10px]">
+                                            Scan: {item.packageScan.barcode} × {item.packageScan.scannedPackageQuantity}
+                                        </span>
+                                    )}
+                                </div>
                             </TooltipTrigger>
                             <TooltipContent className="max-w-xs">
                                 <p>{item.description}</p>
+                                {item.packageScan && (
+                                    <p className="text-xs">
+                                        Barcode: {item.packageScan.barcode} · packages:{' '}
+                                        {item.packageScan.scannedPackageQuantity}
+                                    </p>
+                                )}
                             </TooltipContent>
                         </Tooltip>
                     </TooltipProvider>
@@ -2355,7 +2481,9 @@ export default function POSScreen() {
                                 variant="outline"
                                 size="icon"
                                 className="h-6 w-6 bg-transparent"
-                                onClick={() => handleCartQuantityChange(item.id, -1, item.selectedSerialNumber)}
+                                onClick={() =>
+                                    handleCartQuantityChange(item.id, -1, item.selectedSerialNumber, item.lineKey)
+                                }
                             >
                                 <MinusIcon className="h-3 w-3" />
                                 <span className="sr-only">Decrease quantity</span>
@@ -2372,14 +2500,11 @@ export default function POSScreen() {
                                 className="h-6 w-6 bg-transparent"
                                 onClick={(e) => {
                                     e.preventDefault();
-                                    if (
-                                        getCartLineStock(item) === item.quantity &&
-                                        !supervisorDetails
-                                    ) {
+                                    if (getCartLineStock(item) === item.quantity && !supervisorDetails) {
                                         setIsInventoryZero(true);
                                         toast.error('Max limit reached');
                                     } else {
-                                        handleCartQuantityChange(item.id, 1, item.selectedSerialNumber);
+                                        handleCartQuantityChange(item.id, 1, item.selectedSerialNumber, item.lineKey);
                                     }
                                 }}
                             >
@@ -2449,7 +2574,7 @@ export default function POSScreen() {
                             currencySymbol={currencySymbol}
                             disabled={!!item.stockDispositionId || showPaymentScreen}
                             onChange={(value) =>
-                                handleUpdateLineManualDiscount(item.id, value, item.selectedSerialNumber)
+                                handleUpdateLineManualDiscount(item.id, value, item.selectedSerialNumber, item.lineKey)
                             }
                         />
 
@@ -2511,8 +2636,7 @@ export default function POSScreen() {
                                   variant="ghost"
                                   size="icon"
                                   className="h-6 w-6 text-red-500 hover:text-red-700"
-                                  // onClick={() => handleRemoveFromCart(item.id, item.selectedSerialNumber)}
-                                  onClick={() => handleRemoveFromCart(item.id)}
+                                  onClick={() => handleRemoveFromCart(item.id, item.selectedSerialNumber, item.lineKey)}
                               >
                                   <Trash2Icon className="h-4 w-4" />
                                   <span className="sr-only">Remove item</span>
@@ -2521,7 +2645,14 @@ export default function POSScreen() {
                       },
                   ]),
         ];
-    }, [handleCartQuantityChange, handleRemoveFromCart, handleUpdateLineManualDiscount, showPaymentScreen, appliedPromotion, currencySymbol]);
+    }, [
+        handleCartQuantityChange,
+        handleRemoveFromCart,
+        handleUpdateLineManualDiscount,
+        showPaymentScreen,
+        appliedPromotion,
+        currencySymbol,
+    ]);
 
     const handleCustomerInfo = (data: CashSaleCustomerSchema) => {
         setCustomerData(data);
@@ -2547,10 +2678,7 @@ export default function POSScreen() {
                     quantity: item.quantity,
                     unitPrice: item.unitPrice,
                     lineTotal: item.lineTotal,
-                    discount: getAutomaticDiscountAmount(
-                        item,
-                        (item.unitPrice || 0) * item.quantity,
-                    ),
+                    discount: getAutomaticDiscountAmount(item, (item.unitPrice || 0) * item.quantity),
                     ...toManualDiscountPayload(item),
                     comment: item.comment,
                     lineComment: item.lineComment,
@@ -2624,8 +2752,11 @@ export default function POSScreen() {
                     discount: roundDiscount(lineDiscount),
                     manualDiscountType: manual.mode,
                     manualDiscountAmount:
-                        manual.mode === 'PERCENT' ? 0 : roundDiscount(clampDiscount(manual.amount, 0, unitPrice * quantity)),
-                    discountPercentage: manual.mode === 'PERCENT' ? roundDiscount(clampDiscount(manual.percentage, 0, 100)) : 0,
+                        manual.mode === 'PERCENT'
+                            ? 0
+                            : roundDiscount(clampDiscount(manual.amount, 0, unitPrice * quantity)),
+                    discountPercentage:
+                        manual.mode === 'PERCENT' ? roundDiscount(clampDiscount(manual.percentage, 0, 100)) : 0,
                     unitPrice,
                     lineTotal: roundDiscount(unitPrice * quantity - lineDiscount),
                     comment: item?.comment,
@@ -2894,9 +3025,14 @@ export default function POSScreen() {
                                 <div className="relative flex-1">
                                     <ProductSearchSelection
                                         onClose={onProductSelectionClose}
-                                        onSelectProduct={(product, price, scannedBaseQuantity) => {
+                                        onSelectProduct={(product, price, scannedBaseQuantity, packageScan) => {
                                             if (scannedBarcode) {
-                                                handleQuickAddFromScan(product, price, scannedBaseQuantity);
+                                                handleQuickAddFromScan(
+                                                    product,
+                                                    price,
+                                                    scannedBaseQuantity,
+                                                    packageScan,
+                                                );
                                             } else {
                                                 handleSelectProductForForm(product, price);
                                             }
@@ -3156,6 +3292,8 @@ export default function POSScreen() {
                         setShowQuickAddDialog(false);
                         setQuickAddProduct(null);
                         setQuickAddPrice(null);
+                        setQuickAddPackageScan(undefined);
+                        setQuickAddScanBaseQuantity(null);
                     }}
                 >
                     {/* Header */}

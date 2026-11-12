@@ -265,6 +265,14 @@ export const physicalCountSchema = z.object({
     lastPhysicalCountDate: z.string().optional(),
     warehouseId: z.optional(z.string()),
     remarks: z.string().optional(),
+    // Backlog 3013: scan metadata for a package-counted quantity. countedQuantity is
+    // already the converted base total; the count replaces stock, never adds to it.
+    packageScan: z
+        .object({
+            barcode: z.string().min(1),
+            scannedPackageQuantity: z.number().positive(),
+        })
+        .optional(),
 });
 
 export type PhysicalCountSchema = z.infer<typeof physicalCountSchema>;

@@ -708,6 +708,7 @@ export interface CheckingTemplateData {
     } | null;
     items?: Array<{
         companyStockDetailId?: string;
+        description?: string;
         expectedQuantity?: number;
         expectedUnitPrice?: number;
         batchNumber?: string;
@@ -716,7 +717,8 @@ export interface CheckingTemplateData {
 }
 
 export interface GetCheckingTemplateInput {
-    saleOrderId: string;
+    // Order UUID. The backend keys the template by `id`, not `saleOrderId`.
+    id: string;
     companyDebtorId?: string;
     direction: CheckDirection;
 }

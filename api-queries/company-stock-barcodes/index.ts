@@ -184,6 +184,12 @@ export interface ResolveStockBarcodeInput {
 export interface ResolveStockBarcodeResult {
     companyStockBarcodeId?: string;
     companyStockDetailId?: string;
+    // Backlog 3013: the resolver names the product to sell and the base product the
+    // document resolves to, along with the selected selling pack size. The document
+    // quantity is baseStockQuantity / selectedPackSize; it is never multiplied twice.
+    selectedCompanyStockDetailId?: string;
+    baseCompanyStockDetailId?: string;
+    selectedPackSize?: number;
     warehouseId?: string;
     packageType?: string;
     scannedPackageQuantity?: number;
@@ -191,7 +197,114 @@ export interface ResolveStockBarcodeResult {
     baseStockQuantity?: number;
     itemCode?: string;
     description?: string;
+    // The backend echoes the audit snapshot on saved documents. The FE must never
+    // manufacture or edit it, so it is typed as opaque data.
+    packageConversionSnapshot?: unknown;
     [key: string]: unknown;
+}
+
+// Kept on every scan-derived document line so posting re-validates the exact same
+// barcode conversion the cashier saw. Repeated scans of one barcode increase
+// scannedPackageQuantity instead of creating a new line.
+export interface PackageScan {
+    barcode: string;
+    scannedPackageQuantity: number;
+}
+
+export interface ResolvedPackageScanLine {
+    packageScan: PackageScan;
+    baseStockQuantity: number;
+    documentQuantity: number;
+    selectedPackSize: number;
+    packageType: string;
+    description: string;
+}
+
+type PackageScanProduct = {
+    id?: string;
+    inventoryUnitsPerSellingUnit?: number | null;
+    baseStockDetailId?: string | null;
+};
+
+const positiveNumber = (value: unknown): number | null => {
+    if (value === undefined || value === null || value === '') return null;
+    const n = Number(value);
+    return Number.isFinite(n) && n > 0 ? n : null;
+};
+
+const formatPackageQty = (value: number): string => String(Math.round(value * 1000) / 1000);
+
+// Infers the selling pack size only when the resolver did not return one. The
+// configured pack/unit mapping is the only trustworthy fallback: a unit row is
+// one base unit, while a pack row whose unit count is missing cannot be
+// converted safely (returns null so the caller blocks the line).
+const inferSelectedPackSize = (product?: PackageScanProduct | null): number | null => {
+    const units = positiveNumber(product?.inventoryUnitsPerSellingUnit);
+    if (units) return units;
+    const baseId = product?.baseStockDetailId;
+    if (baseId && product?.id && baseId !== product.id) return null;
+    return 1;
+};
+
+/**
+ * Builds the scan metadata and document quantity for a resolved barcode.
+ *
+ * `documentQuantity = baseStockQuantity / selectedPackSize`, so a CASE of 24
+ * mapped to a UNIT product posts 24 units, while the same CASE mapped to a
+ * PACK24 product posts 1 pack. Returns null when the resolver did not supply
+ * enough conversion data - callers must block the line instead of guessing one
+ * unit.
+ */
+export function resolvePackageScanLine(
+    result: ResolveStockBarcodeResult | null | undefined,
+    barcode: string,
+    product?: PackageScanProduct | null,
+    scannedPackageQuantity = 1,
+): ResolvedPackageScanLine | null {
+    if (!result) return null;
+
+    const scanned = positiveNumber(result.scannedPackageQuantity) ?? positiveNumber(scannedPackageQuantity);
+    if (!scanned) return null;
+
+    const perScan = positiveNumber(result.baseQuantityPerScan);
+    const baseStockQuantity = positiveNumber(result.baseStockQuantity) ?? (perScan ? perScan * scanned : null);
+    if (!baseStockQuantity) return null;
+
+    const selectedPackSize = positiveNumber(result.selectedPackSize) ?? inferSelectedPackSize(product);
+    if (!selectedPackSize) return null;
+    const documentQuantity = baseStockQuantity / selectedPackSize;
+    if (!Number.isFinite(documentQuantity) || documentQuantity <= 0) return null;
+
+    const packageType = String(result.packageType || 'UNIT').toUpperCase();
+    const unitsPerPackage = perScan ?? baseStockQuantity / scanned;
+
+    return {
+        packageScan: { barcode, scannedPackageQuantity: scanned },
+        baseStockQuantity,
+        documentQuantity,
+        selectedPackSize,
+        packageType,
+        description: `${formatPackageQty(scanned)} ${packageType} × ${formatPackageQty(
+            unitsPerPackage,
+        )} units = ${formatPackageQty(baseStockQuantity)} base units.`,
+    };
+}
+
+/**
+ * A resolver message that names an inactive, expired, ambiguous, invalid or
+ * mismatched barcode must block the line. Generic "not found" responses still
+ * fall through to the ordinary product-barcode search / unknown-barcode flow.
+ */
+export function isBlockingBarcodeError(message?: string | null): boolean {
+    if (!message) return false;
+    return /inactive|expired|ambiguous|invalid|mismatch|precision|not\s+active|deactivat/i.test(message);
+}
+
+/** Attachment for a caller that receives an explicit package scan (for example a UI scan row). */
+export function packageScanPayload(barcode: string, scannedPackageQuantity = 1): PackageScan | undefined {
+    const quantity = positiveNumber(scannedPackageQuantity);
+    if (!barcode?.trim() || !quantity) return undefined;
+    return { barcode: barcode.trim(), scannedPackageQuantity: quantity };
 }
 
 export interface ResolveStockBarcodeResponse {

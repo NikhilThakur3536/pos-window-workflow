@@ -210,6 +210,8 @@ export interface PricingMatrixResolveItem {
     originalUnitPrice?: number;
     salesOrderItemId?: string;
     description?: string;
+    // Backlog 3013: resolve the same barcode conversion the sale will post.
+    packageScan?: { barcode: string; scannedPackageQuantity: number };
 }
 
 export interface PricingMatrixResolvePayload {
@@ -288,9 +290,7 @@ export interface PricingMatrixResolveResponse {
     [key: string]: unknown;
 }
 
-export async function resolvePricingMatrix(
-    data: PricingMatrixResolvePayload,
-): Promise<PricingMatrixResolveResponse> {
+export async function resolvePricingMatrix(data: PricingMatrixResolvePayload): Promise<PricingMatrixResolveResponse> {
     const res = (
         await axiosInstance({
             url: apiUrls.pricingMatrix.resolve.url,

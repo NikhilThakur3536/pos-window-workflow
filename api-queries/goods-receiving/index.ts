@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import moment from 'moment-timezone';
 import { z } from 'zod';
 import { StockDetails } from '../company/stock-details';
+import type { PackageScan } from '../company-stock-barcodes';
 import { useAuthUser } from '@/stores/auth-user.store';
 // 3044/3047/3141: rebate + price-match result fields shared with the supplier
 // allowance/commitment modules. Type-only imports so no runtime cycle is created.
@@ -77,6 +78,13 @@ export const goodsReceivingBaseSchema = z.object({
                     sellingPrice: z.number().optional(),
                     markup: z.number().optional(),
                     gp: z.number().optional(),
+                    // Backlog 3013: the exact barcode conversion behind this line.
+                    packageScan: z
+                        .object({
+                            barcode: z.string().min(1),
+                            scannedPackageQuantity: z.number().positive(),
+                        })
+                        .optional(),
                 })
                 .refine(
                     (item) => {
@@ -165,6 +173,10 @@ export interface GoodsReceivingCartItem {
     priceMatchStatus?: GrvPriceMatchStatus;
     priceMatchNotes?: string | null;
     supplierDealId?: string | null;
+
+    // Backlog 3013: scan metadata retained on a package-scanned GRV line. The backend
+    // re-validates quantity against this conversion and returns the audit snapshot.
+    packageScan?: PackageScan;
 }
 
 export interface GoodsReceivingItem extends GoodsReceivingCartItem {
