@@ -379,6 +379,9 @@ export const useCreateCashSales = (isOnline: boolean) => {
         onSuccess: (_, variables) => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashSales)] });
             queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.cashSales)] });
+            // Balances come back from the backend after a sale, so both the live and
+            // offline stock lists are refreshed instead of showing a stale on-hand.
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.stocks)] });
             queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.stocks)] });
             if (variables.suspendedSaleId) {
                 queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.suspendedSales)] });

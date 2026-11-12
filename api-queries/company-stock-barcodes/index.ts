@@ -274,6 +274,10 @@ export function resolvePackageScanLine(
     if (!selectedPackSize) return null;
     const documentQuantity = baseStockQuantity / selectedPackSize;
     if (!Number.isFinite(documentQuantity) || documentQuantity <= 0) return null;
+    // A package conversion must land on whole document units. A fractional pack
+    // (e.g. a 4-unit barcode on a PACK6 SKU) is a pack/product configuration error,
+    // so callers block it instead of posting a rounded quantity.
+    if (Math.abs(documentQuantity - Math.round(documentQuantity)) > 1e-6) return null;
 
     const packageType = String(result.packageType || 'UNIT').toUpperCase();
     const unitsPerPackage = perScan ?? baseStockQuantity / scanned;

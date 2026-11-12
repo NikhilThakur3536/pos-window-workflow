@@ -503,6 +503,7 @@ export default function GoodsReceivingForm({ onClose, grvId: initialGrvId }: Goo
                         pendingTempItems={pendingTempItems}
                         onPendingTempItemsChange={updatePendingTempItems}
                         grvId={currentGrvId}
+                        isEditMode={isEditMode}
                         unresolvedItems={unresolvedItems}
                         onUnresolvedRefetch={() => {
                             // 3080/3081: after LINK/CREATE refresh both the unresolved list and
@@ -1386,6 +1387,7 @@ function ItemsTable({
     grvId,
     unresolvedItems,
     onUnresolvedRefetch,
+    isEditMode = false,
 }: {
     form: UseFormReturn<GoodsReceivingSchema>;
     pendingTempItems: PendingTempBarcodeItem[];
@@ -1393,6 +1395,9 @@ function ItemsTable({
     grvId: string | null;
     unresolvedItems: TempItem[];
     onUnresolvedRefetch: () => void;
+    // A saved GRV is read-only here: package-receipt quantities are never re-posted
+    // through ordinary editing, only through the return/new-GRV process.
+    isEditMode?: boolean;
 }) {
     const isOnline = useNetworkStore((state) => state?.online);
     const [isLoading] = useState(false);
@@ -1605,6 +1610,10 @@ function ItemsTable({
     const [tempUnitPrice, setTempUnitPrice] = useState('');
 
     const handleScannedProduct = async (barcode: string) => {
+        if (isEditMode) {
+            toast.error('Items on a saved GRV are read-only. Use the return/new-GRV process to change them.');
+            return;
+        }
         if (invoiceLocked) {
             toast.error('Cannot add products — items are locked to the selected supplier invoice');
             return;
@@ -1945,7 +1954,9 @@ function ItemsTable({
                                     <span>
                                         <Button
                                             disabled={
-                                                invoiceLocked || (!form.watch('companyCreditorId') && !isCompanyDebtor)
+                                                invoiceLocked ||
+                                                isEditMode ||
+                                                (!form.watch('companyCreditorId') && !isCompanyDebtor)
                                             }
                                             onClick={() => setIsItemDialogOpen(true)}
                                             variant="outline"
@@ -1988,7 +1999,7 @@ function ItemsTable({
                                         index={index}
                                         onUpdate={updateItem}
                                         onRemove={removeItem}
-                                        locked={invoiceLocked}
+                                        locked={invoiceLocked || isEditMode}
                                         rebatePreview={rebatePreviews[item.companyStockDetailId]}
                                         currencySymbol={currencySymbol}
                                     />
@@ -2165,7 +2176,7 @@ function ItemsTable({
                     </div>
                 )}
 
-                <BarcodeScanner onScan={handleScannedProduct} active={!invoiceLocked} />
+                <BarcodeScanner onScan={handleScannedProduct} active={!invoiceLocked && !isEditMode} />
             </div>
 
             {/* 3067/3079 Unknown barcode modal */}

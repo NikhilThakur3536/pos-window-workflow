@@ -26,6 +26,10 @@ type CountEntry = {
     // Backlog 3013: set only when the count was produced by package scans.
     packageScan?: PackageScan;
     scanDescription?: string;
+    // Idempotency key for the count event. Reused when a failed save is retried and
+    // cleared only after the backend accepts the count, so a lost response cannot
+    // create a second stock-take event.
+    clientEventId?: string;
 };
 
 type PhysicalCountContextValue = {
@@ -488,11 +492,16 @@ const PhysicalStockCount = () => {
         // }
 
         setIsSavingId(row.id);
+        // Reuse the event id across retries; only a successful post starts a new event.
+        const clientEventId = entry.clientEventId || generateUniqueUUID();
+        if (!entry.clientEventId) {
+            setCounts((prev) => (prev[row.id] ? { ...prev, [row.id]: { ...prev[row.id], clientEventId } } : prev));
+        }
         physicalCount.mutate(
             {
                 companyStockInventoryId: row.id,
                 countedQuantity,
-                clientEventId: generateUniqueUUID(),
+                clientEventId,
                 lastPhysicalCountDate: entry.lastPhysicalCountDate,
                 ...(row.warehouseId ? { warehouseId: row.warehouseId } : {}),
                 remarks: entry.remarks,
@@ -504,7 +513,12 @@ const PhysicalStockCount = () => {
                     if (data.success) {
                         setSavedIds((prev) => ({ ...prev, [row.id]: true }));
                         setCounts((prev) =>
-                            prev[row.id] ? { ...prev, [row.id]: { ...prev[row.id], remarks: '' } } : prev,
+                            prev[row.id]
+                                ? {
+                                      ...prev,
+                                      [row.id]: { ...prev[row.id], remarks: '', clientEventId: undefined },
+                                  }
+                                : prev,
                         );
                         setScanTarget((current) => (current?.id === row.id ? null : current));
                         toast.success('Stock count submitted successfully');
