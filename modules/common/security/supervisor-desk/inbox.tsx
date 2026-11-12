@@ -25,10 +25,13 @@ import {
 import { useGetInbox, useGetInboxList, useGetInboxSummary, type ApprovalRecord } from '@/api-queries/security';
 import { useDebtorList } from '@/api-queries/debtor';
 import { useGetWarehouses, type WarehouseDetails } from '@/api-queries/warehouse';
+import { toEndOfDayWithTimezone, toStartOfDayWithTimezone } from '@/utils/date-timezone';
 import { Eye, RefreshCw } from 'lucide-react';
 import RequestDetailsDialog from './request-details-dialog';
 import ApproveRequestDialog from './approve-request-dialog';
 import RejectRequestDialog from './reject-request-dialog';
+import ActionCodeFilter from './action-code-filter';
+import ResourceTypeFilter from './resource-type-filter';
 
 interface InboxFilters {
     search: string;
@@ -68,15 +71,23 @@ const SupervisorInbox = () => {
     const warehouses = Array.isArray(rawWarehouses) ? rawWarehouses : rawWarehouses?.rows || [];
 
     const summaryQuery = useGetInboxSummary({}, { refetchInterval: 15000 });
+
+    // Date pickers emit plain dates; send timezone-aware day boundaries. Every
+    // applied filter change resets the offset in `useTableFilters`.
+    const dateFrom = toStartOfDayWithTimezone(appliedFilters.fromDate);
+    const dateTo = toEndOfDayWithTimezone(appliedFilters.toDate);
+    const actionCode = appliedFilters.actionCode.trim();
+    const resourceType = appliedFilters.resourceType.trim();
+
     const listQuery = useGetInboxList(
         {
             ...(appliedFilters.search ? { search: appliedFilters.search } : {}),
-            ...(appliedFilters.actionCode ? { actionCode: appliedFilters.actionCode } : {}),
-            ...(appliedFilters.resourceType ? { resourceType: appliedFilters.resourceType } : {}),
+            ...(actionCode ? { actionCode } : {}),
+            ...(resourceType ? { resourceType } : {}),
             ...(appliedFilters.companyDebtorId ? { companyDebtorId: appliedFilters.companyDebtorId } : {}),
             ...(appliedFilters.warehouseId ? { warehouseId: appliedFilters.warehouseId } : {}),
-            ...(appliedFilters.fromDate ? { dateFrom: appliedFilters.fromDate } : {}),
-            ...(appliedFilters.toDate ? { dateTo: appliedFilters.toDate } : {}),
+            ...(dateFrom ? { dateFrom } : {}),
+            ...(dateTo ? { dateTo } : {}),
             limit: pagination.pageSize,
             offset: pagination.pageIndex * pagination.pageSize,
         },
@@ -250,22 +261,20 @@ const SupervisorInbox = () => {
                                     onChange={(event) => setFilters({ ...filters, search: event.target.value })}
                                 />
                             </div>
-                            <div className="min-w-[180px]">
+                            <div className="min-w-[240px]">
                                 <Label className="text-xs">Action code</Label>
-                                <Input
-                                    className="mt-1"
-                                    placeholder="e.g. POS_DISCOUNT_OVERRIDE"
+                                <ActionCodeFilter
                                     value={filters.actionCode}
-                                    onChange={(event) => setFilters({ ...filters, actionCode: event.target.value })}
+                                    onChange={(value) => setFilters({ ...filters, actionCode: value })}
+                                    wrapperClass="mt-1 min-w-[240px]"
                                 />
                             </div>
-                            <div className="min-w-[160px]">
+                            <div className="min-w-[240px]">
                                 <Label className="text-xs">Resource type</Label>
-                                <Input
-                                    className="mt-1"
-                                    placeholder="e.g. SALE"
+                                <ResourceTypeFilter
                                     value={filters.resourceType}
-                                    onChange={(event) => setFilters({ ...filters, resourceType: event.target.value })}
+                                    onChange={(value) => setFilters({ ...filters, resourceType: value })}
+                                    wrapperClass="mt-1 min-w-[240px]"
                                 />
                             </div>
                             <div className="min-w-[200px]">

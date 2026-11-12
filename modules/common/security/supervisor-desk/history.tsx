@@ -22,12 +22,16 @@ import {
     formatApprovalDate,
 } from '@/components/approval/approval-status';
 import { useGetHistoryList, type ApprovalRecord } from '@/api-queries/security';
+import { toEndOfDayWithTimezone, toStartOfDayWithTimezone } from '@/utils/date-timezone';
 import { Eye } from 'lucide-react';
 import RequestDetailsDialog from './request-details-dialog';
+import ActionCodeFilter from './action-code-filter';
+import ResourceTypeFilter from './resource-type-filter';
 
 interface HistoryFilters {
     search: string;
     actionCode: string;
+    resourceType: string;
     decision: string;
     includeExpired: boolean;
     fromDate: string;
@@ -37,6 +41,9 @@ interface HistoryFilters {
 const INITIAL_FILTERS: HistoryFilters = {
     search: '',
     actionCode: '',
+    resourceType: '',
+    // Local sentinel only. Anything other than APPROVED / REJECTED is omitted
+    // from the request; the API never receives "ALL".
     decision: 'ALL',
     includeExpired: false,
     fromDate: '',
@@ -44,16 +51,30 @@ const INITIAL_FILTERS: HistoryFilters = {
 };
 
 const SupervisorHistory = () => {
-    const { filters, setFilters, handleFilters, clearFilters, appliedFilters, showClearButton, pagination, setPagination } =
-        useTableFilters<HistoryFilters>(INITIAL_FILTERS, 20);
+    const {
+        filters,
+        setFilters,
+        handleFilters,
+        clearFilters,
+        appliedFilters,
+        showClearButton,
+        pagination,
+        setPagination,
+    } = useTableFilters<HistoryFilters>(INITIAL_FILTERS, 20);
+
+    const actionCode = appliedFilters.actionCode.trim();
+    const resourceType = appliedFilters.resourceType.trim();
+    const decidedFrom = toStartOfDayWithTimezone(appliedFilters.fromDate);
+    const decidedTo = toEndOfDayWithTimezone(appliedFilters.toDate);
 
     const query = useGetHistoryList({
         ...(appliedFilters.search ? { search: appliedFilters.search } : {}),
-        ...(appliedFilters.actionCode ? { actionCode: appliedFilters.actionCode } : {}),
+        ...(actionCode ? { actionCode } : {}),
+        ...(resourceType ? { resourceType } : {}),
         ...(appliedFilters.decision !== 'ALL' ? { decision: appliedFilters.decision as 'APPROVED' | 'REJECTED' } : {}),
         ...(appliedFilters.includeExpired ? { includeExpired: true } : {}),
-        ...(appliedFilters.fromDate ? { decidedFrom: appliedFilters.fromDate } : {}),
-        ...(appliedFilters.toDate ? { decidedTo: appliedFilters.toDate } : {}),
+        ...(decidedFrom ? { decidedFrom } : {}),
+        ...(decidedTo ? { decidedTo } : {}),
         limit: pagination.pageSize,
         offset: pagination.pageIndex * pagination.pageSize,
     });
@@ -70,7 +91,7 @@ const SupervisorHistory = () => {
                 cell: ({ row }) => (
                     <div className="min-w-0">
                         <div className="truncate font-medium">{approvalActionName(row.original)}</div>
-                        <div className="font-mono text-[11px] text-muted-foreground">
+                        <div className="text-muted-foreground font-mono text-[11px]">
                             {row.original.action?.code || row.original.actionCode || '—'}
                         </div>
                     </div>
@@ -88,7 +109,7 @@ const SupervisorHistory = () => {
                     <div className="min-w-0">
                         <div className="truncate font-mono text-xs">{approvalDocumentLabel(row.original)}</div>
                         {row.original.resourceType ? (
-                            <div className="text-[11px] text-muted-foreground">{row.original.resourceType}</div>
+                            <div className="text-muted-foreground text-[11px]">{row.original.resourceType}</div>
                         ) : null}
                     </div>
                 ),
@@ -100,7 +121,7 @@ const SupervisorHistory = () => {
                     <div className="space-y-1">
                         <ApprovalStatusBadge status={row.original.decision || approvalEffectiveStatus(row.original)} />
                         {row.original.decisionReason ? (
-                            <div className="max-w-[220px] truncate text-[11px] text-muted-foreground">
+                            <div className="text-muted-foreground max-w-[220px] truncate text-[11px]">
                                 {row.original.decisionReason}
                             </div>
                         ) : null}
@@ -144,8 +165,9 @@ const SupervisorHistory = () => {
             <div className="space-y-4 px-2 py-2">
                 <div>
                     <h1 className="text-xl font-semibold">My Approval History</h1>
-                    <p className="text-xs text-muted-foreground">
-                        Requests you approved or rejected. Approved requests remain here after they are consumed or expire.
+                    <p className="text-muted-foreground text-xs">
+                        Requests you approved or rejected. Approved requests remain here after they are consumed or
+                        expire.
                     </p>
                 </div>
 
@@ -169,13 +191,20 @@ const SupervisorHistory = () => {
                                     onChange={(event) => setFilters({ ...filters, search: event.target.value })}
                                 />
                             </div>
-                            <div className="min-w-[180px]">
+                            <div className="min-w-[240px]">
                                 <Label className="text-xs">Action code</Label>
-                                <Input
-                                    className="mt-1"
-                                    placeholder="e.g. POS_VOID_SALE"
+                                <ActionCodeFilter
                                     value={filters.actionCode}
-                                    onChange={(event) => setFilters({ ...filters, actionCode: event.target.value })}
+                                    onChange={(value) => setFilters({ ...filters, actionCode: value })}
+                                    wrapperClass="mt-1 min-w-[240px]"
+                                />
+                            </div>
+                            <div className="min-w-[240px]">
+                                <Label className="text-xs">Resource type</Label>
+                                <ResourceTypeFilter
+                                    value={filters.resourceType}
+                                    onChange={(value) => setFilters({ ...filters, resourceType: value })}
+                                    wrapperClass="mt-1 min-w-[240px]"
                                 />
                             </div>
                             <div className="min-w-[160px]">
@@ -213,7 +242,7 @@ const SupervisorHistory = () => {
                                 showClearButton={showClearButton}
                             />
                         </div>
-                        <div className="text-xs text-muted-foreground">Showing {totalRowCount} decisions</div>
+                        <div className="text-muted-foreground text-xs">Showing {totalRowCount} decisions</div>
                     </div>
                 </DataTable>
 

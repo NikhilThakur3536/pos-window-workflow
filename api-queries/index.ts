@@ -3003,6 +3003,7 @@ export const apiUrls = {
         inboxApprove: { url: '/api/company/security/approvals/inbox/approve', method: 'post' },
         inboxReject: { url: '/api/company/security/approvals/inbox/reject', method: 'post' },
         historyList: { url: '/api/company/security/approvals/history/list', method: 'post' },
+        approvalsResourceTypes: { url: '/api/company/security/approvals/resource-types', method: 'post' },
         claimToken: { url: '/api/company/security/approvals/claim-token', method: 'post' },
     },
     storeCategory: {

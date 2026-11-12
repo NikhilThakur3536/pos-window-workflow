@@ -1235,6 +1235,44 @@ export const useGetHistoryList = (props: HistoryListFilters) => {
     });
 }
 
+// --------------------------------------- Approval Resource Types ---------------------------------------
+//
+// The resource-type vocabulary for filters comes from the backend. Both the
+// inbox and the history screen share this cached query so they always offer
+// the same options.
+
+export interface ApprovalResourceTypeOption {
+    code: string;
+    name: string;
+}
+
+export interface ApprovalResourceTypesResponse {
+    success: boolean;
+    message?: string;
+    data: {
+        count: number;
+        rows: ApprovalResourceTypeOption[];
+    };
+}
+
+export async function getApprovalResourceTypes(): Promise<ApprovalResourceTypesResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.security.approvalsResourceTypes.url,
+            method: apiUrls.security.approvalsResourceTypes.method,
+            data: {},
+        })
+    ).data;
+}
+
+export const useGetApprovalResourceTypes = () => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.security), 'approval-resource-types'],
+        queryFn: async () => await getApprovalResourceTypes(),
+        staleTime: 5 * 60 * 1000,
+    });
+};
+
 // --------------------------------------- Claim Token ---------------------------------------
 
 export interface ClaimTokenResponse {
