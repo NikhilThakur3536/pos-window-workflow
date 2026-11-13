@@ -257,6 +257,7 @@ export const useCreateCashRefunds = (isOnline: boolean) => {
             queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.cashRefund)] });
             queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.stocks)] });
             queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.cashSales)] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.loyalty)] });
         },
         networkMode: 'always',
     });

@@ -30,6 +30,8 @@ export interface MembershipDetails {
     pointsPerSpending: number;
     redeemRate: number;
     description: string;
+    /** Human readable explanation returned by the backend, when supplied. */
+    ruleExplanation?: string;
 }
 
 export interface GetMembershipResponse {
@@ -51,10 +53,11 @@ export async function getMemberships(props: FilterProps): Promise<GetMembershipR
     ).data;
 }
 
-export const useGetMemberships = (props: FilterProps) => {
+export const useGetMemberships = (props: FilterProps, options?: { enabled?: boolean }) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.loyalty.memberships), props],
         queryFn: async () => await getMemberships(props),
+        enabled: options?.enabled ?? true,
     });
 };
 
@@ -83,12 +86,28 @@ export const useGetMembershipById = (id: string) => {
 
 // Membership Create
 
+// A rate of 0 disables the respective benefit, so zero is valid. Rates carry at most two
+// decimal places (e.g. pointsPerSpending 10, redeemRate 0.5).
+const rateSchema = (label: string) =>
+    z
+        .number({ error: `${label} is required` })
+        .min(0, `${label} cannot be negative`)
+        .refine((value) => Math.abs(Math.round(value * 100) - value * 100) < 1e-9, {
+            message: `${label} supports at most 2 decimal places`,
+        });
+
+export const MEMBERSHIP_STATUS_OPTIONS = [
+    { label: 'Active', value: 'ACTIVE' },
+    { label: 'Inactive', value: 'INACTIVE' },
+] as const;
+
 export const membershipBaseSchema = z.object({
     name: z.string().min(1, 'Name is required'),
     code: z.string().min(1, 'Code is required'),
-    pointsPerSpending: z.number().min(1, 'Points per spending is required'),
-    redeemRate: z.number().min(1, 'Redeem rate is required'),
-    description: z.string().optional(),
+    description: z.string().min(1, 'Description is required'),
+    pointsPerSpending: rateSchema('Points per spending'),
+    redeemRate: rateSchema('Redeem rate'),
+    status: z.enum(['ACTIVE', 'INACTIVE']).default('ACTIVE'),
 });
 
 export const membershipCreateSchema = membershipBaseSchema
@@ -104,6 +123,7 @@ export type MembershipCreateSchema = z.infer<typeof membershipCreateSchema>;
 
 export type MutateMembershipResponse = {
     success: boolean;
+    message?: string;
 };
 
 export async function createMembership(data: MembershipCreateSchema): Promise<MutateMembershipResponse> {
@@ -128,9 +148,42 @@ export const useCreateMembership = () => {
 
 // Membership Update
 
-export const membershipUpdateSchema = membershipBaseSchema.extend({ id: z.string() });
+// The edit endpoint accepts a partial plan, including a status-only activation toggle.
+export const membershipUpdateSchema = membershipBaseSchema.partial().extend({ id: z.string() });
 
 export type MembershipUpdateSchema = z.infer<typeof membershipUpdateSchema>;
+
+// Form-level schema shared by create and edit so the form has a single value type.
+// Create-specific fields (timezone) and the edit id are optional here; the submit
+// handler narrows to the create/update payload.
+export const membershipFormSchema = membershipBaseSchema.extend({
+    id: z.string().optional(),
+    timezone: z.string().optional(),
+});
+
+export type MembershipFormSchema = z.infer<typeof membershipFormSchema>;
+
+/** Builds a plain-language explanation of a plan's earning/redemption rules. */
+export function describeMembershipRules(
+    membership?: {
+        pointsPerSpending?: number;
+        redeemRate?: number;
+        ruleExplanation?: string;
+    } | null,
+): string {
+    if (!membership) return '';
+    if (membership.ruleExplanation) return membership.ruleExplanation;
+
+    const pointsPerSpending = Number(membership.pointsPerSpending);
+    const redeemRate = Number(membership.redeemRate);
+    const earning =
+        pointsPerSpending > 0
+            ? `Earn 1 point for every ${pointsPerSpending} spent.`
+            : 'Earning is disabled for this plan.';
+    const redemption =
+        redeemRate > 0 ? `Each point is worth ${redeemRate} when redeeming.` : 'Redemption is disabled for this plan.';
+    return `${earning} ${redemption}`;
+}
 
 export async function updateMembership(data: MembershipUpdateSchema): Promise<MutateMembershipResponse> {
     return (

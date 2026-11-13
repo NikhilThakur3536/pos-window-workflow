@@ -573,6 +573,10 @@ export const apiUrls = {
             url: '/api/company/customer/delete',
             method: 'post',
         },
+        purchases: {
+            url: '/api/company/customer/purchases',
+            method: 'post',
+        },
     },
     bankAccount: {
         list: { url: '/api/company/bankAccount/list', method: 'post' },
@@ -1964,6 +1968,11 @@ export const apiUrls = {
             url: '/api/company/invoiceChecking/validate-source',
             method: 'post',
         },
+        // Per-login catalogue of source document types for the open-check picker.
+        sourceOptions: {
+            url: '/api/company/invoiceChecking/source-options',
+            method: 'post',
+        },
         report: {
             url: '/api/company/invoiceChecking/report',
             method: 'post',
@@ -2757,6 +2766,30 @@ export const apiUrls = {
                 url: '/api/company/loyalty/loyaltyCard/delete',
                 method: 'post',
             },
+            eligible: {
+                url: '/api/company/loyalty/loyaltyCard/eligible',
+                method: 'post',
+            },
+            resolve: {
+                url: '/api/company/loyalty/loyaltyCard/resolve',
+                method: 'post',
+            },
+            label: {
+                url: '/api/company/loyalty/loyaltyCard/label',
+                method: 'post',
+            },
+            history: {
+                url: '/api/company/loyalty/loyaltyCard/history',
+                method: 'post',
+            },
+            replace: {
+                url: '/api/company/loyalty/loyaltyCard/replace',
+                method: 'post',
+            },
+            adjustPoints: {
+                url: '/api/company/loyalty/loyaltyCard/adjust-points',
+                method: 'post',
+            },
         },
         debtorLoyaltyCards: {
             list: {
@@ -2807,6 +2840,10 @@ export const apiUrls = {
                 url: '/api/company/loyalty/loyaltyTransaction',
                 method: 'get',
             },
+            get: {
+                url: '/api/company/loyalty/loyaltyTransaction',
+                method: 'get',
+            },
         },
         reports: {
             transactionSummary: '/api/company/loyalty/report/transaction-summary',
@@ -2817,6 +2854,10 @@ export const apiUrls = {
         accountSaleLoyalty: {
             checkout: {
                 url: '/api/company/debtorInvoicingOrder/checkout-loyalty',
+                method: 'post',
+            },
+            mtCheckout: {
+                url: '/api/company/debtorInvoicingOrder/mt/checkout-loyalty',
                 method: 'post',
             },
         },
@@ -2901,6 +2942,11 @@ export const apiUrls = {
         method: 'GET',
     },
     companyReports: {
+        // Capabilities
+        capabilities: {
+            url: '/api/company/reports/designer/capabilities',
+            method: 'GET',
+        },
         // Data Sources
         listDataSources: {
             url: '/api/company/reports/designer/data-sources',
@@ -2948,8 +2994,17 @@ export const apiUrls = {
             url: '/api/company/reports/templates/',
             method: 'POST',
         },
-        // Preview / Export
+        // Designer Preview (before saving)
+        designerPreview: {
+            url: '/api/company/reports/designer/preview',
+            method: 'POST',
+        },
+        // Preview / Run / Export
         previewTemplate: {
+            url: '/api/company/reports/templates/',
+            method: 'POST',
+        },
+        runTemplate: {
             url: '/api/company/reports/templates/',
             method: 'POST',
         },

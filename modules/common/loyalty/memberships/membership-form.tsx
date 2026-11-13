@@ -5,14 +5,17 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Form, FormItem, FormField, FormControl, FormMessage } from '@/components/ui/form';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 // APIs & Types
 import {
+    MEMBERSHIP_STATUS_OPTIONS,
     MembershipDetails,
     MembershipCreateSchema,
     MembershipUpdateSchema,
-    membershipCreateSchema,
-    membershipUpdateSchema,
+    MembershipFormSchema,
+    describeMembershipRules,
+    membershipFormSchema,
     useCreateMembership,
     useUpdateMembership,
 } from '@/api-queries/loyalty/memberships';
@@ -36,21 +39,30 @@ const MembershipForm = ({ open, editData, onClose }: MembershipFormProps) => {
 
     const isEditing = !!editData;
 
-    const form = useForm<MembershipCreateSchema | MembershipUpdateSchema>({
-        resolver: zodResolver(isEditing ? membershipUpdateSchema : membershipCreateSchema),
+    const form = useForm<MembershipFormSchema>({
+        resolver: zodResolver(membershipFormSchema) as any,
         defaultValues: {
             name: editData?.name || '',
             code: editData?.code || '',
-            pointsPerSpending: editData?.pointsPerSpending || 0,
-            redeemRate: editData?.redeemRate || 0,
+            pointsPerSpending: editData?.pointsPerSpending ?? 0,
+            redeemRate: editData?.redeemRate ?? 0,
             description: editData?.description || '',
+            status: editData?.status || 'ACTIVE',
             ...(editData ? { id: editData.id } : { timezone: moment.tz.guess(), companyId, domainId }),
         },
     });
 
-    const { handleSubmit, control } = form;
+    const { handleSubmit, control, watch } = form;
 
-    function onSubmit(values: MembershipCreateSchema | MembershipUpdateSchema) {
+    // Live explanation of the rules the cashier will see while this plan is in use.
+    const pointsPerSpending = watch('pointsPerSpending');
+    const redeemRate = watch('redeemRate');
+    const ruleExplanation = describeMembershipRules({
+        pointsPerSpending: Number(pointsPerSpending),
+        redeemRate: Number(redeemRate),
+    });
+
+    function onSubmit(values: MembershipFormSchema) {
         if (editData) {
             if (!editData.id) return toast.error('Membership ID is required');
 
@@ -61,7 +73,7 @@ const MembershipForm = ({ open, editData, onClose }: MembershipFormProps) => {
                         form.reset();
                         onClose();
                     } else {
-                        toast.error('Membership updation failed');
+                        toast.error(data?.message || 'Membership updation failed');
                     }
                 },
                 onError: (error) => {
@@ -78,12 +90,12 @@ const MembershipForm = ({ open, editData, onClose }: MembershipFormProps) => {
                     form.reset();
                     onClose();
                 } else {
-                    toast.error('Membership creation failed');
+                    toast.error(data?.message || 'Membership creation failed');
                 }
             },
             onError: (error) => {
                 // @ts-ignore
-                toast.error(error?.response.data.message || 'Internal Server Error!');
+                toast.error(error?.response?.data?.message || 'Internal Server Error!');
             },
         });
     }
@@ -95,13 +107,13 @@ const MembershipForm = ({ open, editData, onClose }: MembershipFormProps) => {
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-[540px]">
+            <DialogContent className="sm:max-w-[560px]">
                 <DialogHeader>
                     <DialogTitle>{isEditing ? 'Edit Membership' : 'Add New Membership'}</DialogTitle>
                 </DialogHeader>
 
                 <Form {...form}>
-                    <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+                    <form onSubmit={handleSubmit(onSubmit as any)} className="space-y-6">
                         <div className="mb-0 grid gap-6 py-4">
                             <div className="flex items-start gap-4">
                                 <Label htmlFor="name" className="min-w-[120px] text-sm font-medium">
@@ -120,7 +132,6 @@ const MembershipForm = ({ open, editData, onClose }: MembershipFormProps) => {
                                             </FormItem>
                                         )}
                                     />
-                                    <FormMessage />
                                 </div>
                             </div>
 
@@ -141,13 +152,12 @@ const MembershipForm = ({ open, editData, onClose }: MembershipFormProps) => {
                                             </FormItem>
                                         )}
                                     />
-                                    <FormMessage />
                                 </div>
                             </div>
 
                             <div className="flex items-start gap-4">
                                 <Label htmlFor="pointsPerSpending" className="min-w-[120px] text-sm font-medium">
-                                    Points <MandatoryField />
+                                    Spend per point
                                 </Label>
                                 <div className="flex-1">
                                     <FormField
@@ -158,23 +168,30 @@ const MembershipForm = ({ open, editData, onClose }: MembershipFormProps) => {
                                                 <FormControl>
                                                     <Input
                                                         type="number"
-                                                        placeholder="Points per spending"
+                                                        min={0}
+                                                        step="0.01"
+                                                        placeholder="eg : 10 (0 disables earning)"
                                                         {...field}
-                                                        value={field.value || ''}
-                                                        onChange={(e) => field.onChange(e.target.valueAsNumber || '')}
+                                                        value={Number.isFinite(field.value) ? field.value : ''}
+                                                        onChange={(e) =>
+                                                            field.onChange(
+                                                                e.target.value === ''
+                                                                    ? undefined
+                                                                    : e.target.valueAsNumber,
+                                                            )
+                                                        }
                                                     />
                                                 </FormControl>
                                                 <FormMessage className="!-mt-1 !text-xs" />
                                             </FormItem>
                                         )}
                                     />
-                                    <FormMessage />
                                 </div>
                             </div>
 
                             <div className="flex items-start gap-4">
                                 <Label htmlFor="redeemRate" className="min-w-[120px] text-sm font-medium">
-                                    Redeem Rate <MandatoryField />
+                                    Value per point
                                 </Label>
                                 <div className="flex-1">
                                     <FormField
@@ -185,23 +202,61 @@ const MembershipForm = ({ open, editData, onClose }: MembershipFormProps) => {
                                                 <FormControl>
                                                     <Input
                                                         type="number"
-                                                        placeholder="Redeem Rate"
+                                                        min={0}
+                                                        step="0.01"
+                                                        placeholder="eg : 0.5 (0 disables redemption)"
                                                         {...field}
-                                                        value={field.value || ''}
-                                                        onChange={(e) => field.onChange(e.target.valueAsNumber || '')}
+                                                        value={Number.isFinite(field.value) ? field.value : ''}
+                                                        onChange={(e) =>
+                                                            field.onChange(
+                                                                e.target.value === ''
+                                                                    ? undefined
+                                                                    : e.target.valueAsNumber,
+                                                            )
+                                                        }
                                                     />
                                                 </FormControl>
                                                 <FormMessage className="!-mt-1 !text-xs" />
                                             </FormItem>
                                         )}
                                     />
-                                    <FormMessage />
+                                </div>
+                            </div>
+
+                            <div className="flex items-start gap-4">
+                                <Label htmlFor="status" className="mt-2 min-w-[120px] text-sm font-medium">
+                                    Status
+                                </Label>
+                                <div className="flex-1">
+                                    <FormField
+                                        control={control}
+                                        name="status"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <Select value={field.value} onValueChange={field.onChange}>
+                                                    <FormControl>
+                                                        <SelectTrigger>
+                                                            <SelectValue placeholder="Select status" />
+                                                        </SelectTrigger>
+                                                    </FormControl>
+                                                    <SelectContent>
+                                                        {MEMBERSHIP_STATUS_OPTIONS.map((option) => (
+                                                            <SelectItem key={option.value} value={option.value}>
+                                                                {option.label}
+                                                            </SelectItem>
+                                                        ))}
+                                                    </SelectContent>
+                                                </Select>
+                                                <FormMessage className="!-mt-1 !text-xs" />
+                                            </FormItem>
+                                        )}
+                                    />
                                 </div>
                             </div>
 
                             <div className="flex items-start gap-4">
                                 <Label htmlFor="description" className="mt-2 min-w-[120px] text-sm font-medium">
-                                    Description :
+                                    Description <MandatoryField />
                                 </Label>
                                 <div className="flex-1">
                                     <FormField
@@ -212,7 +267,7 @@ const MembershipForm = ({ open, editData, onClose }: MembershipFormProps) => {
                                                 <FormControl>
                                                     <Textarea
                                                         placeholder="Please enter Description of the membership"
-                                                        rows={5}
+                                                        rows={4}
                                                         {...field}
                                                     />
                                                 </FormControl>
@@ -222,13 +277,22 @@ const MembershipForm = ({ open, editData, onClose }: MembershipFormProps) => {
                                     />
                                 </div>
                             </div>
+
+                            <div className="rounded-md border border-blue-100 bg-blue-50 p-3 text-xs text-blue-800">
+                                <span className="font-semibold">Rule preview: </span>
+                                {ruleExplanation}
+                            </div>
                         </div>
 
                         <div className="flex justify-end gap-3">
                             <Button type="button" variant="outline" onClick={onClose}>
                                 Cancel
                             </Button>
-                            <Button type="submit" className="bg-blue-600 hover:bg-blue-700">
+                            <Button
+                                type="submit"
+                                className="bg-blue-600 hover:bg-blue-700"
+                                disabled={createItemData.isPending || updateItemData.isPending}
+                            >
                                 {editData ? 'Update Membership' : 'Create Membership'}
                             </Button>
                         </div>

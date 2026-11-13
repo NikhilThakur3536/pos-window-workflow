@@ -1,13 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { apiUrls, axiosInstance } from '..';
-import moment from 'moment-timezone';
 import { getApiKey } from '@/utils/helpers';
 import { CompanyCreditor } from '@/types';
 import { LoyaltyCardDetails } from './loyalty-cards';
 import { MembershipDetails } from './memberships';
-
-const validTimezones = moment.tz.names();
+import { stripUndefined } from './customer-cards';
 
 // --------------------------------------- DEBTOR LOYALTY CARDS ---------------------------------------
 
@@ -18,6 +16,7 @@ export type FilterProps = {
     offset?: number;
     search?: string;
     status?: string;
+    debtorId?: string;
 };
 
 export interface DebtorLoyaltyCardDetails {
@@ -36,8 +35,10 @@ export interface DebtorLoyaltyCardDetails {
     membership: MembershipDetails;
     availablePoints: number;
     issueDate: string;
-    expiryDate: string;
+    expiryDate: string | null;
     isExpired: boolean;
+    isNotYetActive?: boolean;
+    usable?: boolean;
 }
 
 export interface GetDebtorLoyaltyCardResponse {
@@ -59,10 +60,11 @@ export async function getDebtorLoyaltyCards(props: FilterProps): Promise<GetDebt
     ).data;
 }
 
-export const useGetDebtorLoyaltyCards = (props: FilterProps) => {
+export const useGetDebtorLoyaltyCards = (props: FilterProps, options?: { enabled?: boolean }) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.loyalty.debtorLoyaltyCards), props],
         queryFn: async () => await getDebtorLoyaltyCards(props),
+        enabled: options?.enabled ?? true,
     });
 };
 
@@ -86,33 +88,30 @@ export const useGetDebtorLoyaltyCardById = (id: string) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.loyalty.debtorLoyaltyCards), id],
         queryFn: async () => await getDebtorLoyaltyCardById(id),
+        enabled: !!id,
     });
 };
 
 // Debtor Loyalty Card Create
 
+// availablePoints is never sent: every new account starts at zero.
 export const debtorLoyaltyCardBaseSchema = z.object({
     debtorId: z.string().min(1, 'Debtor is required'),
     loyaltyCardId: z.string().min(1, 'Card is required'),
     membershipId: z.string().min(1, 'Membership is required'),
     issueDate: z.string().optional(),
-    expiryDate: z.string().optional(),
+    expiryDate: z.string().nullable().optional(),
+    status: z.enum(['ACTIVE', 'INACTIVE']).optional(),
 });
 
-export const debtorLoyaltyCardCreateSchema = debtorLoyaltyCardBaseSchema
-    .extend({
-        availablePoints: z.number().optional(),
-        timezone: z.string(),
-    })
-    .refine((data) => validTimezones.includes(data.timezone), {
-        path: ['timezone'],
-        message: 'Invalid timezone',
-    });
+export const debtorLoyaltyCardCreateSchema = debtorLoyaltyCardBaseSchema;
 
 export type DebtorLoyaltyCardCreateSchema = z.infer<typeof debtorLoyaltyCardCreateSchema>;
 
 export type MutateDebtorLoyaltyCardResponse = {
     success: boolean;
+    message?: string;
+    data?: DebtorLoyaltyCardDetails;
 };
 
 export async function createDebtorLoyaltyCard(
@@ -122,7 +121,7 @@ export async function createDebtorLoyaltyCard(
         await axiosInstance({
             url: apiUrls.loyalty.debtorLoyaltyCards.create.url,
             method: apiUrls.loyalty.debtorLoyaltyCards.create.method,
-            data,
+            data: stripUndefined(data),
         })
     ).data;
 }
@@ -133,6 +132,8 @@ export const useCreateDebtorLoyaltyCard = () => {
         mutationFn: createDebtorLoyaltyCard,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.loyalty.debtorLoyaltyCards)] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.loyalty.loyaltyCards)] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.loyalty.loyaltyCards.eligible)] });
         },
     });
 };
@@ -150,7 +151,7 @@ export async function updateDebtorLoyaltyCard(
         await axiosInstance({
             url: apiUrls.loyalty.debtorLoyaltyCards.update.url,
             method: apiUrls.loyalty.debtorLoyaltyCards.update.method,
-            data,
+            data: stripUndefined(data),
         })
     ).data;
 }
@@ -161,6 +162,8 @@ export const useUpdateDebtorLoyaltyCard = () => {
         mutationFn: updateDebtorLoyaltyCard,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.loyalty.debtorLoyaltyCards)] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.loyalty.loyaltyCards)] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.loyalty.loyaltyCards.eligible)] });
         },
     });
 };
@@ -183,6 +186,8 @@ export const useRemoveDebtorLoyaltyCard = () => {
         mutationFn: removeDebtorLoyaltyCard,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.loyalty.debtorLoyaltyCards)] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.loyalty.loyaltyCards)] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.loyalty.loyaltyCards.eligible)] });
         },
     });
 };

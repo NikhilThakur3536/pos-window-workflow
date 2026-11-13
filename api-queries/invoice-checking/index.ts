@@ -553,15 +553,55 @@ export const INVOICE_DISCREPANCY_TYPES = [
 ] as const;
 export type InvoiceDiscrepancyType = (typeof INVOICE_DISCREPANCY_TYPES)[number];
 
-export const INVOICE_SOURCE_DOCUMENT_TYPES = [
-    'GRV',
-    'PURCHASE_ORDER',
-    'GOODS_RECEIVING',
-    'SALES_ORDER',
-    // 'DELIVERY_NOTE',
-    // 'OTHER',
-] as const;
-export type InvoiceSourceDocumentType = (typeof INVOICE_SOURCE_DOCUMENT_TYPES)[number];
+// The source document catalogue is served per login scope so the picker never
+// hardcodes which document types a retail/store, company/DC or warehouse user may
+// check. `code` is submitted to invoiceChecking/open verbatim (SALE_ORDER, never
+// the old SALES_ORDER alias), and `directions` are the only directions that option
+// supports.
+export interface InvoiceSourceOption {
+    code: string;
+    name: string;
+    directions: InvoiceCheckDirection[];
+}
+
+export interface InvoiceSourceOptions {
+    count: number;
+    rows: InvoiceSourceOption[];
+    // STORE for a retail/company-debtor login, otherwise the company/warehouse scope.
+    scope?: string;
+    // Store and warehouse the backend scoped the catalogue to. For a retail login
+    // this is the logged-in selling store and must be used as-is.
+    companyDebtorId?: string | null;
+    warehouseId?: string | null;
+    showStoreSelector?: boolean;
+    showSupplierSelector?: boolean;
+    showWarehouseSelector?: boolean;
+}
+
+export async function getInvoiceSourceOptions(): Promise<{
+    success: boolean;
+    message?: string;
+    data?: InvoiceSourceOptions;
+}> {
+    return (
+        await axiosInstance({
+            url: apiUrls.invoiceChecking.sourceOptions.url,
+            method: apiUrls.invoiceChecking.sourceOptions.method,
+            data: {},
+        })
+    ).data;
+}
+
+export const useGetInvoiceSourceOptions = (enabled = true) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.invoiceChecking), 'source-options'],
+        queryFn: getInvoiceSourceOptions,
+        enabled,
+        // The catalogue only changes when the login scope changes, so it is safe to
+        // reuse while the dialog is reopened.
+        staleTime: 5 * 60 * 1000,
+    });
+};
 
 export interface InvoiceCheckingItemRecord {
     // Present once a check has been recorded; the open response exposes the same value

@@ -146,12 +146,11 @@
 //     const [appliedPromotion, setAppliedPromotion] = useState<AppliedPromotionDetails | null>(null);
 //     const [appliedPromotionDiscount, setAppliedPromotionDiscount] = useState<number | 0>(0);
 
-    // Promotion evaluation state
+// Promotion evaluation state
 
 // const [promotionEvaluation, setPromotionEvaluation] = useState<EvaluatePromotionData | null>(null);
 // const [isPromotionEvaluating, setIsPromotionEvaluating] = useState(false);
 // const [freeRewardSelected, setFreeRewardSelected] = useState<EvaluatePromotionFreeItemOffer | null>(null);
-
 
 //     // ----------------- Modals Start -----------------
 
@@ -211,7 +210,7 @@
 
 //     const { mutate: autoApplyPromotions, isPending: isApplyPromotionPending } = useAutoApplyPromotion();
 
-    const { mutate: evaluatePromotion, isPending: isEvaluatingPromotion } = useEvaluatePromotion();
+const { mutate: evaluatePromotion, isPending: isEvaluatingPromotion } = useEvaluatePromotion();
 
 //     const { mutate: validatePromotion, isPending: isValidatePromotionPending } = useValidatePromotion();
 
@@ -643,7 +642,7 @@
 //     );
 
 //     useEffect(() => {
-//         const loyaltyDiscountAmount = loyaltyPointRes?.redeemableValue || 0;
+//         const loyaltyDiscountAmount = getLoyaltyDiscount(loyaltyPointRes);
 //         setValue(
 //             'goodsTotal',
 //             +(goodsTotal - discountAmount - loyaltyDiscountAmount - appliedPromotionDiscount).toFixed(2),
@@ -1594,6 +1593,7 @@ import moment from 'moment-timezone';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import SupervisorLogin from '../../hoc/supervisor-login';
 import BarcodeScanner from '../../hoc/bar-code-scanner';
+import { getLoyaltyDiscount } from '@/api-queries/loyalty';
 import LoyaltyPointsRedemption from '../../hoc/loyalty-points-redemption';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { Badge } from '@/components/ui/badge';
@@ -1748,9 +1748,9 @@ const AccountSales = () => {
     const { mutate: evaluatePromotions } = useEvaluatePromotion();
     const evaluateRequestIdRef = useRef(0);
     const [evaluation, setEvaluation] = useState<EvaluatePromotionData | null>(null);
-    const [skippedLines, setSkippedLines] = useState<Array<{ lineKey: string; reason: string; stockDispositionId?: string }>>(
-        [],
-    );
+    const [skippedLines, setSkippedLines] = useState<
+        Array<{ lineKey: string; reason: string; stockDispositionId?: string }>
+    >([]);
 
     function useDocumentForm(asType: keyof typeof accountSaleSchemaMap) {
         const schema = accountSaleSchemaMap[asType];
@@ -1892,8 +1892,8 @@ const AccountSales = () => {
                     : {}),
                 ...(item.stockDispositionId
                     ? {
-                        stockDispositionId: item.stockDispositionId,
-                        stockDispositionVersion: item.stockDispositionVersion ?? 1,
+                          stockDispositionId: item.stockDispositionId,
+                          stockDispositionVersion: item.stockDispositionVersion ?? 1,
                       }
                     : {}),
                 ...toManualDiscountPayload(item),
@@ -2198,7 +2198,7 @@ const AccountSales = () => {
         const hasDocumentDiscount =
             Number(invoiceDiscountPercentage || 0) > 0 ||
             Number(appliedPromotionDiscount || 0) > 0 ||
-            Number(loyaltyPointRes?.redeemableValue || 0) > 0;
+            Number(getLoyaltyDiscount(loyaltyPointRes)) > 0;
         const hasLineOverride = cartItems.some((item) => isItemDiscounted(item) || isItemPriceOverridden(item));
         return hasDocumentDiscount || hasLineOverride;
     }, [cartItems, invoiceDiscountPercentage, appliedPromotionDiscount, loyaltyPointRes]);
@@ -2266,18 +2266,19 @@ const AccountSales = () => {
                 // discount separate so it is never sent as a combined promotion value.
                 discountAmount: items.reduce(
                     (sum, item) =>
-                        sum + (hasManualDiscount(item) ? getManualDiscountAmount(item, (item.unitPrice || 0) * item.quantity) : item.discount || 0),
+                        sum +
+                        (hasManualDiscount(item)
+                            ? getManualDiscountAmount(item, (item.unitPrice || 0) * item.quantity)
+                            : item.discount || 0),
                     0,
                 ),
                 items: resolveItems,
                 ...(evaluationPromotionId ? { promotionId: evaluationPromotionId } : {}),
-                ...(evaluationApplications.length
-                    ? { promotionApplications: evaluationApplications as any }
+                ...(evaluationApplications.length ? { promotionApplications: evaluationApplications as any } : {}),
+                ...(evaluation?.freeItemOffers?.length ? { freeItemOffers: evaluation.freeItemOffers as any } : {}),
+                ...(sourceSaleOrderId
+                    ? { linkedSalesOrderId: sourceSaleOrderId, salesOrderId: sourceSaleOrderId }
                     : {}),
-                ...(evaluation?.freeItemOffers?.length
-                    ? { freeItemOffers: evaluation.freeItemOffers as any }
-                    : {}),
-                ...(sourceSaleOrderId ? { linkedSalesOrderId: sourceSaleOrderId, salesOrderId: sourceSaleOrderId } : {}),
             });
             const requiredActions = response?.requiredActions || [];
             const hasQuantityOverrideRequired = requiredActions.includes('ACCOUNT_SALE_QUANTITY_OVERRIDE');
@@ -2358,8 +2359,7 @@ const AccountSales = () => {
     // cashier picks the near-expiry option on a line, and re-checked before submit. The
     // sale picker explicitly scopes its lookup to company/DC or this authorized store.
     const nstInventoryScope = authUser?.userType === 'COMPANY-DEBTOR-USER' ? 'STORE' : 'COMPANY';
-    const nstCompanyDebtorId =
-        nstInventoryScope === 'STORE' ? authUser?.companyDebtorId || null : null;
+    const nstCompanyDebtorId = nstInventoryScope === 'STORE' ? authUser?.companyDebtorId || null : null;
     const [nstPickerLine, setNstPickerLine] = useState<AccountSaleCartItem | null>(null);
     // Opens the "Add Discounted Stock" picker (all sellable allocations, no cart line).
     const [nstAllOpen, setNstAllOpen] = useState(false);
@@ -2538,90 +2538,87 @@ const AccountSales = () => {
     // Buy-one-scan-one NST flow: an allocation label ("NST:<id>") or the "Add Discounted
     // Stock" picker hands in an id. A fresh /get is always performed so the line reflects
     // the backend's latest discounted price, version and remaining quantity.
-    const addScannedNSTLine = useCallback(
-        async (dispositionId: string) => {
-            let disposition: StockDisposition | null = null;
-            try {
-                const res = await getStockDispositionById({ id: dispositionId });
-                disposition = res?.data || null;
-            } catch {
-                disposition = null;
+    const addScannedNSTLine = useCallback(async (dispositionId: string) => {
+        let disposition: StockDisposition | null = null;
+        try {
+            const res = await getStockDispositionById({ id: dispositionId });
+            disposition = res?.data || null;
+        } catch {
+            disposition = null;
+        }
+        if (!disposition) {
+            toast.error('The scanned discounted-stock record could not be found.');
+            return;
+        }
+        if (!isSellableNST(disposition) || (disposition.remainingQuantity ?? 0) <= 0) {
+            toast.error(nstNotSellableReason(disposition));
+            return;
+        }
+        const detail = disposition.stockDetail || disposition.CompanyStockDetail;
+        if (!detail) {
+            toast.error('This discounted-stock record is missing its product details.');
+            return;
+        }
+        const unitPrice = disposition.discountedUnitPrice ?? disposition.unitPrice;
+        if (unitPrice == null || unitPrice <= 0) {
+            toast.error('This discounted-stock record has no sellable price.');
+            return;
+        }
+        const d = disposition;
+        const originalUnitPrice = d.originalUnitPrice ?? unitPrice;
+        setCartItemsAndRef((prevItems) => {
+            const existing = prevItems.find((i) => i.stockDispositionId === dispositionId);
+            if (existing) {
+                const nextQty = Math.min(existing.quantity + 1, d.remainingQuantity ?? existing.quantity + 1);
+                return prevItems.map((i) =>
+                    i.stockDispositionId === dispositionId
+                        ? {
+                              ...i,
+                              quantity: nextQty,
+                              lineTotal: (i.unitPrice || 0) * nextQty,
+                              dispositionRemainingQuantity: d.remainingQuantity,
+                          }
+                        : i,
+                );
             }
-            if (!disposition) {
-                toast.error('The scanned discounted-stock record could not be found.');
-                return;
-            }
-            if (!isSellableNST(disposition) || (disposition.remainingQuantity ?? 0) <= 0) {
-                toast.error(nstNotSellableReason(disposition));
-                return;
-            }
-            const detail = disposition.stockDetail || disposition.CompanyStockDetail;
-            if (!detail) {
-                toast.error('This discounted-stock record is missing its product details.');
-                return;
-            }
-            const unitPrice = disposition.discountedUnitPrice ?? disposition.unitPrice;
-            if (unitPrice == null || unitPrice <= 0) {
-                toast.error('This discounted-stock record has no sellable price.');
-                return;
-            }
-            const d = disposition;
-            const originalUnitPrice = d.originalUnitPrice ?? unitPrice;
-            setCartItemsAndRef((prevItems) => {
-                const existing = prevItems.find((i) => i.stockDispositionId === dispositionId);
-                if (existing) {
-                    const nextQty = Math.min(existing.quantity + 1, d.remainingQuantity ?? existing.quantity + 1);
-                    return prevItems.map((i) =>
-                        i.stockDispositionId === dispositionId
-                            ? {
-                                  ...i,
-                                  quantity: nextQty,
-                                  lineTotal: (i.unitPrice || 0) * nextQty,
-                                  dispositionRemainingQuantity: d.remainingQuantity,
-                              }
-                            : i,
-                    );
-                }
-                return [
-                    ...prevItems,
-                    {
-                        ...detail,
-                        quantity: 1,
-                        discount: 0,
-                        manualDiscountType: 'AMOUNT',
-                        manualDiscountAmount: 0,
-                        discountPercentage: 0,
-                        unitPrice,
-                        lineTotal: unitPrice,
-                        companyStockPricingId: d.companyStockPricingId || '',
+            return [
+                ...prevItems,
+                {
+                    ...detail,
+                    quantity: 1,
+                    discount: 0,
+                    manualDiscountType: 'AMOUNT',
+                    manualDiscountAmount: 0,
+                    discountPercentage: 0,
+                    unitPrice,
+                    lineTotal: unitPrice,
+                    companyStockPricingId: d.companyStockPricingId || '',
+                    companyStockPricingTypeId: d.companyStockPricingTypeId || '',
+                    companyTaxRateId: d.companyTaxRateId,
+                    type: { name: 'NST' },
+                    selectedPricing: {
+                        id: d.companyStockPricingId || '',
                         companyStockPricingTypeId: d.companyStockPricingTypeId || '',
-                        companyTaxRateId: d.companyTaxRateId,
+                        priceInclusive: unitPrice,
+                        priceExclusive: unitPrice,
                         type: { name: 'NST' },
-                        selectedPricing: {
-                            id: d.companyStockPricingId || '',
-                            companyStockPricingTypeId: d.companyStockPricingTypeId || '',
-                            priceInclusive: unitPrice,
-                            priceExclusive: unitPrice,
-                            type: { name: 'NST' },
-                        },
-                        stockDispositionId: d.id,
-                        stockDispositionVersion: nstVersion(d),
-                        dispositionCompanyDebtorId: d.companyDebtorId || undefined,
-                        dispositionType: d.dispositionType,
-                        originalUnitPrice,
-                        dispositionDiscountAmount: Math.max(originalUnitPrice - unitPrice, 0),
-                        dispositionBatchNumber: d.batchNumber,
-                        dispositionExpiryDate: d.expiryDate,
-                        dispositionRemainingQuantity: d.remainingQuantity,
-                        dispositionReason: d.reason,
-                        dispositionAllowPromotionStacking: nstAllowsPromotionStacking(d),
-                    } as AccountSaleCartItem,
-                ];
-            });
-            toast.success('Discounted stock added to the sale.');
-        },
-        [],
-    );
+                    },
+                    stockDispositionId: d.id,
+                    stockDispositionVersion: nstVersion(d),
+                    dispositionCompanyDebtorId: d.companyDebtorId || undefined,
+                    dispositionType: d.dispositionType,
+                    originalUnitPrice,
+                    dispositionDiscountAmount: Math.max(originalUnitPrice - unitPrice, 0),
+                    dispositionBatchNumber: d.batchNumber,
+                    dispositionExpiryDate: d.expiryDate,
+                    dispositionRemainingQuantity: d.remainingQuantity,
+                    dispositionReason: d.reason,
+                    dispositionAllowPromotionStacking: nstAllowsPromotionStacking(d),
+                } as AccountSaleCartItem,
+            ];
+        });
+        toast.success('Discounted stock added to the sale.');
+    }, []);
 
     const handleScannedProduct = (barcode: string) => {
         if (!selectedDebtor) {
@@ -2868,7 +2865,7 @@ const AccountSales = () => {
     }, [cartItems, evaluation]);
 
     useEffect(() => {
-        const loyaltyDiscountAmount = loyaltyPointRes?.redeemableValue || 0;
+        const loyaltyDiscountAmount = getLoyaltyDiscount(loyaltyPointRes);
         // Manual line discounts and the server-evaluated promotion discount stack
         // additively. Clamp at zero so a promotion plus a manual discount can never
         // produce a negative payable amount.
@@ -2883,7 +2880,7 @@ const AccountSales = () => {
         goodsTotal,
         discountAmount,
         taxAmount,
-        loyaltyPointRes?.redeemableValue,
+        loyaltyPointRes,
         totalQuantity,
         totalFreeQuantity,
         setValue,
@@ -3117,7 +3114,7 @@ const AccountSales = () => {
                 label: 'Stock',
                 className: 'w-[60px] text-center',
                 render: (item: AccountSaleDisplayItem) => {
-                    console.log("avialable stock",item)
+                    console.log('avialable stock', item);
                     const remainingStock = item.dispositionRemainingQuantity ?? item.stockOnHand ?? 0;
                     return item.isNewRow || item.isFreeRewardRow ? null : (
                         <div className={`font-semibold ${remainingStock <= 5 ? 'text-red-600' : 'text-green-700'}`}>
@@ -3371,9 +3368,7 @@ const AccountSales = () => {
                             {currencySymbol} {taxAmount.toFixed(2)}
                         </div>
                     ) : item.isFreeRewardRow ? (
-                        <div className="text-muted-foreground w-full text-right text-xs">
-                            {currencySymbol} 0.00
-                        </div>
+                        <div className="text-muted-foreground w-full text-right text-xs">{currencySymbol} 0.00</div>
                     ) : (
                         <div className="text-muted-foreground w-full text-right text-xs">
                             {currencySymbol}{' '}
@@ -3530,7 +3525,9 @@ const AccountSales = () => {
                     try {
                         const res = await getStockDispositionById({
                             id: line.stockDispositionId as string,
-                            ...(line.dispositionCompanyDebtorId ? { companyDebtorId: line.dispositionCompanyDebtorId } : {}),
+                            ...(line.dispositionCompanyDebtorId
+                                ? { companyDebtorId: line.dispositionCompanyDebtorId }
+                                : {}),
                         });
                         const d = res?.data;
                         if (!d) continue;
@@ -3627,19 +3624,21 @@ const AccountSales = () => {
             // at zero payable and never added into goodsTotal or the payable header discount.
             // BIAGDPB's discounted item is already a normal basket line, so it is excluded here.
             const rewardLines: AccountSaleCreateSchema['items'] = (evaluation?.freeItemOffers ?? []).flatMap((offer) =>
-                offer.rewardItems.filter((reward) => reward.isFree || (reward.freeQuantity || 0) > 0).map((reward) => ({
-                    companyStockDetailId: reward.companyStockDetailId,
-                    companyStockPricingId: reward.companyStockPricingId || '',
-                    companyStockPricingTypeId: reward.companyStockPricingTypeId || '',
-                    companyTaxRateId: reward.companyTaxRateId || '',
-                    ...(reward.description ? { description: reward.description } : {}),
-                    quantity: 0,
-                    freeQuantity: reward.freeQuantity,
-                    isFree: true,
-                    unitPrice: reward.unitPrice,
-                    discount: reward.discountAmount,
-                    lineTotal: 0,
-                })),
+                offer.rewardItems
+                    .filter((reward) => reward.isFree || (reward.freeQuantity || 0) > 0)
+                    .map((reward) => ({
+                        companyStockDetailId: reward.companyStockDetailId,
+                        companyStockPricingId: reward.companyStockPricingId || '',
+                        companyStockPricingTypeId: reward.companyStockPricingTypeId || '',
+                        companyTaxRateId: reward.companyTaxRateId || '',
+                        ...(reward.description ? { description: reward.description } : {}),
+                        quantity: 0,
+                        freeQuantity: reward.freeQuantity,
+                        isFree: true,
+                        unitPrice: reward.unitPrice,
+                        discount: reward.discountAmount,
+                        lineTotal: 0,
+                    })),
             );
 
             return [...baseItems, ...rewardLines];
@@ -3654,7 +3653,14 @@ const AccountSales = () => {
                 ...(loyaltyPointRes?.loyaltyCardNumber
                     ? { loyaltyCardNumber: loyaltyPointRes?.loyaltyCardNumber }
                     : {}),
-                ...(loyaltyPointRes ? { loyaltyDiscountAmount: loyaltyPointRes?.redeemableValue } : {}),
+                ...(loyaltyPointRes
+                    ? {
+                          loyaltyDiscountAmount: getLoyaltyDiscount(loyaltyPointRes),
+                          redeemPoints: Number(
+                              loyaltyPointRes?.redeemPointsApplied ?? loyaltyPointRes?.redeemPoints ?? 0,
+                          ),
+                      }
+                    : {}),
                 ...(supervisorDetails ? { approvedById: supervisorDetails?.id } : {}),
                 ...selectedPromotionPayload,
             };

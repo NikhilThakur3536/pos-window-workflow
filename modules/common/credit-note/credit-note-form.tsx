@@ -771,7 +771,7 @@ function QuantityCell({
                     }
                     resetFormAndStatesAfterSubmission(form);
                 } else {
-                    toast.error('Account Sales creation failed');
+                    toast.error((data as any)?.message || 'Credit Note creation failed');
                 }
             },
             onError: (error) => {

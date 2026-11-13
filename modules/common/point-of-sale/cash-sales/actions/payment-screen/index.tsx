@@ -294,7 +294,7 @@
 //     const handleSelectCoupon = useCallback(
 //         (item: TenderDetails) => {
 //             let value = 0;
-//             let { id, type, fixedDiscountType, fixedDiscountValue, description } = item;
+//             const { id, type, fixedDiscountType, fixedDiscountValue, description } = item;
 
 //             setAppliedDiscounts([]);
 
@@ -331,7 +331,7 @@
 //                     basketTotal: cartTotal,
 //                 },
 //                 {
-//                     onSuccess: (data) => {
+//                     onSuccess: (data: any) => {
 //                         const promotion = data?.data?.rows?.filter((promo) => promo.isAutoApplied)?.[0];
 
 //                         if (promotion) {
@@ -344,7 +344,7 @@
 //                                     promotionId: promotion?.id,
 //                                 },
 //                                 {
-//                                     onSuccess: (data) => {
+//                                     onSuccess: (data: any) => {
 //                                         onApplyPromotion(data.data);
 //                                         toast.success(`"${promotion?.promotionDescription}" applied successfully`);
 //                                     },
@@ -896,7 +896,7 @@ import { DISCOUNT_TYPES, TENDER_TYPES } from '@/lib/constant';
 import { PaymentSuccessType, SplitPaymentEntry } from '../..';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { AppliedDiscountType, CashSaleCartItem } from '@/api-queries/point-of-sale/cash-sales';
-import { LoyaltyPointRedemptionDetails } from '@/api-queries/loyalty';
+import { getLoyaltyDiscount, LoyaltyPointRedemptionDetails } from '@/api-queries/loyalty';
 import LoyaltyPointsRedemption from '@/modules/common/hoc/loyalty-points-redemption';
 import { AppliedPromotionDetails, EvaluatePromotionData, useEvaluatePromotion } from '@/api-queries/promotions';
 import { EligiblePromotionsList } from '@/modules/common/hoc/eligible-promotions';
@@ -915,6 +915,8 @@ interface PaymentScreenProps {
     setAppliedPromotion: (val: AppliedPromotionDetails | null) => void;
     appliedPromotionDiscount: number;
     companyDebtorId?: string;
+    /** Optional POS customer for a cash sale; required to redeem/earn for a specific customer. */
+    customerId?: string;
     manualDiscount?: number;
     // When false (the sale has been submitted) the promotion-evaluate API must not be
     // called again; the last evaluation is kept as is.
@@ -945,19 +947,23 @@ export default function PaymentScreen({
     setAppliedPromotion,
     appliedPromotionDiscount,
     companyDebtorId,
+    customerId,
     evaluationEnabled = true,
 }: PaymentScreenProps) {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
+    const onlineTenders = useGetTenders({ isParentNull: true, isDiscountParent: false });
+    const offlineTenders = useGetTendersOffline(isOnline);
     const tenders = isOnline
-        ? useGetTenders({ isParentNull: true, isDiscountParent: false })?.data?.data?.rows
-        : useGetTendersOffline(isOnline)?.data?.data?.rows?.filter(
+        ? onlineTenders?.data?.data?.rows
+        : offlineTenders?.data?.data?.rows?.filter(
               (tender) => !tender?.parentTenderId && !tender?.isDiscountParent,
           );
 
+    const onlineDiscounts = useGetTenders({ isParentNull: true, isDiscountParent: true });
     const discounts = isOnline
-        ? useGetTenders({ isParentNull: true, isDiscountParent: true })?.data?.data?.rows
-        : useGetTendersOffline(isOnline)?.data?.data?.rows?.filter(
+        ? onlineDiscounts?.data?.data?.rows
+        : offlineTenders?.data?.data?.rows?.filter(
               (tender) => !tender?.parentTenderId && tender?.isDiscountParent,
           );
 
@@ -975,9 +981,9 @@ export default function PaymentScreen({
     // Result of the server-side promotion evaluation for the whole cart. When present it is
     // the source of truth for the promotion discount and the free-item offers.
     const [evaluateData, setEvaluateData] = useState<EvaluatePromotionData | null>(null);
-    const [skippedLines, setSkippedLines] = useState<Array<{ lineKey: string; reason: string; stockDispositionId?: string }>>(
-        [],
-    );
+    const [skippedLines, setSkippedLines] = useState<
+        Array<{ lineKey: string; reason: string; stockDispositionId?: string }>
+    >([]);
     // Once the cashier removes an evaluated promotion or applies one manually, the
     // server evaluation must not re-apply a promotion behind their back. The manual
     // selection is then the single source of truth until the payment screen closes.
@@ -1040,10 +1046,10 @@ export default function PaymentScreen({
     }, [evaluateData]);
 
     const totalAppliedDiscount = useMemo(() => {
-        const loyaltyDiscountAmount = loyaltyPointRes?.redeemableValue || 0;
+        const loyaltyDiscountAmount = getLoyaltyDiscount(loyaltyPointRes);
         const couponVoucherSum = appliedDiscounts.reduce((sum, d) => sum + d.value, 0);
         return manualDiscount + couponVoucherSum + loyaltyDiscountAmount + promotionDiscount;
-    }, [manualDiscount, appliedDiscounts, loyaltyPointRes?.redeemableValue, promotionDiscount]);
+    }, [manualDiscount, appliedDiscounts, loyaltyPointRes, promotionDiscount]);
 
     const netAmountToPay = useMemo(() => {
         // When the server has evaluated the basket, the payable base is its computed total
@@ -1051,7 +1057,7 @@ export default function PaymentScreen({
         // charged at its discounted price. Payment-level discounts are then applied on top.
         if (evaluateData && typeof evaluateData.total === 'number') {
             const couponVoucherSum = appliedDiscounts.reduce((sum, d) => sum + d.value, 0);
-            const loyaltyDiscountAmount = loyaltyPointRes?.redeemableValue || 0;
+            const loyaltyDiscountAmount = getLoyaltyDiscount(loyaltyPointRes);
             // Use totalAfterDiscounts which already includes manual discount and promotion discounts
             // Then subtract payment-level discounts (coupons, loyalty) on top
             const evaluatedAfterDiscounts =
@@ -1065,10 +1071,7 @@ export default function PaymentScreen({
             // not part of the evaluate request, so subtract it here as well.
             return Math.max(
                 0,
-                evaluatedAfterDiscounts -
-                    couponVoucherSum -
-                    loyaltyDiscountAmount -
-                    Number(manualDiscount || 0),
+                evaluatedAfterDiscounts - couponVoucherSum - loyaltyDiscountAmount - Number(manualDiscount || 0),
             );
         }
         return Math.max(0, cartTotal - totalAppliedDiscount);
@@ -1079,7 +1082,7 @@ export default function PaymentScreen({
         cartTotal,
         totalAppliedDiscount,
         appliedDiscounts,
-        loyaltyPointRes?.redeemableValue,
+        loyaltyPointRes,
         manualDiscount,
     ]);
 
@@ -1278,7 +1281,7 @@ export default function PaymentScreen({
     const handleSelectCoupon = useCallback(
         (item: TenderDetails) => {
             let value = 0;
-            let { id, type, fixedDiscountType, fixedDiscountValue, description } = item;
+            const { id, type, fixedDiscountType, fixedDiscountValue, description } = item;
 
             setAppliedDiscounts([]);
 
@@ -1316,8 +1319,8 @@ export default function PaymentScreen({
                     : {}),
                 ...(item.stockDispositionId
                     ? {
-                        stockDispositionId: item.stockDispositionId,
-                        stockDispositionVersion: item.stockDispositionVersion,
+                          stockDispositionId: item.stockDispositionId,
+                          stockDispositionVersion: item.stockDispositionVersion,
                       }
                     : {}),
                 discount: getAutomaticDiscountAmount(item, (item.unitPrice || 0) * item.quantity),
@@ -1382,7 +1385,7 @@ export default function PaymentScreen({
                 items: evaluateItems,
             },
             {
-                onSuccess: (data) => {
+                onSuccess: (data: any) => {
                     if (promotionsSuppressedRef.current) return;
                     setEvaluateData(data?.data ?? null);
                     if (data?.data?.skippedLines) {
@@ -1953,14 +1956,14 @@ export default function PaymentScreen({
                                         </li>
                                     )}
 
-                                    {loyaltyPointRes?.redeemableValue && (
+                                    {getLoyaltyDiscount(loyaltyPointRes) > 0 && (
                                         <li className="flex items-center justify-between text-sm">
                                             <span className="max-w-[65%] font-semibold whitespace-normal">
                                                 {loyaltyPointRes?.redeemPointsApplied} point
-                                                {loyaltyPointRes?.redeemPointsApplied <= 1 ? '' : 's'} redeemed
+                                                {Number(loyaltyPointRes?.redeemPointsApplied) === 1 ? '' : 's'} redeemed
                                             </span>
                                             <span className="flex items-center gap-1">
-                                                -{currencySymbol} {loyaltyPointRes?.redeemableValue.toFixed(2)}
+                                                -{currencySymbol} {getLoyaltyDiscount(loyaltyPointRes).toFixed(2)}
                                                 <Button
                                                     variant="ghost"
                                                     size="icon"
@@ -2005,6 +2008,7 @@ export default function PaymentScreen({
                     totalAmount={netAmountToPay}
                     onApply={(val) => setLoyaltyPointRes(val)}
                     saleType="CASH_SALE"
+                    customerId={customerId}
                 />
             )}
         </div>

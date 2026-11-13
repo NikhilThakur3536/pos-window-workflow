@@ -1,167 +1,639 @@
 'use client';
 
 import * as React from 'react';
-import { Search } from 'lucide-react';
-import * as Select from '@radix-ui/react-select';
-import { ChevronDown, Check } from 'lucide-react';
+import {
+    Settings,
+    Layers,
+    Type,
+    FileText,
+    Image as ImageIcon,
+    Table2,
+    Trash2,
+    Sliders,
+    Maximize2,
+    AlignLeft,
+    AlignCenter,
+    AlignRight,
+    Bold,
+    Italic,
+    Calculator,
+} from 'lucide-react';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Button } from '@/components/ui/button';
+import { Switch } from '@/components/ui/switch';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { UnderlineTabs } from './underline-tabs';
-import { cn } from '@/lib/utils';
-import type { ObjectProperty, PropertyValue } from './report-designer.types';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
+import type {
+    ReportDefinition,
+    ReportElement,
+    ReportBand,
+    ReportPageConfig,
+} from '@/api-queries/report-designer';
+import { toast } from 'sonner';
 
 interface ObjectInspectorPanelProps {
-    objectLabel: string;
-    objectTypeLabel: string;
-    properties: ObjectProperty[];
-    onPropertyChange: (propertyId: string, value: PropertyValue) => void;
+    definition: ReportDefinition;
+    selectedBandId?: string;
+    selectedElementId?: string;
+    onUpdateElement: (bandId: string, elementId: string, updates: Partial<ReportElement>) => void;
+    onDeleteElement: (bandId: string, elementId: string) => void;
+    onUpdateBand: (bandId: string, updates: Partial<ReportBand>) => void;
+    onDeleteBand: (bandId: string) => void;
+    onUpdatePage: (updates: Partial<ReportPageConfig>) => void;
+    controlledFunctions?: string[];
 }
-
-const INSPECTOR_TABS = [
-    { value: 'properties', label: 'Properties' },
-    { value: 'events', label: 'Events' },
-    { value: 'favorites', label: 'Favorites' },
-];
 
 export function ObjectInspectorPanel({
-    objectLabel,
-    objectTypeLabel,
-    properties,
-    onPropertyChange,
+    definition,
+    selectedBandId,
+    selectedElementId,
+    onUpdateElement,
+    onDeleteElement,
+    onUpdateBand,
+    onDeleteBand,
+    onUpdatePage,
+    controlledFunctions = ['SUM', 'AVG', 'COUNT', 'MIN', 'MAX', 'ROUND', 'IF'],
 }: ObjectInspectorPanelProps) {
-    const [tab, setTab] = React.useState('properties');
-    const [filter, setFilter] = React.useState('');
+    // Find selected element and its band
+    const selectedInfo = React.useMemo(() => {
+        if (!selectedElementId) return null;
+        for (const band of definition.bands) {
+            const el = band.elements.find((e) => e.id === selectedElementId);
+            if (el) return { band, element: el };
+        }
+        return null;
+    }, [definition.bands, selectedElementId]);
 
-    const filtered = properties.filter((prop) =>
-        prop.label.toLowerCase().includes(filter.toLowerCase()),
-    );
+    // Find selected band if no element selected
+    const selectedBand = React.useMemo(() => {
+        if (selectedInfo) return selectedInfo.band;
+        if (!selectedBandId) return null;
+        return definition.bands.find((b) => b.id === selectedBandId) || null;
+    }, [definition.bands, selectedBandId, selectedInfo]);
+
+    // Image file upload handler (<750KB)
+    const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file || !selectedInfo) return;
+
+        if (file.size > 750 * 1024) {
+            toast.error('Image must be under 750KB. Resize or compress the image before uploading.');
+            return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = (event) => {
+            const base64 = event.target?.result as string;
+            if (base64) {
+                onUpdateElement(selectedInfo.band.id, selectedInfo.element.id, {
+                    imageData: base64,
+                });
+                toast.success('Embedded image updated');
+            }
+        };
+        reader.readAsDataURL(file);
+    };
 
     return (
-        <div className="flex h-full flex-col border-t border-neutral-300">
-            <div className="border-b border-neutral-300 bg-neutral-100 px-2 py-1 text-xs font-semibold text-neutral-700">
-                Object Inspector
+        <div className="flex h-full flex-col bg-white border-l border-neutral-200">
+            {/* Header */}
+            <div className="flex items-center justify-between border-b px-3 py-2 bg-neutral-50">
+                <span className="text-xs font-semibold text-neutral-800 flex items-center gap-1.5">
+                    <Sliders className="h-4 w-4 text-blue-600" />
+                    Properties Inspector
+                </span>
+                <span className="text-[11px] font-mono text-neutral-500">
+                    {selectedInfo ? 'Element' : selectedBand ? 'Band' : 'Page'}
+                </span>
             </div>
 
-            <div className="border-b border-neutral-300 bg-white px-2 py-1 text-xs">
-                <span className="font-medium text-neutral-800">{objectLabel}</span>
-                <span className="text-neutral-500">: {objectTypeLabel}</span>
-            </div>
+            <ScrollArea className="flex-1 p-3">
+                {/* 1. Element Properties */}
+                {selectedInfo ? (
+                    <div className="space-y-4">
+                        <div className="flex items-center justify-between pb-2 border-b">
+                            <div>
+                                <span className="text-xs font-bold text-neutral-800 uppercase tracking-wider">
+                                    {selectedInfo.element.type}
+                                </span>
+                                <span className="text-[10px] text-neutral-500 block">
+                                    ID: {selectedInfo.element.id}
+                                </span>
+                            </div>
+                            <Button
+                                size="sm"
+                                variant="ghost"
+                                className="h-7 text-xs text-rose-600 hover:bg-rose-50 px-2"
+                                onClick={() =>
+                                    onDeleteElement(selectedInfo.band.id, selectedInfo.element.id)
+                                }
+                            >
+                                <Trash2 className="h-3.5 w-3.5 mr-1" />
+                                Delete
+                            </Button>
+                        </div>
 
-            <UnderlineTabs value={tab} onValueChange={setTab} tabs={INSPECTOR_TABS} size="sm" />
+                        {/* Content Configuration */}
+                        {selectedInfo.element.type === 'text' && (
+                            <div className="space-y-1">
+                                <Label className="text-[11px] font-semibold text-neutral-700">Text Content</Label>
+                                <Input
+                                    value={selectedInfo.element.text || ''}
+                                    onChange={(e) =>
+                                        onUpdateElement(selectedInfo.band.id, selectedInfo.element.id, {
+                                            text: e.target.value,
+                                        })
+                                    }
+                                    className="h-8 text-xs"
+                                />
+                            </div>
+                        )}
 
-            {tab === 'properties' ? (
-                <>
-                    <div className="flex items-center gap-1 border-b border-neutral-300 px-2 py-1">
-                        <Search className="h-3 w-3 text-neutral-400" />
-                        <input
-                            value={filter}
-                            onChange={(event) => setFilter(event.target.value)}
-                            placeholder="Filter properties"
-                            className="w-full bg-transparent text-xs text-neutral-700 outline-none placeholder:text-neutral-400"
-                        />
-                    </div>
-                    <ScrollArea className="flex-1">
-                        <table className="w-full border-collapse text-xs">
-                            <tbody>
-                                {filtered.map((prop) => (
-                                    <PropertyRow
-                                        key={prop.id}
-                                        property={prop}
-                                        onChange={(value) => onPropertyChange(prop.id, value)}
+                        {selectedInfo.element.type === 'field' && (
+                            <div className="space-y-1">
+                                <Label className="text-[11px] font-semibold text-neutral-700">Bound Field</Label>
+                                <Input
+                                    value={selectedInfo.element.field || ''}
+                                    onChange={(e) =>
+                                        onUpdateElement(selectedInfo.band.id, selectedInfo.element.id, {
+                                            field: e.target.value,
+                                        })
+                                    }
+                                    placeholder="e.g. stock.description"
+                                    className="h-8 text-xs font-mono"
+                                />
+                                <span className="text-[10px] text-neutral-400">
+                                    Format: logicalBinding.fieldName
+                                </span>
+                            </div>
+                        )}
+
+                        {selectedInfo.element.type === 'expression' && (
+                            <div className="space-y-2 p-2 bg-neutral-50 border rounded-md">
+                                <span className="text-[11px] font-semibold text-neutral-700 block flex items-center gap-1">
+                                    <Calculator className="h-3 w-3 text-blue-600" />
+                                    Controlled Expression
+                                </span>
+                                <div className="space-y-1">
+                                    <Label className="text-[10px] text-neutral-500">Function</Label>
+                                    <Select
+                                        value={selectedInfo.element.expression?.name || 'COUNT'}
+                                        onValueChange={(fn) => {
+                                            const currentArg =
+                                                selectedInfo.element.expression?.args?.[0]?.field ||
+                                                'stock.description';
+                                            onUpdateElement(selectedInfo.band.id, selectedInfo.element.id, {
+                                                expression: {
+                                                    type: 'function',
+                                                    name: fn,
+                                                    args: [{ type: 'field', field: currentArg }],
+                                                },
+                                            });
+                                        }}
+                                    >
+                                        <SelectTrigger className="h-7 text-xs bg-white">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {controlledFunctions.map((fn) => (
+                                                <SelectItem key={fn} value={fn}>
+                                                    {fn}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                                <div className="space-y-1">
+                                    <Label className="text-[10px] text-neutral-500">Argument Field</Label>
+                                    <Input
+                                        value={
+                                            selectedInfo.element.expression?.args?.[0]?.field || ''
+                                        }
+                                        onChange={(e) => {
+                                            const fn = selectedInfo.element.expression?.name || 'COUNT';
+                                            onUpdateElement(selectedInfo.band.id, selectedInfo.element.id, {
+                                                expression: {
+                                                    type: 'function',
+                                                    name: fn,
+                                                    args: [{ type: 'field', field: e.target.value }],
+                                                },
+                                            });
+                                        }}
+                                        placeholder="e.g. stock.description"
+                                        className="h-7 text-xs bg-white font-mono"
                                     />
-                                ))}
-                            </tbody>
-                        </table>
-                    </ScrollArea>
-                </>
-            ) : (
-                <div className="flex flex-1 items-center justify-center text-xs text-neutral-400">
-                    No {tab} to show
-                </div>
-            )}
-        </div>
-    );
-}
+                                </div>
+                            </div>
+                        )}
 
-function PropertyRow({
-    property,
-    onChange,
-}: {
-    property: ObjectProperty;
-    onChange: (value: PropertyValue) => void;
-}) {
-    return (
-        <tr className="border-b border-neutral-100 odd:bg-white even:bg-neutral-50 hover:bg-blue-50">
-            <td className="w-1/2 border-r border-neutral-200 px-2 py-1 align-middle text-neutral-600">
-                {property.label}
-            </td>
-            <td className="px-2 py-0.5 align-middle">
-                <PropertyEditor property={property} onChange={onChange} />
-            </td>
-        </tr>
-    );
-}
+                        {selectedInfo.element.type === 'image' && (
+                            <div className="space-y-2 p-2 bg-neutral-50 border rounded-md">
+                                <Label className="text-[11px] font-semibold text-neutral-700 flex items-center gap-1">
+                                    <ImageIcon className="h-3.5 w-3.5 text-blue-600" />
+                                    Embedded Image Data
+                                </Label>
+                                <input
+                                    type="file"
+                                    accept="image/png,image/jpeg,image/webp"
+                                    onChange={handleImageUpload}
+                                    className="text-xs w-full file:mr-2 file:py-1 file:px-2 file:rounded file:border file:text-xs"
+                                />
+                                <span className="text-[10px] text-neutral-400 block">
+                                    Embedded PNG/JPEG/WebP under 750KB.
+                                </span>
+                            </div>
+                        )}
 
-function PropertyEditor({
-    property,
-    onChange,
-}: {
-    property: ObjectProperty;
-    onChange: (value: PropertyValue) => void;
-}) {
-    if (property.editor === 'boolean') {
-        return (
-            <button
-                type="button"
-                onClick={() => onChange(!property.value)}
-                className={cn(
-                    'w-full rounded-sm px-1 py-0.5 text-left font-medium',
-                    property.value ? 'text-blue-700' : 'text-neutral-500',
-                )}
-            >
-                {property.value ? 'True' : 'False'}
-            </button>
-        );
-    }
+                        {/* Coordinates & Geometry (in mm) */}
+                        <div className="space-y-2">
+                            <span className="text-[11px] font-semibold text-neutral-700 block">
+                                Position & Dimensions (mm)
+                            </span>
+                            <div className="grid grid-cols-2 gap-2">
+                                <div className="space-y-1">
+                                    <Label className="text-[10px] text-neutral-500">X (mm)</Label>
+                                    <Input
+                                        type="number"
+                                        value={selectedInfo.element.x}
+                                        onChange={(e) =>
+                                            onUpdateElement(selectedInfo.band.id, selectedInfo.element.id, {
+                                                x: Number(e.target.value),
+                                            })
+                                        }
+                                        className="h-7 text-xs"
+                                    />
+                                </div>
+                                <div className="space-y-1">
+                                    <Label className="text-[10px] text-neutral-500">Y (mm)</Label>
+                                    <Input
+                                        type="number"
+                                        value={selectedInfo.element.y}
+                                        onChange={(e) =>
+                                            onUpdateElement(selectedInfo.band.id, selectedInfo.element.id, {
+                                                y: Number(e.target.value),
+                                            })
+                                        }
+                                        className="h-7 text-xs"
+                                    />
+                                </div>
+                                <div className="space-y-1">
+                                    <Label className="text-[10px] text-neutral-500">Width (mm)</Label>
+                                    <Input
+                                        type="number"
+                                        value={selectedInfo.element.width}
+                                        onChange={(e) =>
+                                            onUpdateElement(selectedInfo.band.id, selectedInfo.element.id, {
+                                                width: Math.max(5, Number(e.target.value)),
+                                            })
+                                        }
+                                        className="h-7 text-xs"
+                                    />
+                                </div>
+                                <div className="space-y-1">
+                                    <Label className="text-[10px] text-neutral-500">Height (mm)</Label>
+                                    <Input
+                                        type="number"
+                                        value={selectedInfo.element.height}
+                                        onChange={(e) =>
+                                            onUpdateElement(selectedInfo.band.id, selectedInfo.element.id, {
+                                                height: Math.max(3, Number(e.target.value)),
+                                            })
+                                        }
+                                        className="h-7 text-xs"
+                                    />
+                                </div>
+                            </div>
+                        </div>
 
-    if (property.editor === 'enum' && property.options) {
-        return (
-            <Select.Root
-                value={String(property.value)}
-                onValueChange={(value) => onChange(value)}
-            >
-                <Select.Trigger className="flex w-full items-center justify-between rounded-sm px-1 py-0.5 text-neutral-800 hover:bg-neutral-100">
-                    <Select.Value />
-                    <Select.Icon>
-                        <ChevronDown className="h-3 w-3 text-neutral-400" />
-                    </Select.Icon>
-                </Select.Trigger>
-                <Select.Portal>
-                    <Select.Content className="z-50 rounded-sm border border-neutral-300 bg-white shadow-lg">
-                        <Select.Viewport className="p-1">
-                            {property.options.map((option) => (
-                                <Select.Item
-                                    key={option}
-                                    value={option}
-                                    className="flex cursor-pointer items-center justify-between rounded-sm px-2 py-1 text-xs outline-none data-[highlighted]:bg-blue-100"
+                        {/* Typography */}
+                        <div className="space-y-2">
+                            <span className="text-[11px] font-semibold text-neutral-700 block">Typography</span>
+                            <div className="flex items-center gap-2">
+                                <div className="space-y-1 flex-1">
+                                    <Label className="text-[10px] text-neutral-500">Font Size (pt)</Label>
+                                    <Input
+                                        type="number"
+                                        value={selectedInfo.element.fontSize || 10}
+                                        onChange={(e) =>
+                                            onUpdateElement(selectedInfo.band.id, selectedInfo.element.id, {
+                                                fontSize: Number(e.target.value),
+                                            })
+                                        }
+                                        className="h-7 text-xs"
+                                    />
+                                </div>
+                                <div className="flex items-end gap-1 pb-0.5">
+                                    <Button
+                                        size="sm"
+                                        variant={selectedInfo.element.bold ? 'default' : 'outline'}
+                                        className="h-7 w-7 p-0"
+                                        onClick={() =>
+                                            onUpdateElement(selectedInfo.band.id, selectedInfo.element.id, {
+                                                bold: !selectedInfo.element.bold,
+                                            })
+                                        }
+                                        title="Bold"
+                                    >
+                                        <Bold className="h-3.5 w-3.5" />
+                                    </Button>
+                                    <Button
+                                        size="sm"
+                                        variant={selectedInfo.element.italic ? 'default' : 'outline'}
+                                        className="h-7 w-7 p-0"
+                                        onClick={() =>
+                                            onUpdateElement(selectedInfo.band.id, selectedInfo.element.id, {
+                                                italic: !selectedInfo.element.italic,
+                                            })
+                                        }
+                                        title="Italic"
+                                    >
+                                        <Italic className="h-3.5 w-3.5" />
+                                    </Button>
+                                </div>
+                            </div>
+
+                            {/* Alignment */}
+                            <div className="space-y-1">
+                                <Label className="text-[10px] text-neutral-500">Alignment</Label>
+                                <div className="flex items-center gap-1">
+                                    {(['left', 'center', 'right'] as const).map((align) => (
+                                        <Button
+                                            key={align}
+                                            size="sm"
+                                            variant={
+                                                (selectedInfo.element.alignment || 'left') === align
+                                                    ? 'default'
+                                                    : 'outline'
+                                            }
+                                            className="h-7 flex-1 text-xs"
+                                            onClick={() =>
+                                                onUpdateElement(selectedInfo.band.id, selectedInfo.element.id, {
+                                                    alignment: align,
+                                                })
+                                            }
+                                        >
+                                            {align === 'left' ? (
+                                                <AlignLeft className="h-3.5 w-3.5" />
+                                            ) : align === 'center' ? (
+                                                <AlignCenter className="h-3.5 w-3.5" />
+                                            ) : (
+                                                <AlignRight className="h-3.5 w-3.5" />
+                                            )}
+                                        </Button>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Formatting & Behavior */}
+                        <div className="space-y-2 pt-2 border-t">
+                            <span className="text-[11px] font-semibold text-neutral-700 block">Behavior</span>
+                            <div className="space-y-2">
+                                <div className="flex items-center justify-between">
+                                    <Label className="text-xs text-neutral-600">Border</Label>
+                                    <Switch
+                                        checked={Boolean(selectedInfo.element.border)}
+                                        onCheckedChange={(checked) =>
+                                            onUpdateElement(selectedInfo.band.id, selectedInfo.element.id, {
+                                                border: checked,
+                                            })
+                                        }
+                                    />
+                                </div>
+                                <div className="flex items-center justify-between">
+                                    <Label className="text-xs text-neutral-600">Word Wrap</Label>
+                                    <Switch
+                                        checked={Boolean(selectedInfo.element.wordWrap)}
+                                        onCheckedChange={(checked) =>
+                                            onUpdateElement(selectedInfo.band.id, selectedInfo.element.id, {
+                                                wordWrap: checked,
+                                            })
+                                        }
+                                    />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                ) : selectedBand ? (
+                    /* 2. Band Properties */
+                    <div className="space-y-4">
+                        <div className="flex items-center justify-between pb-2 border-b">
+                            <div>
+                                <span className="text-xs font-bold text-neutral-800 uppercase tracking-wider">
+                                    Band: {selectedBand.type}
+                                </span>
+                                <span className="text-[10px] text-neutral-500 block">ID: {selectedBand.id}</span>
+                            </div>
+                            <Button
+                                size="sm"
+                                variant="ghost"
+                                className="h-7 text-xs text-rose-600 hover:bg-rose-50 px-2"
+                                onClick={() => onDeleteBand(selectedBand.id)}
+                            >
+                                <Trash2 className="h-3.5 w-3.5 mr-1" />
+                                Delete Band
+                            </Button>
+                        </div>
+
+                        <div className="space-y-1">
+                            <Label className="text-xs font-semibold text-neutral-700">Band Height (mm)</Label>
+                            <Input
+                                type="number"
+                                value={selectedBand.height}
+                                onChange={(e) =>
+                                    onUpdateBand(selectedBand.id, {
+                                        height: Math.max(4, Number(e.target.value)),
+                                    })
+                                }
+                                className="h-8 text-xs"
+                            />
+                        </div>
+
+                        {selectedBand.type === 'masterData' && (
+                            <div className="space-y-1">
+                                <Label className="text-xs font-semibold text-neutral-700">
+                                    Data Source Binding
+                                </Label>
+                                <Select
+                                    value={selectedBand.dataSourceId || definition.dataSources[0]?.id || ''}
+                                    onValueChange={(dsId) =>
+                                        onUpdateBand(selectedBand.id, { dataSourceId: dsId })
+                                    }
                                 >
-                                    <Select.ItemText>{option}</Select.ItemText>
-                                    <Select.ItemIndicator>
-                                        <Check className="h-3 w-3" />
-                                    </Select.ItemIndicator>
-                                </Select.Item>
-                            ))}
-                        </Select.Viewport>
-                    </Select.Content>
-                </Select.Portal>
-            </Select.Root>
-        );
-    }
+                                    <SelectTrigger className="h-8 text-xs">
+                                        <SelectValue placeholder="Select Data Source" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {definition.dataSources.map((ds) => (
+                                            <SelectItem key={ds.id} value={ds.id}>
+                                                {ds.id} ({ds.sourceId})
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                        )}
 
-    return (
-        <input
-            defaultValue={String(property.value)}
-            onBlur={(event) => onChange(event.target.value)}
-            className="w-full rounded-sm bg-transparent px-1 py-0.5 text-neutral-800 outline-none focus:bg-white focus:ring-1 focus:ring-blue-400"
-        />
+                        <div className="text-xs text-neutral-500 pt-2 border-t">
+                            Contains <strong>{selectedBand.elements.length}</strong> elements.
+                        </div>
+                    </div>
+                ) : (
+                    /* 3. Page Properties */
+                    <div className="space-y-4">
+                        <div className="pb-2 border-b">
+                            <span className="text-xs font-bold text-neutral-800 uppercase tracking-wider">
+                                Page Settings
+                            </span>
+                            <span className="text-[10px] text-neutral-500 block">
+                                Paper dimensions, orientation and layout bounds
+                            </span>
+                        </div>
+
+                        <div className="space-y-1">
+                            <Label className="text-xs font-semibold text-neutral-700">Paper Size</Label>
+                            <Select
+                                value={definition.page?.size || 'A4'}
+                                onValueChange={(size) => onUpdatePage({ size })}
+                            >
+                                <SelectTrigger className="h-8 text-xs">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="A4">A4 (210 × 297 mm)</SelectItem>
+                                    <SelectItem value="Letter">Letter (216 × 279 mm)</SelectItem>
+                                    <SelectItem value="Legal">Legal (216 × 356 mm)</SelectItem>
+                                    <SelectItem value="A3">A3 (297 × 420 mm)</SelectItem>
+                                    <SelectItem value="A5">A5 (148 × 210 mm)</SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
+
+                        <div className="space-y-1">
+                            <Label className="text-xs font-semibold text-neutral-700">Orientation</Label>
+                            <Select
+                                value={definition.page?.orientation || 'portrait'}
+                                onValueChange={(orientation: any) => onUpdatePage({ orientation })}
+                            >
+                                <SelectTrigger className="h-8 text-xs">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="portrait">Portrait</SelectItem>
+                                    <SelectItem value="landscape">Landscape</SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
+
+                        {/* Margins */}
+                        <div className="space-y-2">
+                            <Label className="text-xs font-semibold text-neutral-700">Margins (mm)</Label>
+                            <div className="grid grid-cols-2 gap-2">
+                                <div className="space-y-1">
+                                    <Label className="text-[10px] text-neutral-500">Top</Label>
+                                    <Input
+                                        type="number"
+                                        value={definition.page?.margins?.top ?? 10}
+                                        onChange={(e) =>
+                                            onUpdatePage({
+                                                margins: {
+                                                    ...definition.page?.margins,
+                                                    top: Number(e.target.value),
+                                                    right: definition.page?.margins?.right ?? 10,
+                                                    bottom: definition.page?.margins?.bottom ?? 10,
+                                                    left: definition.page?.margins?.left ?? 10,
+                                                },
+                                            })
+                                        }
+                                        className="h-7 text-xs"
+                                    />
+                                </div>
+                                <div className="space-y-1">
+                                    <Label className="text-[10px] text-neutral-500">Right</Label>
+                                    <Input
+                                        type="number"
+                                        value={definition.page?.margins?.right ?? 10}
+                                        onChange={(e) =>
+                                            onUpdatePage({
+                                                margins: {
+                                                    ...definition.page?.margins,
+                                                    top: definition.page?.margins?.top ?? 10,
+                                                    right: Number(e.target.value),
+                                                    bottom: definition.page?.margins?.bottom ?? 10,
+                                                    left: definition.page?.margins?.left ?? 10,
+                                                },
+                                            })
+                                        }
+                                        className="h-7 text-xs"
+                                    />
+                                </div>
+                                <div className="space-y-1">
+                                    <Label className="text-[10px] text-neutral-500">Bottom</Label>
+                                    <Input
+                                        type="number"
+                                        value={definition.page?.margins?.bottom ?? 10}
+                                        onChange={(e) =>
+                                            onUpdatePage({
+                                                margins: {
+                                                    ...definition.page?.margins,
+                                                    top: definition.page?.margins?.top ?? 10,
+                                                    right: definition.page?.margins?.right ?? 10,
+                                                    bottom: Number(e.target.value),
+                                                    left: definition.page?.margins?.left ?? 10,
+                                                },
+                                            })
+                                        }
+                                        className="h-7 text-xs"
+                                    />
+                                </div>
+                                <div className="space-y-1">
+                                    <Label className="text-[10px] text-neutral-500">Left</Label>
+                                    <Input
+                                        type="number"
+                                        value={definition.page?.margins?.left ?? 10}
+                                        onChange={(e) =>
+                                            onUpdatePage({
+                                                margins: {
+                                                    ...definition.page?.margins,
+                                                    top: definition.page?.margins?.top ?? 10,
+                                                    right: definition.page?.margins?.right ?? 10,
+                                                    bottom: definition.page?.margins?.bottom ?? 10,
+                                                    left: Number(e.target.value),
+                                                },
+                                            })
+                                        }
+                                        className="h-7 text-xs"
+                                    />
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="space-y-1 pt-2 border-t">
+                            <Label className="text-xs font-semibold text-neutral-700">
+                                Max Data Rows Per Page
+                            </Label>
+                            <Input
+                                type="number"
+                                value={definition.page?.maxRowsPerPage ?? 20}
+                                onChange={(e) =>
+                                    onUpdatePage({ maxRowsPerPage: Number(e.target.value) })
+                                }
+                                className="h-8 text-xs"
+                            />
+                            <span className="text-[10px] text-neutral-400 block">
+                                Reduce rows per page if BE reports overflow.
+                            </span>
+                        </div>
+                    </div>
+                )}
+            </ScrollArea>
+        </div>
     );
 }

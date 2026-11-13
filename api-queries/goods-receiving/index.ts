@@ -315,7 +315,7 @@ export async function getGoodsReceivingList(
     }
 }
 
-export const useGetGoodsReceivingList = (props: GoodsReceivingFilter) => {
+export const useGetGoodsReceivingList = (props: GoodsReceivingFilter, options?: { enabled?: boolean }) => {
     const userType = useAuthUser.getState().user?.userType;
     return useQuery({
         queryKey: [
@@ -325,6 +325,7 @@ export const useGetGoodsReceivingList = (props: GoodsReceivingFilter) => {
             props,
         ],
         queryFn: async () => await getGoodsReceivingList(props),
+        enabled: options?.enabled ?? true,
     });
 };
 

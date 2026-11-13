@@ -20,16 +20,19 @@ import { PageLoader } from '@/components/custom-components/PageLoader';
 import { Input } from '@/components/ui/input';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import {
+    buildReportDateParams,
     type TransactionSummaryType,
     type FilterProps,
     getReports,
     useGetReports,
 } from '@/api-queries/loyalty/reports';
+import { getSignedPoints } from '@/api-queries/loyalty/transactions';
 import { type ColumnDef } from '@tanstack/react-table';
 import moment from 'moment';
 import TableDateFilter from '@/components/table/table-date-filter';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 
 const TransactionSummary = () => {
@@ -47,7 +50,10 @@ const TransactionSummary = () => {
         showClearButton,
         pagination,
         setPagination,
-    } = useTableFilters<FilterProps>(initialFilters);
+    } = useTableFilters<FilterProps & { fromDate: string; toDate: string }>(initialFilters);
+
+    // Timezone-aware boundaries so the selected day is not shifted by UTC.
+    const dateParams = buildReportDateParams(appliedFilters?.fromDate, appliedFilters?.toDate);
 
     const query = useGetReports({
         reportUrl: 'transactionSummary',
@@ -56,22 +62,23 @@ const TransactionSummary = () => {
             limit: pagination.pageSize,
             offset: pagination.pageIndex * pagination.pageSize,
             ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
-            ...(appliedFilters?.fromDate ? { fromDate: appliedFilters?.fromDate } : {}),
-            ...(appliedFilters?.toDate ? { toDate: appliedFilters?.toDate } : {}),
+            ...dateParams,
         },
     });
 
     const { data: reports, isLoading } = query;
     const totalRowCount = query?.data?.data?.count || 0;
+    const queryError = (query?.error as any)?.response?.data?.message || (query?.error as any)?.message || '';
 
+    // These are whole-period aggregate totals from the backend, not a sum of the visible page.
     const pointsComparisonReport = useGetReports({
         reportUrl: 'pointsComparison',
         label: 'POINTS_COMPARISON',
-        payload: {},
+        payload: dateParams,
     })?.data?.data?.rows;
 
-    const earn = Math.floor(pointsComparisonReport?.find((item) => item.type === 'EARN')?.totalPoints || 0);
-    const redeem = Math.floor(pointsComparisonReport?.find((item) => item.type === 'REDEEM')?.totalPoints || 0);
+    const earn = Math.floor(Number(pointsComparisonReport?.find((item) => item.type === 'EARN')?.totalPoints || 0));
+    const redeem = Math.floor(Number(pointsComparisonReport?.find((item) => item.type === 'REDEEM')?.totalPoints || 0));
 
     const columns: ColumnDef<TransactionSummaryType>[] = [
         {
@@ -85,7 +92,7 @@ const TransactionSummary = () => {
         },
         {
             accessorKey: 'transactionType',
-            header: 'Points',
+            header: 'Type / Date',
             cell: ({ row }) => {
                 const type = row.original.transactionType;
                 const date = row.original.transactionDate;
@@ -103,7 +110,7 @@ const TransactionSummary = () => {
                             {type}
                         </div>
                         <div className="flex items-center gap-2">
-                            <Calendar className="!h-4 !w-4" /> {date ? moment(date).format('Do MMM, YY') : 'N/A'}
+                            <Calendar className="!h-4 !w-4" /> {date ? moment(date).format('Do MMM, YY HH:mm') : 'N/A'}
                         </div>
                     </div>
                 );
@@ -161,10 +168,10 @@ const TransactionSummary = () => {
                 const loyaltyCard = row.original.debtorLoyaltyCardId
                     ? row.original.debtorLoyaltyCard
                     : row.original.customerLoyaltyCard;
-                const card = loyaltyCard.loyaltyCard;
-                const name = card.name;
-                const cardNumber = card.cardNumber;
-                const barcode = card.barcode || 'N/A';
+                const card = loyaltyCard?.loyaltyCard;
+                const name = card?.name;
+                const cardNumber = card?.cardNumber;
+                const barcode = card?.barcode || 'N/A';
 
                 return (
                     <div className="space-y-1">
@@ -189,7 +196,7 @@ const TransactionSummary = () => {
                 const loyaltyCard = row.original.debtorLoyaltyCardId
                     ? row.original.debtorLoyaltyCard
                     : row.original.customerLoyaltyCard;
-                const membership = loyaltyCard.membership;
+                const membership = loyaltyCard?.membership;
                 const name = membership?.name;
                 const code = membership?.code;
 
@@ -207,24 +214,25 @@ const TransactionSummary = () => {
             },
         },
         {
-            accessorKey: 'availablePoints',
+            accessorKey: 'points',
             header: 'Points',
             cell: ({ row }) => {
                 const loyaltyCard = row.original.debtorLoyaltyCardId
                     ? row.original.debtorLoyaltyCard
                     : row.original.customerLoyaltyCard;
-                const availablePoints = row.original.points;
-                const issueDate = loyaltyCard.issueDate;
-                const expiryDate = loyaltyCard.expiryDate;
-                const type = row.original.transactionType;
+                const absolutePoints = Math.abs(Number(row.original.points) || 0);
+                const signedPoints = getSignedPoints(row.original);
+                const issueDate = loyaltyCard?.issueDate;
+                const expiryDate = loyaltyCard?.expiryDate;
 
                 return (
                     <div className="space-y-1">
                         <div className="flex items-center gap-2">
-                            <div className="font-semibold">
-                                {type?.toLowerCase()?.includes('earn') ? 'Earned' : 'Redeemed'} :
+                            <div className="font-semibold">Points :</div>
+                            <div className="font-bold">{absolutePoints}</div>
+                            <div className={signedPoints < 0 ? 'text-red-600' : 'text-green-700'}>
+                                ({signedPoints > 0 ? `+${signedPoints}` : signedPoints})
                             </div>
-                            <div className="font-bold text-green-700">{availablePoints || '0.00'}</div>
                         </div>
                         <div className="flex items-center gap-2">
                             <div className="font-semibold">Issue Date :</div>
@@ -241,16 +249,20 @@ const TransactionSummary = () => {
     ];
 
     async function downloadCSV() {
-        getReports({
-            reportUrl: 'transactionSummary',
-            label: 'TRANSACTION_SUMMARY',
-            payload: {
-                isCsv: true,
-                ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
-                ...(appliedFilters?.fromDate ? { fromDate: appliedFilters?.fromDate } : {}),
-                ...(appliedFilters?.toDate ? { toDate: appliedFilters?.toDate } : {}),
-            },
-        });
+        try {
+            await getReports({
+                reportUrl: 'transactionSummary',
+                label: 'TRANSACTION_SUMMARY',
+                payload: {
+                    isCsv: true,
+                    ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+                    ...dateParams,
+                },
+            });
+        } catch (error: any) {
+            // Includes the backend's 10,000-transaction limit message.
+            toast.error(error?.message || 'Unable to download the report');
+        }
     }
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -268,6 +280,12 @@ const TransactionSummary = () => {
     return (
         <PageLoader isLoading={isLoading}>
             <div className="space-y-2 p-3">
+                {queryError && (
+                    <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                        {queryError}
+                    </div>
+                )}
+
                 <DataTable
                     query={query}
                     data={reports?.data?.rows || []}
@@ -285,7 +303,7 @@ const TransactionSummary = () => {
                                             <HandCoins className="h-5 w-5 text-green-600" />
                                         </div>
                                         <div>
-                                            <p className="text-xs font-semibold text-gray-500">Total Earned</p>
+                                            <p className="text-xs font-semibold text-gray-500">Total Earned (period)</p>
                                             <p className="text-base font-bold text-green-700">{earn} points</p>
                                         </div>
                                     </div>
@@ -297,7 +315,9 @@ const TransactionSummary = () => {
                                             <Gift className="h-5 w-5 text-red-600" />
                                         </div>
                                         <div>
-                                            <p className="text-xs font-semibold text-gray-500">Total Redeemed</p>
+                                            <p className="text-xs font-semibold text-gray-500">
+                                                Total Redeemed (period)
+                                            </p>
                                             <p className="text-base font-bold text-red-700">{redeem} points</p>
                                         </div>
                                     </div>
@@ -309,9 +329,9 @@ const TransactionSummary = () => {
                                         earn > redeem ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700',
                                     )}
                                 >
-                                    {earn > redeem
+                                    {earn > 0
                                         ? `${((redeem / earn) * 100).toFixed(2)}% redeemed`
-                                        : 'No redemptions yet'}
+                                        : 'No points activity for this period'}
                                 </Badge>
                             </div>
 
@@ -340,6 +360,12 @@ const TransactionSummary = () => {
                                     </Button>
                                 </div>
                             </div>
+
+                            <p className="text-[11px] text-gray-500">
+                                The summary above covers the selected period. The list below shows the current page
+                                only. Exports are limited to 10,000 transactions; choose a shorter period if the backend
+                                reports the limit was exceeded.
+                            </p>
                         </CardContent>
                     </Card>
                 </DataTable>

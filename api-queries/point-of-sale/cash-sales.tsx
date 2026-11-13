@@ -11,6 +11,7 @@ import { CompanyCreditor } from '@/types';
 import { SalesRepresentativeDetails } from '../sales-representatives';
 import { addToDBArray } from '@/offline/db';
 import { useAuthUser } from '@/stores/auth-user.store';
+import { withoutLoyaltyRedemption } from '@/api-queries/loyalty';
 import { CartItemPricingType } from '.';
 
 const validTimezones = moment.tz.names();
@@ -249,6 +250,8 @@ export const cartItemSchema = z.object({
 export const cashSalesBaseSchema = z.object({
     // Totals
     companyDebtorId: z.string().optional(),
+    // POS (B2C) customer the sale is attached to. Never part of the company scope headers.
+    customerId: z.string().optional(),
     representativeId: z.string().optional(),
     suspendedSaleId: z.string().optional(),
     totalPrice: z.number(),
@@ -279,6 +282,8 @@ export const cashSalesBaseSchema = z.object({
     voucherAmount: z.number().optional(),
     loyaltyCardNumber: z.string().optional(),
     loyaltyDiscountAmount: z.number().optional(),
+    // Whole points the cashier chose to redeem. The backend recalculates the value.
+    redeemPoints: z.number().int().nonnegative().optional(),
 
     promotionId: z.string().optional(),
     promotionName: z.string().optional(),
@@ -366,7 +371,8 @@ export const useCreateCashSales = (isOnline: boolean) => {
                 const offlineData = {
                     companyId,
                     userId,
-                    ...data,
+                    // Redemption is server-only; never queue a redemption value.
+                    ...withoutLoyaltyRedemption(data),
                     createdAt: new Date().toISOString(),
                 };
                 await addToDBArray(getMutateIDBKey(apiUrls.cashSales), offlineData);
@@ -383,6 +389,8 @@ export const useCreateCashSales = (isOnline: boolean) => {
             // offline stock lists are refreshed instead of showing a stale on-hand.
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.stocks)] });
             queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.stocks)] });
+            // Loyalty balances/history are backend-derived; refresh them after a sale.
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.loyalty)] });
             if (variables.suspendedSaleId) {
                 queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.suspendedSales)] });
             }

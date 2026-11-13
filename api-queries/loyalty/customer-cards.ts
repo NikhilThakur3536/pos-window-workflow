@@ -1,14 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { apiUrls, axiosInstance } from '..';
-import moment from 'moment-timezone';
 import { getApiKey } from '@/utils/helpers';
-import { CompanyCreditor } from '@/types';
 import { LoyaltyCardDetails } from './loyalty-cards';
 import { MembershipDetails } from './memberships';
 import { B2CCustomerDetails } from '../b2c-customers';
-
-const validTimezones = moment.tz.names();
 
 // --------------------------------------- CUSTOMER LOYALTY CARDS ---------------------------------------
 
@@ -19,6 +15,7 @@ export type FilterProps = {
     offset?: number;
     search?: string;
     status?: string;
+    customerId?: string;
 };
 
 export interface CustomerLoyaltyCardDetails {
@@ -37,8 +34,10 @@ export interface CustomerLoyaltyCardDetails {
     membership: MembershipDetails;
     availablePoints: number;
     issueDate: string;
-    expiryDate: string;
+    expiryDate: string | null;
     isExpired: boolean;
+    isNotYetActive?: boolean;
+    usable?: boolean;
 }
 
 export interface GetCustomerLoyaltyCardResponse {
@@ -60,10 +59,11 @@ export async function getCustomerLoyaltyCards(props: FilterProps): Promise<GetCu
     ).data;
 }
 
-export const useGetCustomerLoyaltyCards = (props: FilterProps) => {
+export const useGetCustomerLoyaltyCards = (props: FilterProps, options?: { enabled?: boolean }) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.loyalty.customerLoyaltyCards), props],
         queryFn: async () => await getCustomerLoyaltyCards(props),
+        enabled: options?.enabled ?? true,
     });
 };
 
@@ -87,33 +87,31 @@ export const useGetCustomerLoyaltyCardById = (id: string) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.loyalty.customerLoyaltyCards), id],
         queryFn: async () => await getCustomerLoyaltyCardById(id),
+        enabled: !!id,
     });
 };
 
 // Customer Loyalty Card Create
 
+// Note: availablePoints is never part of an assignment payload. New accounts start at zero
+// and points may only move through sales, returns or an authorised adjustment.
 export const customerLoyaltyCardBaseSchema = z.object({
     customerId: z.string().min(1, 'Customer is required'),
     loyaltyCardId: z.string().min(1, 'Card is required'),
     membershipId: z.string().min(1, 'Membership is required'),
-    availablePoints: z.number().optional(),
     issueDate: z.string().optional(),
-    expiryDate: z.string().optional(),
+    expiryDate: z.string().nullable().optional(),
+    status: z.enum(['ACTIVE', 'INACTIVE']).optional(),
 });
 
-export const customerLoyaltyCardCreateSchema = customerLoyaltyCardBaseSchema
-    .extend({
-        timezone: z.string(),
-    })
-    .refine((data) => validTimezones.includes(data.timezone), {
-        path: ['timezone'],
-        message: 'Invalid timezone',
-    });
+export const customerLoyaltyCardCreateSchema = customerLoyaltyCardBaseSchema;
 
 export type CustomerLoyaltyCardCreateSchema = z.infer<typeof customerLoyaltyCardCreateSchema>;
 
 export type MutateCustomerLoyaltyCardResponse = {
     success: boolean;
+    message?: string;
+    data?: CustomerLoyaltyCardDetails;
 };
 
 export async function createCustomerLoyaltyCard(
@@ -123,7 +121,7 @@ export async function createCustomerLoyaltyCard(
         await axiosInstance({
             url: apiUrls.loyalty.customerLoyaltyCards.create.url,
             method: apiUrls.loyalty.customerLoyaltyCards.create.method,
-            data,
+            data: stripUndefined(data),
         })
     ).data;
 }
@@ -134,12 +132,15 @@ export const useCreateCustomerLoyaltyCard = () => {
         mutationFn: createCustomerLoyaltyCard,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.loyalty.customerLoyaltyCards)] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.loyalty.loyaltyCards)] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.loyalty.loyaltyCards.eligible)] });
         },
     });
 };
 
 // Customer Loyalty Card Update
-
+// Holder and physical card identity cannot change through an ordinary edit, so both are
+// required by the payload but are rendered read-only in the UI.
 export const customerLoyaltyCardUpdateSchema = customerLoyaltyCardBaseSchema.extend({ id: z.string() });
 
 export type CustomerLoyaltyCardUpdateSchema = z.infer<typeof customerLoyaltyCardUpdateSchema>;
@@ -151,7 +152,7 @@ export async function updateCustomerLoyaltyCard(
         await axiosInstance({
             url: apiUrls.loyalty.customerLoyaltyCards.update.url,
             method: apiUrls.loyalty.customerLoyaltyCards.update.method,
-            data,
+            data: stripUndefined(data),
         })
     ).data;
 }
@@ -162,6 +163,8 @@ export const useUpdateCustomerLoyaltyCard = () => {
         mutationFn: updateCustomerLoyaltyCard,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.loyalty.customerLoyaltyCards)] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.loyalty.loyaltyCards)] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.loyalty.loyaltyCards.eligible)] });
         },
     });
 };
@@ -186,6 +189,13 @@ export const useRemoveCustomerLoyaltyCard = () => {
         mutationFn: removeCustomerLoyaltyCard,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.loyalty.customerLoyaltyCards)] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.loyalty.loyaltyCards)] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.loyalty.loyaltyCards.eligible)] });
         },
     });
 };
+
+/** Drops undefined keys so omitted optional dates are not sent at all. */
+export function stripUndefined<T extends Record<string, unknown>>(data: T): T {
+    return Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined)) as T;
+}

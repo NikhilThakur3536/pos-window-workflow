@@ -9,6 +9,7 @@ import { StockDetails } from '../../company/stock-details';
 import { SalesRepresentativeDetails } from '../../sales-representatives';
 import { addToDBArray } from '@/offline/db';
 import { useAuthUser } from '@/stores/auth-user.store';
+import { withoutLoyaltyRedemption } from '@/api-queries/loyalty';
 import { CartItemPricingType } from '..';
 
 const validTimezones = moment.tz.names();
@@ -283,6 +284,8 @@ export const accountSaleBaseSchema = z.object({
     goodsTotal: z.number().min(0, 'Goods total cannot be negative'),
     loyaltyCardNumber: z.string().optional(),
     loyaltyDiscountAmount: z.number().optional(),
+    // Whole points the cashier chose to redeem. The backend recalculates the value.
+    redeemPoints: z.number().int().nonnegative().optional(),
     discountAmount: z.number().min(0, 'Discount amount cannot be negative'),
     promotionId: z.string().optional(),
     promotionName: z.string().optional(),
@@ -339,7 +342,8 @@ export const useCreateAccountSale = (isOnline: boolean) => {
                 const offlineData = {
                     companyId,
                     userId,
-                    ...data,
+                    // Redemption is server-only; never queue a redemption value.
+                    ...withoutLoyaltyRedemption(data),
                     createdAt: new Date().toISOString(),
                 };
                 await addToDBArray(getMutateIDBKey(apiUrls.accountSales), offlineData);
@@ -353,6 +357,8 @@ export const useCreateAccountSale = (isOnline: boolean) => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.accountSales)] });
             queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.accountSales)] });
             queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.stocks)] });
+            // Loyalty balances/history are backend-derived; refresh them after a sale.
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.loyalty)] });
         },
         networkMode: 'always',
     });

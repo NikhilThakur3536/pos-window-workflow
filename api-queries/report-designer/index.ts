@@ -1,33 +1,30 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { axiosInstance, apiUrls } from '..';
 import { getApiKey } from '@/utils/helpers';
-import type {
-    DataFieldType,
-    DataTreeNode,
-    ObjectProperty,
-    PropertyValue,
-    ReportDesignerDocument,
-} from '@/modules/common/report-designer/report-designer.types';
+import { toast } from 'sonner';
 
 // ------------------------------- TYPES -----------------------------
 export type ReportTemplateStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED' | string;
 export type ReportVersionStatus = 'DRAFT' | 'PUBLISHED' | string;
-export type ExportFormat = 'pdf' | 'excel' | 'xlsx' | string;
+export type ExportFormat = 'pdf' | 'xlsx';
 export type FieldType = 'string' | 'number' | 'boolean' | 'date' | string;
-export type SortDirection = 'ASC' | 'DESC' | string;
+export type SortDirection = 'ASC' | 'DESC';
 
 export interface ReportDataSourceSummary {
-    id: string;
-    name?: string;
-    code?: string;
+    id: string; // Logical id returned by BE (e.g. "STOCK")
+    name: string; // Display label
     description?: string;
     [key: string]: any;
 }
 
 export interface ReportField {
-    id: string;
-    name?: string;
-    type?: FieldType;
+    id: string; // Field identifier
+    name: string; // Display label
+    type: FieldType;
+    nullable?: boolean;
+    sortable?: boolean;
+    filterable?: boolean;
+    aggregations?: string[];
     [key: string]: any;
 }
 
@@ -37,103 +34,116 @@ export interface ReportDataSourceDetail {
 }
 
 export interface ReportPageConfig {
-    size?: string;
-    orientation?: 'portrait' | 'landscape' | string;
-    margin?: {
-        top?: number;
-        right?: number;
-        bottom?: number;
-        left?: number;
+    size: 'A4' | 'Letter' | 'Legal' | string;
+    orientation: 'portrait' | 'landscape';
+    margins: {
+        top: number;
+        right: number;
+        bottom: number;
+        left: number;
     };
+    maxRowsPerPage?: number;
 }
 
 export interface ReportDefinitionDataSource {
-    id: string;
-    sourceId: string;
+    id: string; // Logical binding name inside template (e.g. "stock")
+    sourceId: string; // Logical source returned by BE (e.g. "STOCK")
 }
 
-export interface ReportElementStyle {
-    fontSize?: number;
-    bold?: boolean;
-    italic?: boolean;
-    alignment?: 'left' | 'center' | 'right' | string;
-    [key: string]: any;
+export interface ReportExpression {
+    type: 'function' | 'field' | 'literal';
+    name?: 'SUM' | 'AVG' | 'COUNT' | 'MIN' | 'MAX' | 'ROUND' | 'IF' | string;
+    field?: string;
+    value?: any;
+    args?: ReportExpression[];
 }
 
 export interface ReportElement {
     id: string;
-    type: 'text' | 'field' | 'table' | 'image' | 'line' | 'rectangle' | 'expression' | string;
-    field?: string;
-    expression?: string;
-    x?: number;
-    y?: number;
-    width?: number;
-    height?: number;
-    style?: ReportElementStyle;
-    visible?: boolean;
-    printable?: boolean;
+    type: 'text' | 'field' | 'table' | 'image' | 'line' | 'rectangle' | 'expression';
+    text?: string;
+    field?: string; // e.g. "stock.description"
+    expression?: ReportExpression;
+    x: number; // in mm
+    y: number; // in mm
+    width: number; // in mm
+    height: number; // in mm
+    fontSize?: number; // in pt
+    bold?: boolean;
+    italic?: boolean;
+    alignment?: 'left' | 'center' | 'right';
+    border?: boolean;
     wordWrap?: boolean;
-    autoWidth?: boolean;
-    canGrow?: boolean;
-    canShrink?: boolean;
-    hideZeros?: boolean;
+    visibility?: boolean;
+    printable?: boolean;
     displayFormat?: string;
+    imageData?: string; // embedded PNG/JPEG/WebP data URL (<750KB)
+    columns?: Array<{ id: string; header: string; field: string; width: number }>;
+    [key: string]: any;
+}
+
+export interface ReportBand {
+    id: string;
+    type:
+        | 'reportHeader'
+        | 'pageHeader'
+        | 'columnHeader'
+        | 'groupHeader'
+        | 'masterData'
+        | 'groupFooter'
+        | 'columnFooter'
+        | 'pageFooter'
+        | 'reportSummary';
+    height: number; // in mm
+    dataSourceId?: string; // e.g. "stock" for masterData
+    elements: ReportElement[];
     [key: string]: any;
 }
 
 export interface ReportFilter {
+    id: string;
     field: string;
-    operator: '=' | '!=' | '>' | '<' | '>=' | '<=' | 'IN' | 'NOT_IN' | 'CONTAINS' | 'BETWEEN' | 'IS_NULL' | 'IS_NOT_NULL' | string;
-    value?: any;
+    operator: string;
+    value: { parameter?: string; literal?: any } | any;
 }
 
 export interface ReportSort {
     field: string;
-    direction?: SortDirection;
+    direction: 'ASC' | 'DESC';
 }
 
 export interface ReportGroup {
     field: string;
-    direction?: SortDirection;
+    direction?: 'ASC' | 'DESC';
+}
+
+export interface ReportParameter {
+    id: string;
+    type: 'string' | 'number' | 'boolean' | 'date';
+    required: boolean;
+    defaultValue?: any;
 }
 
 export interface ReportDefinition {
-    schemaVersion?: number;
-    page?: ReportPageConfig;
-    dataSources?: ReportDefinitionDataSource[];
-    bands?: any[];
-    elements?: ReportElement[];
-    filters?: ReportFilter[];
-    sorting?: ReportSort[];
-    groups?: ReportGroup[];
-    parameters?: Record<string, any>;
-    [key: string]: any;
-}
-
-export interface ReportTemplate {
-    id: string;
-    companyId?: string;
-    domainId?: string;
-    name?: string;
-    code?: string;
-    description?: string;
-    status?: ReportTemplateStatus;
-    currentVersionId?: string;
-    publishedVersionId?: string;
-    createdBy?: string;
-    updatedBy?: string;
-    createdAt?: string;
-    updatedAt?: string;
+    schemaVersion: number;
+    page: ReportPageConfig;
+    dataSources: ReportDefinitionDataSource[];
+    bands: ReportBand[];
+    elements: ReportElement[];
+    filters: ReportFilter[];
+    sorting: ReportSort[];
+    groups: ReportGroup[];
+    parameters: ReportParameter[];
     [key: string]: any;
 }
 
 export interface ReportTemplateVersion {
     id: string;
     reportTemplateId?: string;
-    version?: number;
+    version: number;
     schemaVersion?: number;
-    definitionJson?: ReportDefinition;
-    status?: ReportVersionStatus;
+    definitionJson: ReportDefinition;
+    status: ReportVersionStatus;
     createdBy?: string;
     publishedBy?: string;
     createdAt?: string;
@@ -141,44 +151,112 @@ export interface ReportTemplateVersion {
     [key: string]: any;
 }
 
+export interface ReportTemplate {
+    id: string;
+    companyId?: string;
+    domainId?: string;
+    name: string;
+    code?: string;
+    description?: string;
+    status: ReportTemplateStatus;
+    currentVersionId?: string;
+    publishedVersionId?: string;
+    currentRevision?: number;
+    publishedRevision?: number;
+    currentVersion?: ReportTemplateVersion;
+    publishedVersion?: ReportTemplateVersion;
+    createdBy?: string;
+    updatedBy?: string;
+    createdAt?: string;
+    updatedAt?: string;
+    [key: string]: any;
+}
+
+export interface ReportTemplatePagination {
+    page: number;
+    pageSize: number;
+    total: number;
+    totalPages: number;
+}
+
 export type ReportTemplateFilterProps = {
     page?: number;
-    limit?: number;
+    pageSize?: number;
     search?: string;
     status?: ReportTemplateStatus;
-    sortBy?: string;
-    sortOrder?: 'ASC' | 'DESC';
+};
+
+export interface ReportCapabilities {
+    elementTypes: string[];
+    bandTypes: string[];
+    filterOperators: string[];
+    controlledFunctions: string[];
+    coordinateUnits: string[];
+    exportFormats: string[];
+    safetyLimits: {
+        maxDataSources: number;
+        minPreviewRows: number;
+        maxPreviewRows: number;
+        maxTotalRows: number;
+        maxTableColumns: number;
+        maxTemplateSizeBytes: number;
+        maxImageSizeBytes: number;
+    };
+}
+
+export const DEFAULT_CAPABILITIES: ReportCapabilities = {
+    elementTypes: ['text', 'field', 'table', 'image', 'line', 'rectangle', 'expression'],
+    bandTypes: [
+        'reportHeader',
+        'pageHeader',
+        'columnHeader',
+        'groupHeader',
+        'masterData',
+        'groupFooter',
+        'columnFooter',
+        'pageFooter',
+        'reportSummary',
+    ],
+    filterOperators: ['=', '!=', '>', '<', '>=', '<=', 'IN', 'NOT_IN', 'CONTAINS', 'BETWEEN', 'IS_NULL', 'IS_NOT_NULL'],
+    controlledFunctions: ['SUM', 'AVG', 'COUNT', 'MIN', 'MAX', 'ROUND', 'IF'],
+    coordinateUnits: ['mm', 'pt'],
+    exportFormats: ['pdf', 'xlsx'],
+    safetyLimits: {
+        maxDataSources: 8,
+        minPreviewRows: 1,
+        maxPreviewRows: 500,
+        maxTotalRows: 10000,
+        maxTableColumns: 50,
+        maxTemplateSizeBytes: 1048576,
+        maxImageSizeBytes: 768000,
+    },
 };
 
 // ---------- Responses ----------
 export interface ListDataSourcesResponse {
     success?: boolean;
-    dataSources?: ReportDataSourceSummary[];
-    data?: ReportDataSourceSummary[] | { dataSources?: ReportDataSourceSummary[] };
+    data: ReportDataSourceSummary[];
     message?: string;
 }
 
 export interface GetDataSourceResponse {
     success?: boolean;
-    dataSource?: ReportDataSourceSummary;
-    fields?: ReportField[];
-    data?: ReportDataSourceDetail;
+    data: ReportDataSourceDetail;
     message?: string;
 }
 
 export interface AvailableDataSourcesResponse {
     success?: boolean;
-    dataSources?: ReportDataSourceSummary[];
-    data?: { dataSources?: ReportDataSourceSummary[] };
+    data: { dataSources?: ReportDataSourceSummary[] } | ReportDataSourceSummary[];
     message?: string;
 }
 
 export interface GetTemplatesResponse {
     success?: boolean;
-    data?: ReportTemplate[] | {
-        count: number;
+    data?: {
         rows: ReportTemplate[];
-    };
+        pagination?: ReportTemplatePagination;
+    } | ReportTemplate[];
     message?: string;
 }
 
@@ -194,60 +272,109 @@ export interface GetTemplateResponse {
 export interface GetVersionsResponse {
     success?: boolean;
     data?: ReportTemplateVersion[] | {
-        count: number;
         rows: ReportTemplateVersion[];
+        count: number;
     };
     message?: string;
 }
 
+export interface ReportExecutionResult {
+    report?: {
+        id: string;
+        name: string;
+        versionId?: string;
+        mode?: 'DRAFT' | 'PUBLISHED';
+    };
+    definition?: ReportDefinition;
+    rows?: Record<string, any>[];
+    rendered?: {
+        pages?: any[];
+        bands?: any[];
+        totals?: Record<string, any>;
+    };
+    pagination?: {
+        totalRows: number;
+        hasMore: boolean;
+        limit?: number;
+        offset?: number;
+    };
+    limits?: Record<string, any>;
+}
+
 export interface PreviewExportResponse {
     success?: boolean;
-    data?: any;
+    data?: ReportExecutionResult;
     message?: string;
 }
 
+// --------------------------------------- CAPABILITIES ---------------------------------------
+export const getReportCapabilitiesFn = async (): Promise<ReportCapabilities> => {
+    try {
+        const response = await axiosInstance({
+            url: apiUrls.companyReports.capabilities.url,
+            method: apiUrls.companyReports.capabilities.method,
+        });
+        return response.data?.data ?? response.data ?? DEFAULT_CAPABILITIES;
+    } catch {
+        return DEFAULT_CAPABILITIES;
+    }
+};
+
+export const useReportCapabilities = () => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.companyReports.capabilities)],
+        queryFn: getReportCapabilitiesFn,
+        staleTime: 5 * 60_000,
+        placeholderData: DEFAULT_CAPABILITIES,
+    });
+};
+
 // --------------------------------------- LIST DATA SOURCES ---------------------------------------
 export const listReportDataSourcesFn = async (): Promise<ListDataSourcesResponse> => {
-    return (
-        await axiosInstance({
-            url: apiUrls.companyReports.listDataSources.url,
-            method: apiUrls.companyReports.listDataSources.method,
-        })
-    ).data;
+    const response = await axiosInstance({
+        url: apiUrls.companyReports.listDataSources.url,
+        method: apiUrls.companyReports.listDataSources.method,
+    });
+    const raw = response.data;
+    const items = Array.isArray(raw?.data) ? raw.data : Array.isArray(raw) ? raw : raw?.dataSources ?? [];
+    return { success: true, data: items };
 };
 
 export const useListReportDataSources = (enabled: boolean = true) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.companyReports.listDataSources)],
-        queryFn: () => listReportDataSourcesFn(),
+        queryFn: listReportDataSourcesFn,
         enabled,
+        staleTime: 60_000,
     });
 };
 
 // --------------------------------------- GET DATA SOURCE + FIELDS ---------------------------------------
-export const getReportDataSourceFn = async (
-    id: string
-): Promise<GetDataSourceResponse> => {
-    return (
-        await axiosInstance({
-            url: apiUrls.companyReports.getDataSource.url + id,
-            method: apiUrls.companyReports.getDataSource.method,
-        })
-    ).data;
+export const getReportDataSourceFn = async (id: string): Promise<GetDataSourceResponse> => {
+    const response = await axiosInstance({
+        url: apiUrls.companyReports.getDataSource.url + encodeURIComponent(id),
+        method: apiUrls.companyReports.getDataSource.method,
+    });
+    const raw = response.data?.data ?? response.data;
+    return {
+        success: true,
+        data: {
+            dataSource: raw?.dataSource ?? { id, name: id },
+            fields: Array.isArray(raw?.fields) ? raw.fields : [],
+        },
+    };
 };
 
-export const useGetReportDataSource = (
-    id?: string,
-    enabled: boolean = true
-) => {
+export const useGetReportDataSource = (id?: string, enabled: boolean = true) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.companyReports.getDataSource), id],
         queryFn: () => getReportDataSourceFn(id!),
         enabled: enabled && !!id,
+        staleTime: 60_000,
     });
 };
 
-// --------------------------------------- AVAILABLE CONNECTED SOURCES ---------------------------------------
+// --------------------------------------- AVAILABLE RELATED DATA SOURCES ---------------------------------------
 export interface AvailableDataSourcesPayload {
     selectedDataSources: string[];
 }
@@ -255,119 +382,36 @@ export interface AvailableDataSourcesPayload {
 export const getAvailableDataSourcesFn = async (
     data: AvailableDataSourcesPayload
 ): Promise<AvailableDataSourcesResponse> => {
-    return (
-        await axiosInstance({
-            url: apiUrls.companyReports.availableDataSources.url,
-            method: apiUrls.companyReports.availableDataSources.method,
-            data,
-        })
-    ).data;
+    const response = await axiosInstance({
+        url: apiUrls.companyReports.availableDataSources.url,
+        method: apiUrls.companyReports.availableDataSources.method,
+        data,
+    });
+    return response.data;
 };
 
 export const useGetAvailableDataSources = () => {
-    const {
-        isPending,
-        isSuccess,
-        error,
-        mutateAsync: getAvailableDataSourcesMutation,
-    } = useMutation({
+    return useMutation({
         mutationFn: getAvailableDataSourcesFn,
-        onSuccess: (response) => {
-            console.log('Successfully fetched available data sources');
-            return response;
-        },
-        onError: (error) => {
-            console.log('error fetching available data sources');
-            return error.message;
-        },
     });
-
-    return {
-        getAvailableDataSourcesMutation,
-        error,
-        isPending,
-        isSuccess,
-    };
 };
-
-// --------------------------------------- REPORT DATA TREE ---------------------------------------
-/** Maps a backend field type to the designer's DataFieldType. */
-function mapReportFieldType(type?: string): DataFieldType {
-    const value = (type ?? '').toLowerCase();
-    if (value.includes('curren') || value.includes('money') || value.includes('decimal')) return 'currency';
-    if (
-        value.includes('int') ||
-        value.includes('num') ||
-        value.includes('double') ||
-        value.includes('float') ||
-        value.includes('real')
-    ) {
-        return 'number';
-    }
-    if (value.includes('bool')) return 'boolean';
-    if (value.includes('date') || value.includes('time')) return 'date';
-    return 'string';
-}
-
-/**
- * Builds the Data Tree panel content from the real report data-sources API:
- * every listed data source becomes a table node, each field a child node.
- */
-export const buildReportDataTreeFn = async (): Promise<DataTreeNode[]> => {
-    const listResp = await listReportDataSourcesFn();
-    const sources =
-        listResp?.dataSources ??
-        (Array.isArray(listResp?.data) ? listResp.data : listResp?.data?.dataSources) ??
-        [];
-
-    const nodes: DataTreeNode[] = [];
-    for (const source of sources) {
-        const id = source.id ?? source.code ?? source.name;
-        if (!id) continue;
-
-        let fields: ReportField[] = [];
-        try {
-            const detailResp = await getReportDataSourceFn(id as string);
-            const detail: ReportDataSourceDetail | undefined = detailResp?.data;
-            fields = detail?.fields ?? detailResp?.fields ?? [];
-        } catch {
-            fields = [];
-        }
-
-        nodes.push({
-            id: id as string,
-            label: source.name ?? source.code ?? (id as string),
-            type: 'table',
-            children: (fields ?? []).map((field) => ({
-                id: (field.id ?? field.name ?? '') as string,
-                label: (field.name ?? field.id ?? '') as string,
-                type: mapReportFieldType(field.type),
-            })),
-        });
-    }
-    return nodes;
-};
-
-export const useReportDataTree = (enabled: boolean = true) =>
-    useQuery({
-        queryKey: ['report-data-tree'],
-        queryFn: buildReportDataTreeFn,
-        enabled,
-        retry: false,
-        staleTime: 60_000,
-    });
 
 // --------------------------------------- LIST TEMPLATES ---------------------------------------
 export const listReportTemplatesFn = async (
     props?: ReportTemplateFilterProps
 ): Promise<GetTemplatesResponse> => {
-    return (
-        await axiosInstance({
-            url: apiUrls.companyReports.listTemplates.url,
-            method: apiUrls.companyReports.listTemplates.method,
-            params: props,
-        })
-    ).data;
+    const params = {
+        page: props?.page ?? 1,
+        pageSize: props?.pageSize ?? 25,
+        ...(props?.search ? { search: props.search } : {}),
+        ...(props?.status ? { status: props.status } : {}),
+    };
+    const response = await axiosInstance({
+        url: apiUrls.companyReports.listTemplates.url,
+        method: apiUrls.companyReports.listTemplates.method,
+        params,
+    });
+    return response.data;
 };
 
 export const useListReportTemplates = (
@@ -386,8 +430,7 @@ export interface CreateReportTemplatePayload {
     name: string;
     code?: string;
     description?: string;
-    definitionJson?: ReportDefinition;
-    status?: ReportTemplateStatus;
+    definitionJson: ReportDefinition;
 }
 
 export interface CreateReportTemplateResponse {
@@ -399,60 +442,47 @@ export interface CreateReportTemplateResponse {
 export const createReportTemplateFn = async (
     data: CreateReportTemplatePayload
 ): Promise<CreateReportTemplateResponse> => {
-    return (
-        await axiosInstance({
-            url: apiUrls.companyReports.createTemplate.url,
-            method: apiUrls.companyReports.createTemplate.method,
-            data,
-        })
-    ).data;
+    const response = await axiosInstance({
+        url: apiUrls.companyReports.createTemplate.url,
+        method: apiUrls.companyReports.createTemplate.method,
+        data,
+    });
+    return response.data;
 };
 
 export const useCreateReportTemplate = () => {
-    const {
-        isPending,
-        isSuccess,
-        error,
-        mutateAsync: createReportTemplateMutation,
-    } = useMutation({
+    const queryClient = useQueryClient();
+    return useMutation({
         mutationFn: createReportTemplateFn,
-        onSuccess: (response) => {
-            console.log('Successfully Created Report Template');
-            return response?.data;
-        },
-        onError: (error) => {
-            console.log('error during report template creation');
-            return error.message;
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.companyReports.listTemplates)] });
         },
     });
-
-    return {
-        createReportTemplateMutation,
-        error,
-        isPending,
-        isSuccess,
-    };
 };
 
 // --------------------------------------- GET TEMPLATE ---------------------------------------
 export const getReportTemplateFn = async (
-    id: string
+    id: string,
+    mode?: 'DRAFT' | 'PUBLISHED'
 ): Promise<GetTemplateResponse> => {
-    return (
-        await axiosInstance({
-            url: apiUrls.companyReports.getTemplate.url + id,
-            method: apiUrls.companyReports.getTemplate.method,
-        })
-    ).data;
+    const url = `${apiUrls.companyReports.getTemplate.url}${encodeURIComponent(id)}${
+        mode ? `?mode=${mode}` : ''
+    }`;
+    const response = await axiosInstance({
+        url,
+        method: apiUrls.companyReports.getTemplate.method,
+    });
+    return response.data;
 };
 
 export const useGetReportTemplate = (
     id?: string,
+    mode?: 'DRAFT' | 'PUBLISHED',
     enabled: boolean = true
 ) => {
     return useQuery({
-        queryKey: [getApiKey(apiUrls.companyReports.getTemplate), id],
-        queryFn: () => getReportTemplateFn(id!),
+        queryKey: [getApiKey(apiUrls.companyReports.getTemplate), id, mode],
+        queryFn: () => getReportTemplateFn(id!, mode),
         enabled: enabled && !!id,
     });
 };
@@ -460,118 +490,69 @@ export const useGetReportTemplate = (
 // --------------------------------------- UPDATE TEMPLATE ---------------------------------------
 export interface UpdateReportTemplatePayload {
     templateId: string;
-    name?: string;
-    code?: string;
+    name: string;
     description?: string;
-    definitionJson?: ReportDefinition;
-    status?: ReportTemplateStatus;
-}
-
-export interface UpdateReportTemplateResponse {
-    success?: boolean;
-    data?: ReportTemplate;
-    message?: string;
+    expectedCurrentVersionId?: string;
+    definitionJson: ReportDefinition;
 }
 
 export const updateReportTemplateFn = async (
     data: UpdateReportTemplatePayload
-): Promise<UpdateReportTemplateResponse> => {
+): Promise<GetTemplateResponse> => {
     const { templateId, ...payload } = data;
-    return (
-        await axiosInstance({
-            url: apiUrls.companyReports.updateTemplate.url + templateId,
-            method: apiUrls.companyReports.updateTemplate.method,
-            data: payload,
-        })
-    ).data;
+    const response = await axiosInstance({
+        url: apiUrls.companyReports.updateTemplate.url + encodeURIComponent(templateId),
+        method: apiUrls.companyReports.updateTemplate.method,
+        data: payload,
+    });
+    return response.data;
 };
 
 export const useUpdateReportTemplate = () => {
-    const {
-        isPending,
-        isSuccess,
-        error,
-        mutateAsync: updateReportTemplateMutation,
-    } = useMutation({
+    const queryClient = useQueryClient();
+    return useMutation({
         mutationFn: updateReportTemplateFn,
-        onSuccess: (response) => {
-            console.log('Successfully Updated Report Template');
-            return response?.data;
-        },
-        onError: (error) => {
-            console.log('error during report template update');
-            return error.message;
+        onSuccess: (data, variables) => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.companyReports.listTemplates)] });
+            queryClient.invalidateQueries({
+                queryKey: [getApiKey(apiUrls.companyReports.getTemplate), variables.templateId],
+            });
+            queryClient.invalidateQueries({
+                queryKey: [getApiKey(apiUrls.companyReports.listVersions), variables.templateId],
+            });
         },
     });
-
-    return {
-        updateReportTemplateMutation,
-        error,
-        isPending,
-        isSuccess,
-    };
 };
 
 // --------------------------------------- DELETE TEMPLATE ---------------------------------------
-export interface DeleteReportTemplateResponse {
-    success?: boolean;
-    data?: any;
-    message?: string;
-}
-
-export const deleteReportTemplateFn = async (
-    id: string
-): Promise<DeleteReportTemplateResponse> => {
-    return (
-        await axiosInstance({
-            url: apiUrls.companyReports.deleteTemplate.url + id,
-            method: apiUrls.companyReports.deleteTemplate.method,
-        })
-    ).data;
+export const deleteReportTemplateFn = async (id: string) => {
+    const response = await axiosInstance({
+        url: apiUrls.companyReports.deleteTemplate.url + encodeURIComponent(id),
+        method: apiUrls.companyReports.deleteTemplate.method,
+    });
+    return response.data;
 };
 
 export const useDeleteReportTemplate = () => {
-    const {
-        isPending,
-        isSuccess,
-        error,
-        mutateAsync: deleteReportTemplateMutation,
-    } = useMutation({
+    const queryClient = useQueryClient();
+    return useMutation({
         mutationFn: deleteReportTemplateFn,
-        onSuccess: (response) => {
-            console.log('Successfully Deleted Report Template');
-            return response?.data;
-        },
-        onError: (error) => {
-            console.log('error during report template deletion');
-            return error.message;
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.companyReports.listTemplates)] });
         },
     });
-
-    return {
-        deleteReportTemplateMutation,
-        error,
-        isPending,
-        isSuccess,
-    };
 };
 
 // --------------------------------------- VERSION HISTORY ---------------------------------------
-export const listReportTemplateVersionsFn = async (
-    id: string
-): Promise<GetVersionsResponse> => {
-    return (
-        await axiosInstance({
-            url: apiUrls.companyReports.listVersions.url + id + '/versions',
-            method: apiUrls.companyReports.listVersions.method,
-        })
-    ).data;
+export const listReportTemplateVersionsFn = async (id: string): Promise<GetVersionsResponse> => {
+    const response = await axiosInstance({
+        url: `${apiUrls.companyReports.listVersions.url}${encodeURIComponent(id)}/versions`,
+        method: apiUrls.companyReports.listVersions.method,
+    });
+    return response.data;
 };
 
-export const useListReportTemplateVersions = (
-    id?: string,
-    enabled: boolean = true
-) => {
+export const useListReportTemplateVersions = (id?: string, enabled: boolean = true) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.companyReports.listVersions), id],
         queryFn: () => listReportTemplateVersionsFn(id!),
@@ -582,306 +563,348 @@ export const useListReportTemplateVersions = (
 // --------------------------------------- PUBLISH ---------------------------------------
 export interface PublishReportTemplatePayload {
     templateId: string;
-    versionId?: string;
+    versionId: string;
+    expectedCurrentVersionId: string;
 }
 
 export const publishReportTemplateFn = async (
     data: PublishReportTemplatePayload
 ): Promise<GetTemplateResponse> => {
     const { templateId, ...payload } = data;
-    return (
-        await axiosInstance({
-            url: apiUrls.companyReports.publishTemplate.url + templateId + '/publish',
-            method: apiUrls.companyReports.publishTemplate.method,
-            data: payload,
-        })
-    ).data;
+    const response = await axiosInstance({
+        url: `${apiUrls.companyReports.publishTemplate.url}${encodeURIComponent(templateId)}/publish`,
+        method: apiUrls.companyReports.publishTemplate.method,
+        data: payload,
+    });
+    return response.data;
 };
 
 export const usePublishReportTemplate = () => {
-    const {
-        isPending,
-        isSuccess,
-        error,
-        mutateAsync: publishReportTemplateMutation,
-    } = useMutation({
+    const queryClient = useQueryClient();
+    return useMutation({
         mutationFn: publishReportTemplateFn,
-        onSuccess: (response) => {
-            console.log('Successfully Published Report Template');
-            return response?.data;
-        },
-        onError: (error) => {
-            console.log('error during publish report template');
-            return error.message;
+        onSuccess: (_, variables) => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.companyReports.listTemplates)] });
+            queryClient.invalidateQueries({
+                queryKey: [getApiKey(apiUrls.companyReports.getTemplate), variables.templateId],
+            });
+            queryClient.invalidateQueries({
+                queryKey: [getApiKey(apiUrls.companyReports.listVersions), variables.templateId],
+            });
         },
     });
-
-    return {
-        publishReportTemplateMutation,
-        error,
-        isPending,
-        isSuccess,
-    };
 };
 
 // --------------------------------------- ROLLBACK ---------------------------------------
 export interface RollbackReportTemplatePayload {
     templateId: string;
     versionId: string;
+    expectedCurrentVersionId: string;
 }
 
 export const rollbackReportTemplateFn = async (
     data: RollbackReportTemplatePayload
 ): Promise<GetTemplateResponse> => {
     const { templateId, ...payload } = data;
-    return (
-        await axiosInstance({
-            url: apiUrls.companyReports.rollbackTemplate.url + templateId + '/rollback',
-            method: apiUrls.companyReports.rollbackTemplate.method,
-            data: payload,
-        })
-    ).data;
+    const response = await axiosInstance({
+        url: `${apiUrls.companyReports.rollbackTemplate.url}${encodeURIComponent(templateId)}/rollback`,
+        method: apiUrls.companyReports.rollbackTemplate.method,
+        data: payload,
+    });
+    return response.data;
 };
 
 export const useRollbackReportTemplate = () => {
-    const {
-        isPending,
-        isSuccess,
-        error,
-        mutateAsync: rollbackReportTemplateMutation,
-    } = useMutation({
+    const queryClient = useQueryClient();
+    return useMutation({
         mutationFn: rollbackReportTemplateFn,
-        onSuccess: (response) => {
-            console.log('Successfully Rolled Back Report Template');
-            return response?.data;
-        },
-        onError: (error) => {
-            console.log('error during rollback report template');
-            return error.message;
+        onSuccess: (_, variables) => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.companyReports.listTemplates)] });
+            queryClient.invalidateQueries({
+                queryKey: [getApiKey(apiUrls.companyReports.getTemplate), variables.templateId],
+            });
+            queryClient.invalidateQueries({
+                queryKey: [getApiKey(apiUrls.companyReports.listVersions), variables.templateId],
+            });
         },
     });
-
-    return {
-        rollbackReportTemplateMutation,
-        error,
-        isPending,
-        isSuccess,
-    };
 };
 
-// --------------------------------------- PREVIEW ---------------------------------------
+// --------------------------------------- DESIGNER PREVIEW (BEFORE SAVING) ---------------------------------------
+export interface DesignerPreviewPayload {
+    definitionJson: ReportDefinition;
+    parameters?: Record<string, any>;
+    limit?: number;
+    offset?: number;
+}
+
+export const designerPreviewFn = async (
+    data: DesignerPreviewPayload
+): Promise<PreviewExportResponse> => {
+    const response = await axiosInstance({
+        url: apiUrls.companyReports.designerPreview.url,
+        method: apiUrls.companyReports.designerPreview.method,
+        data,
+    });
+    return response.data;
+};
+
+export const useDesignerPreview = () => {
+    return useMutation({
+        mutationFn: designerPreviewFn,
+    });
+};
+
+// --------------------------------------- PREVIEW SAVED DRAFT OR PUBLISHED REPORT ---------------------------------------
 export interface PreviewReportTemplatePayload {
     templateId: string;
-    filters?: Record<string, any>;
+    mode?: 'DRAFT' | 'PUBLISHED';
     parameters?: Record<string, any>;
-    versionId?: string;
+    filters?: Record<string, any>;
+    limit?: number;
+    offset?: number;
 }
 
 export const previewReportTemplateFn = async (
     data: PreviewReportTemplatePayload
 ): Promise<PreviewExportResponse> => {
     const { templateId, ...payload } = data;
-    return (
-        await axiosInstance({
-            url: apiUrls.companyReports.previewTemplate.url + templateId + '/preview',
-            method: apiUrls.companyReports.previewTemplate.method,
-            data: payload,
-        })
-    ).data;
+    const response = await axiosInstance({
+        url: `${apiUrls.companyReports.previewTemplate.url}${encodeURIComponent(templateId)}/preview`,
+        method: apiUrls.companyReports.previewTemplate.method,
+        data: payload,
+    });
+    return response.data;
 };
 
 export const usePreviewReportTemplate = () => {
-    const {
-        isPending,
-        isSuccess,
-        error,
-        mutateAsync: previewReportTemplateMutation,
-    } = useMutation({
+    return useMutation({
         mutationFn: previewReportTemplateFn,
-        onSuccess: (response) => {
-            console.log('Successfully Previewed Report Template');
-            return response?.data;
-        },
-        onError: (error) => {
-            console.log('error during preview report template');
-            return error.message;
-        },
     });
-
-    return {
-        previewReportTemplateMutation,
-        error,
-        isPending,
-        isSuccess,
-    };
 };
 
-// --------------------------------------- EXPORT ---------------------------------------
-export interface ExportReportTemplatePayload {
+// --------------------------------------- RUN PUBLISHED REPORT ---------------------------------------
+export interface RunReportTemplatePayload {
     templateId: string;
-    format: ExportFormat;
-    filters?: Record<string, any>;
     parameters?: Record<string, any>;
-    versionId?: string;
+    filters?: Record<string, any>;
+    limit?: number;
+    offset?: number;
 }
 
-export const exportReportTemplateFn = async (
-    data: ExportReportTemplatePayload
+export const runReportTemplateFn = async (
+    data: RunReportTemplatePayload
 ): Promise<PreviewExportResponse> => {
     const { templateId, ...payload } = data;
-    return (
-        await axiosInstance({
-            url: apiUrls.companyReports.exportTemplate.url + templateId + '/export',
-            method: apiUrls.companyReports.exportTemplate.method,
-            data: payload,
-            // responseType: 'blob', // uncomment if backend returns binary file
-        })
-    ).data;
+    const response = await axiosInstance({
+        url: `${apiUrls.companyReports.runTemplate.url}${encodeURIComponent(templateId)}/run`,
+        method: apiUrls.companyReports.runTemplate.method,
+        data: payload,
+    });
+    return response.data;
 };
 
-export const useExportReportTemplate = () => {
-    const {
-        isPending,
-        isSuccess,
-        error,
-        mutateAsync: exportReportTemplateMutation,
-    } = useMutation({
-        mutationFn: exportReportTemplateFn,
-        onSuccess: (response) => {
-            console.log('Successfully Exported Report Template');
-            return response?.data;
-        },
-        onError: (error) => {
-            console.log('error during export report template');
-            return error.message;
-        },
+export const useRunReportTemplate = () => {
+    return useMutation({
+        mutationFn: runReportTemplateFn,
     });
+};
+
+// --------------------------------------- EXPORT FILE DOWNLOAD HELPER ---------------------------------------
+export interface ExportReportOptions {
+    templateId: string;
+    format: 'pdf' | 'xlsx';
+    parameters?: Record<string, any>;
+    filters?: Record<string, any>;
+    mode?: 'DRAFT' | 'PUBLISHED';
+    fileName?: string;
+}
+
+export const downloadReportExport = async ({
+    templateId,
+    format,
+    parameters,
+    filters,
+    mode,
+    fileName,
+}: ExportReportOptions): Promise<void> => {
+    try {
+        const response = await axiosInstance({
+            url: `${apiUrls.companyReports.exportTemplate.url}${encodeURIComponent(templateId)}/export`,
+            method: 'POST',
+            data: {
+                format,
+                parameters: parameters ?? {},
+                filters: filters ?? {},
+                ...(mode ? { mode } : {}),
+            },
+            responseType: 'blob',
+        });
+
+        // If backend returned a JSON error inside the blob
+        const contentType = String(response.headers?.['content-type'] || '');
+        if (contentType.includes('application/json')) {
+            const text = await (response.data as Blob).text();
+            let parsed = { message: 'Export failed' };
+            try {
+                parsed = JSON.parse(text);
+            } catch {}
+            throw new Error(parsed.message || 'Export failed');
+        }
+
+        let resolvedFileName = fileName || `Report-${Date.now()}.${format === 'xlsx' ? 'xlsx' : 'pdf'}`;
+        const disposition = response.headers?.['content-disposition'];
+        if (disposition && disposition.includes('filename=')) {
+            const match = disposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/);
+            if (match && match[1]) {
+                resolvedFileName = match[1].replace(/['"]/g, '');
+            }
+        }
+
+        const blob = new Blob([response.data], {
+            type: format === 'xlsx'
+                ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+                : 'application/pdf',
+        });
+        const blobUrl = window.URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = blobUrl;
+        link.setAttribute('download', resolvedFileName);
+        document.body.appendChild(link);
+        link.click();
+        link.parentNode?.removeChild(link);
+        window.URL.revokeObjectURL(blobUrl);
+    } catch (error: any) {
+        if (error?.response?.data instanceof Blob) {
+            try {
+                const text = await error.response.data.text();
+                const json = JSON.parse(text);
+                toast.error(json.message || json.error || 'Failed to export report');
+                return;
+            } catch {}
+        }
+        toast.error(error.message || 'Failed to export report');
+        throw error;
+    }
+};
+
+// --------------------------------------- DEFAULT DEFINITION FACTORY ---------------------------------------
+export function createBlankReportDefinition(primarySource?: {
+    id: string;
+    sourceId: string;
+    name?: string;
+    fields?: ReportField[];
+}): ReportDefinition {
+    const bindingId = primarySource?.id || 'stock';
+    const sourceId = primarySource?.sourceId || 'STOCK';
+    const title = primarySource?.name ? `${primarySource.name} Listing` : 'Stock Listing';
+
+    const bands: ReportBand[] = [
+        {
+            id: 'title',
+            type: 'reportHeader',
+            height: 15,
+            elements: [
+                {
+                    id: 'titleText',
+                    type: 'text',
+                    text: title,
+                    x: 0,
+                    y: 0,
+                    width: 180,
+                    height: 10,
+                    fontSize: 16,
+                    bold: true,
+                    alignment: 'left',
+                },
+            ],
+        },
+        {
+            id: 'columns',
+            type: 'columnHeader',
+            height: 8,
+            elements: [
+                {
+                    id: 'colHeading1',
+                    type: 'text',
+                    text: 'Description',
+                    x: 0,
+                    y: 0,
+                    width: 180,
+                    height: 7,
+                    bold: true,
+                },
+            ],
+        },
+        {
+            id: 'rows',
+            type: 'masterData',
+            dataSourceId: bindingId,
+            height: 8,
+            elements: [
+                {
+                    id: 'rowField1',
+                    type: 'field',
+                    field: `${bindingId}.description`,
+                    x: 0,
+                    y: 0,
+                    width: 180,
+                    height: 7,
+                    wordWrap: true,
+                },
+            ],
+        },
+        {
+            id: 'summary',
+            type: 'reportSummary',
+            height: 10,
+            elements: [
+                {
+                    id: 'countExpr',
+                    type: 'expression',
+                    expression: {
+                        type: 'function',
+                        name: 'COUNT',
+                        args: [
+                            {
+                                type: 'field',
+                                field: `${bindingId}.description`,
+                            },
+                        ],
+                    },
+                    x: 0,
+                    y: 0,
+                    width: 50,
+                    height: 8,
+                },
+            ],
+        },
+    ];
 
     return {
-        exportReportTemplateMutation,
-        error,
-        isPending,
-        isSuccess,
+        schemaVersion: 1,
+        page: {
+            size: 'A4',
+            orientation: 'portrait',
+            margins: {
+                top: 10,
+                right: 10,
+                bottom: 10,
+                left: 10,
+            },
+            maxRowsPerPage: 20,
+        },
+        dataSources: [
+            {
+                id: bindingId,
+                sourceId: sourceId,
+            },
+        ],
+        bands,
+        elements: [],
+        filters: [],
+        sorting: [],
+        groups: [],
+        parameters: [],
     };
-};
-
-// --------------------------------------- REPORT DESIGNER DOCUMENT ---------------------------------------
-const REPORT_DESIGNER_KEY = 'report-designer';
-
-/** Loads the full designer document: report tree, data tree, canvas + inspector state. */
-export const useReportDesignerDocument = (reportId: string) =>
-    useQuery({
-        queryKey: [REPORT_DESIGNER_KEY, reportId],
-        queryFn: async () => {
-            const { data } = await axiosInstance.get<ReportDesignerDocument>(
-                apiUrls.companyReports.designerDocument.url + reportId,
-            );
-            return data;
-        },
-        enabled: !!reportId,
-        staleTime: 30_000,
-    });
-
-// --------------------------------------- SELECT OBJECT ---------------------------------------
-/** Selecting a node in the Report Tree / Canvas swaps the Object Inspector contents. */
-export const useSelectReportObject = (reportId: string) => {
-    const queryClient = useQueryClient();
-
-    return useMutation({
-        mutationFn: async (objectId: string) => {
-            const { data } = await axiosInstance.post<{
-                objectId: string;
-                properties: ObjectProperty[];
-            }>(
-                apiUrls.companyReports.designerSelectObject.url +
-                    reportId +
-                    '/objects/' +
-                    objectId +
-                    '/select',
-            );
-            return data;
-        },
-        onSuccess: (data) => {
-            queryClient.setQueryData<ReportDesignerDocument | undefined>(
-                [REPORT_DESIGNER_KEY, reportId],
-                (previous) =>
-                    previous && {
-                        ...previous,
-                        selectedObjectId: data.objectId,
-                        objectInspector: {
-                            ...previous.objectInspector,
-                            [data.objectId]: data.properties,
-                        },
-                    },
-            );
-        },
-    });
-};
-
-// --------------------------------------- UPDATE OBJECT PROPERTY ---------------------------------------
-/** Edits a single property from the Object Inspector grid (optimistic update). */
-export const useUpdateObjectProperty = (reportId: string) => {
-    const queryClient = useQueryClient();
-
-    return useMutation({
-        mutationFn: async ({
-            objectId,
-            propertyId,
-            value,
-        }: {
-            objectId: string;
-            propertyId: string;
-            value: PropertyValue;
-        }) => {
-            const { data } = await axiosInstance.patch<{ property: ObjectProperty }>(
-                apiUrls.companyReports.designerUpdateProperty.url +
-                    reportId +
-                    '/objects/' +
-                    objectId +
-                    '/properties',
-                { propertyId, value },
-            );
-            return data;
-        },
-        onMutate: async ({ objectId, propertyId, value }) => {
-            await queryClient.cancelQueries({ queryKey: [REPORT_DESIGNER_KEY, reportId] });
-            const previous = queryClient.getQueryData<ReportDesignerDocument>([
-                REPORT_DESIGNER_KEY,
-                reportId,
-            ]);
-
-            queryClient.setQueryData<ReportDesignerDocument | undefined>(
-                [REPORT_DESIGNER_KEY, reportId],
-                (doc) =>
-                    doc && {
-                        ...doc,
-                        objectInspector: {
-                            ...doc.objectInspector,
-                            [objectId]: doc.objectInspector[objectId]?.map((prop) =>
-                                prop.id === propertyId ? { ...prop, value } : prop,
-                            ),
-                        },
-                    },
-            );
-
-            return { previous };
-        },
-        onError: (_error, _variables, context) => {
-            if (context?.previous) {
-                queryClient.setQueryData([REPORT_DESIGNER_KEY, reportId], context.previous);
-            }
-        },
-    });
-};
-
-// --------------------------------------- SAVE REPORT DESIGNER ---------------------------------------
-/** Persists the whole document (toolbar "Save"). */
-export const useSaveReportDesigner = (reportId: string) =>
-    useMutation({
-        mutationFn: async () => {
-            const { data } = await axiosInstance.post(
-                apiUrls.companyReports.designerSave.url + reportId + '/save',
-            );
-            return data;
-        },
-    });
+}

@@ -348,6 +348,10 @@ export const SYSTEM_MODULES = {
             ASSET_EVENTS: { code: '90220' },
         },
     },
+    REPORTS: {
+        code: '70500',
+        REPORT_DESIGNER: { code: '70510' },
+    },
 } as const;
 
 export const COLOR_CODES_FOR_INVOICE_FORMS = {

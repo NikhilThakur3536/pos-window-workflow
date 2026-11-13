@@ -1,248 +1,413 @@
 'use client';
 
 import * as React from 'react';
+import { useRouter } from 'next/router';
 import {
-    FilePlus,
-    FolderOpen,
+    ArrowLeft,
     Save,
-    SaveAll,
-    Printer,
-    Search,
-    Scissors,
-    Copy,
-    ClipboardPaste,
+    Play,
+    CheckCircle2,
+    History,
+    FileSpreadsheet,
+    FileText,
     Undo2,
     Redo2,
-    Grid3x3,
-    AlignStartVertical,
-    AlignCenterVertical,
-    AlignEndVertical,
-    AlignStartHorizontal,
-    AlignCenterHorizontal,
-    AlignEndHorizontal,
-    Columns,
-    Rows,
-    LayoutGrid,
-    PanelLeftClose,
-    PanelRightClose,
-    Bold,
-    Italic,
-    Underline,
+    ZoomIn,
+    Plus,
     Type,
-    PaintBucket,
-    RefreshCw,
-    AlignLeft,
-    AlignCenter,
-    AlignRight,
-    AlignJustify,
+    Tag,
     Table2,
-    ImageIcon,
-    Palette,
-    Hash,
+    Image as ImageIcon,
+    Minus,
+    Square,
+    Calculator,
+    Layers,
+    Loader2,
 } from 'lucide-react';
-import { ToolbarIconButton, ToolbarSeparator, ToolbarProvider } from './toolbar-icon-button';
-import { CompactSelect } from './compact-select';
-
-const ZOOM_OPTIONS = ['50%', '75%', '100%', '125%', '150%', '200%'];
-const FONT_OPTIONS = ['Arial', 'Calibri', 'Segoe UI', 'Times New Roman', 'Verdana'];
-const FONT_SIZE_OPTIONS = ['8', '9', '10', '11', '12', '14', '16', '18', '24'];
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
+import type { ReportElement, ReportBand } from '@/api-queries/report-designer';
 
 interface DesignerToolbarProps {
-    zoom: string;
-    onZoomChange: (zoom: string) => void;
-    fontFamily: string;
-    onFontFamilyChange: (font: string) => void;
-    fontSize: string;
-    onFontSizeChange: (size: string) => void;
-    onSave: () => void;
-    onUndo: () => void;
-    onRedo: () => void;
+    reportName: string;
+    onChangeReportName: (name: string) => void;
+    reportCode?: string;
+    isPublished: boolean;
+    currentRevision?: number;
+    publishedRevision?: number;
+    isSaving: boolean;
+    onSaveDraft: () => void;
+    onOpenPreview: () => void;
+    onOpenPublish: () => void;
+    onOpenVersions: () => void;
+    onOpenRun: () => void;
+    onExport: (format: 'pdf' | 'xlsx') => void;
+    zoomPercent: number;
+    onChangeZoom: (zoom: number) => void;
     canUndo: boolean;
     canRedo: boolean;
-    saving?: boolean;
+    onUndo: () => void;
+    onRedo: () => void;
+    onAddElement: (type: ReportElement['type']) => void;
+    onAddBand: (type: ReportBand['type']) => void;
+    canUpdate?: boolean;
+    canPublish?: boolean;
+    canExport?: boolean;
 }
 
 export function DesignerToolbar({
-    zoom,
-    onZoomChange,
-    fontFamily,
-    onFontFamilyChange,
-    fontSize,
-    onFontSizeChange,
-    onSave,
-    onUndo,
-    onRedo,
+    reportName,
+    onChangeReportName,
+    reportCode,
+    isPublished,
+    currentRevision = 1,
+    publishedRevision,
+    isSaving,
+    onSaveDraft,
+    onOpenPreview,
+    onOpenPublish,
+    onOpenVersions,
+    onOpenRun,
+    onExport,
+    zoomPercent,
+    onChangeZoom,
     canUndo,
     canRedo,
-    saving,
+    onUndo,
+    onRedo,
+    onAddElement,
+    onAddBand,
+    canUpdate = true,
+    canPublish = true,
+    canExport = true,
 }: DesignerToolbarProps) {
+    const router = useRouter();
+
     return (
-        <ToolbarProvider>
-            <div className="flex flex-col border-b border-neutral-300 bg-neutral-50">
-                {/* Row 1: file / edit / view actions */}
-                <div className="flex items-center gap-0.5 px-2 py-1">
-                    <ToolbarIconButton label="New report">
-                        <FilePlus className="h-4 w-4" />
-                    </ToolbarIconButton>
-                    <ToolbarIconButton label="Open report">
-                        <FolderOpen className="h-4 w-4" />
-                    </ToolbarIconButton>
-                    <ToolbarIconButton label={saving ? 'Saving…' : 'Save report'} onClick={onSave} disabled={saving}>
-                        <Save className="h-4 w-4" />
-                    </ToolbarIconButton>
-                    <ToolbarIconButton label="Save as">
-                        <SaveAll className="h-4 w-4" />
-                    </ToolbarIconButton>
-                    <ToolbarIconButton label="Print">
-                        <Printer className="h-4 w-4" />
-                    </ToolbarIconButton>
-                    <ToolbarIconButton label="Find">
-                        <Search className="h-4 w-4" />
-                    </ToolbarIconButton>
+        <div className="flex flex-col border-b border-neutral-200 bg-white shadow-xs">
+            {/* Top Row: Navigation, Report Title & Main Actions */}
+            <div className="flex items-center justify-between px-3 py-1.5 border-b border-neutral-100 gap-3">
+                {/* Left: Back & Title */}
+                <div className="flex items-center gap-2">
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 px-2 text-neutral-600 hover:bg-neutral-100"
+                        onClick={() => router.push('/report-designer')}
+                        title="Back to Reports List"
+                    >
+                        <ArrowLeft className="h-4 w-4 mr-1" />
+                        Reports
+                    </Button>
 
-                    <ToolbarSeparator />
+                    <div className="h-4 w-px bg-neutral-200" />
 
-                    <ToolbarIconButton label="Cut">
-                        <Scissors className="h-4 w-4" />
-                    </ToolbarIconButton>
-                    <ToolbarIconButton label="Copy">
-                        <Copy className="h-4 w-4" />
-                    </ToolbarIconButton>
-                    <ToolbarIconButton label="Paste">
-                        <ClipboardPaste className="h-4 w-4" />
-                    </ToolbarIconButton>
-
-                    <ToolbarSeparator />
-
-                    <ToolbarIconButton label="Undo" onClick={onUndo} disabled={!canUndo}>
-                        <Undo2 className="h-4 w-4" />
-                    </ToolbarIconButton>
-                    <ToolbarIconButton label="Redo" onClick={onRedo} disabled={!canRedo}>
-                        <Redo2 className="h-4 w-4" />
-                    </ToolbarIconButton>
-
-                    <ToolbarSeparator />
-
-                    <CompactSelect
-                        value={zoom}
-                        onValueChange={onZoomChange}
-                        options={ZOOM_OPTIONS}
-                        triggerClassName="w-[70px]"
-                    />
-
-                    <ToolbarSeparator />
-
-                    <ToolbarIconButton label="Show grid">
-                        <Grid3x3 className="h-4 w-4" />
-                    </ToolbarIconButton>
-                    <ToolbarIconButton label="Align left" variant="group-first">
-                        <AlignStartVertical className="h-4 w-4" />
-                    </ToolbarIconButton>
-                    <ToolbarIconButton label="Align center" variant="group-middle">
-                        <AlignCenterVertical className="h-4 w-4" />
-                    </ToolbarIconButton>
-                    <ToolbarIconButton label="Align right" variant="group-last">
-                        <AlignEndVertical className="h-4 w-4" />
-                    </ToolbarIconButton>
-                    <ToolbarIconButton label="Align top" variant="group-first">
-                        <AlignStartHorizontal className="h-4 w-4" />
-                    </ToolbarIconButton>
-                    <ToolbarIconButton label="Align middle" variant="group-middle">
-                        <AlignCenterHorizontal className="h-4 w-4" />
-                    </ToolbarIconButton>
-                    <ToolbarIconButton label="Align bottom" variant="group-last">
-                        <AlignEndHorizontal className="h-4 w-4" />
-                    </ToolbarIconButton>
-
-                    <ToolbarSeparator />
-
-                    <ToolbarIconButton label="Columns">
-                        <Columns className="h-4 w-4" />
-                    </ToolbarIconButton>
-                    <ToolbarIconButton label="Rows">
-                        <Rows className="h-4 w-4" />
-                    </ToolbarIconButton>
-                    <ToolbarIconButton label="Layout grid">
-                        <LayoutGrid className="h-4 w-4" />
-                    </ToolbarIconButton>
-
-                    <ToolbarSeparator />
-
-                    <ToolbarIconButton label="Collapse left panel">
-                        <PanelLeftClose className="h-4 w-4" />
-                    </ToolbarIconButton>
-                    <ToolbarIconButton label="Collapse right panel">
-                        <PanelRightClose className="h-4 w-4" />
-                    </ToolbarIconButton>
+                    <div className="flex items-center gap-2">
+                        <Input
+                            value={reportName}
+                            onChange={(e) => onChangeReportName(e.target.value)}
+                            disabled={!canUpdate}
+                            className="h-7 text-xs font-semibold max-w-[220px] bg-transparent hover:bg-neutral-50 border-transparent hover:border-neutral-200 focus:border-blue-500 focus:bg-white"
+                        />
+                        {reportCode && (
+                            <Badge variant="outline" className="text-[10px] py-0 px-1 font-mono text-neutral-500">
+                                {reportCode}
+                            </Badge>
+                        )}
+                        <Badge
+                            variant={isPublished ? 'default' : 'outline'}
+                            className={
+                                isPublished
+                                    ? 'bg-emerald-600 text-white text-[10px] py-0'
+                                    : 'text-neutral-500 border-neutral-300 text-[10px] py-0'
+                            }
+                        >
+                            {isPublished ? `PUBLISHED (v${publishedRevision ?? 1})` : `DRAFT (v${currentRevision})`}
+                        </Badge>
+                    </div>
                 </div>
 
-                {/* Row 2: font formatting */}
-                <div className="flex items-center gap-0.5 border-t border-neutral-200 px-2 py-1">
-                    <CompactSelect
-                        value={fontFamily}
-                        onValueChange={onFontFamilyChange}
-                        options={FONT_OPTIONS}
-                        triggerClassName="w-[120px]"
-                    />
-                    <CompactSelect
-                        value={fontSize}
-                        onValueChange={onFontSizeChange}
-                        options={FONT_SIZE_OPTIONS}
-                        triggerClassName="w-[52px]"
-                    />
+                {/* Right: Primary Toolbar Actions */}
+                <div className="flex items-center gap-1.5">
+                    {/* Undo / Redo */}
+                    <div className="flex items-center gap-0.5 mr-1">
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 w-7 p-0"
+                            onClick={onUndo}
+                            disabled={!canUndo}
+                            title="Undo"
+                        >
+                            <Undo2 className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 w-7 p-0"
+                            onClick={onRedo}
+                            disabled={!canRedo}
+                            title="Redo"
+                        >
+                            <Redo2 className="h-3.5 w-3.5" />
+                        </Button>
+                    </div>
 
-                    <ToolbarSeparator />
+                    <div className="h-4 w-px bg-neutral-200" />
 
-                    <ToolbarIconButton label="Bold">
-                        <Bold className="h-4 w-4" />
-                    </ToolbarIconButton>
-                    <ToolbarIconButton label="Italic">
-                        <Italic className="h-4 w-4" />
-                    </ToolbarIconButton>
-                    <ToolbarIconButton label="Underline">
-                        <Underline className="h-4 w-4" />
-                    </ToolbarIconButton>
-                    <ToolbarIconButton label="Text color">
-                        <Type className="h-4 w-4" />
-                    </ToolbarIconButton>
-                    <ToolbarIconButton label="Fill color">
-                        <PaintBucket className="h-4 w-4" />
-                    </ToolbarIconButton>
-                    <ToolbarIconButton label="Refresh formatting">
-                        <RefreshCw className="h-4 w-4" />
-                    </ToolbarIconButton>
+                    {/* Preview (Designer preview before saving) */}
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-7 text-xs text-neutral-700 hover:bg-neutral-50"
+                        onClick={onOpenPreview}
+                        title="Preview canvas before saving"
+                    >
+                        <Play className="h-3.5 w-3.5 mr-1 text-blue-600" />
+                        Preview
+                    </Button>
 
-                    <ToolbarSeparator />
+                    {/* Save Draft */}
+                    {canUpdate && (
+                        <Button
+                            size="sm"
+                            className="h-7 text-xs bg-blue-600 hover:bg-blue-700 text-white"
+                            onClick={onSaveDraft}
+                            disabled={isSaving}
+                        >
+                            {isSaving ? (
+                                <>
+                                    <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
+                                    Saving…
+                                </>
+                            ) : (
+                                <>
+                                    <Save className="h-3.5 w-3.5 mr-1" />
+                                    Save Draft
+                                </>
+                            )}
+                        </Button>
+                    )}
 
-                    <ToolbarIconButton label="Align text left" variant="group-first">
-                        <AlignLeft className="h-4 w-4" />
-                    </ToolbarIconButton>
-                    <ToolbarIconButton label="Align text center" variant="group-middle">
-                        <AlignCenter className="h-4 w-4" />
-                    </ToolbarIconButton>
-                    <ToolbarIconButton label="Align text right" variant="group-middle">
-                        <AlignRight className="h-4 w-4" />
-                    </ToolbarIconButton>
-                    <ToolbarIconButton label="Justify" variant="group-last">
-                        <AlignJustify className="h-4 w-4" />
-                    </ToolbarIconButton>
+                    {/* Publish */}
+                    {canPublish && (
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 text-xs text-emerald-700 border-emerald-300 hover:bg-emerald-50"
+                            onClick={onOpenPublish}
+                        >
+                            <CheckCircle2 className="h-3.5 w-3.5 mr-1" />
+                            Publish
+                        </Button>
+                    )}
 
-                    <ToolbarSeparator />
+                    {/* Versions */}
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 text-xs text-neutral-600 hover:bg-neutral-100"
+                        onClick={onOpenVersions}
+                        title="Revision history and rollback"
+                    >
+                        <History className="h-3.5 w-3.5 mr-1" />
+                        Versions
+                    </Button>
 
-                    <ToolbarIconButton label="Insert table">
-                        <Table2 className="h-4 w-4" />
-                    </ToolbarIconButton>
-                    <ToolbarIconButton label="Insert picture">
-                        <ImageIcon className="h-4 w-4" />
-                    </ToolbarIconButton>
-                    <ToolbarIconButton label="Highlight color">
-                        <Palette className="h-4 w-4" />
-                    </ToolbarIconButton>
-                    <ToolbarIconButton label="Number format">
-                        <Hash className="h-4 w-4" />
-                    </ToolbarIconButton>
+                    {/* Run Report */}
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 text-xs text-emerald-700 hover:bg-emerald-50 disabled:opacity-40"
+                        onClick={onOpenRun}
+                        disabled={!isPublished}
+                        title={
+                            isPublished
+                                ? 'Execute published version'
+                                : 'Not published yet (Save draft and publish first)'
+                        }
+                    >
+                        <Play className="h-3.5 w-3.5 mr-1" />
+                        Run
+                    </Button>
+
+                    {/* Export Menu */}
+                    {canExport && (
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button variant="outline" size="sm" className="h-7 text-xs text-neutral-700">
+                                    Export
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="w-36 text-xs">
+                                <DropdownMenuItem onClick={() => onExport('pdf')} className="cursor-pointer">
+                                    <FileText className="h-3.5 w-3.5 mr-2 text-rose-500" />
+                                    Export PDF
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onClick={() => onExport('xlsx')} className="cursor-pointer">
+                                    <FileSpreadsheet className="h-3.5 w-3.5 mr-2 text-emerald-600" />
+                                    Export Excel
+                                </DropdownMenuItem>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                    )}
                 </div>
             </div>
-        </ToolbarProvider>
+
+            {/* Bottom Row: Design Tools & Canvas Controls */}
+            <div className="flex items-center justify-between px-3 py-1 bg-neutral-50/70 text-xs">
+                {/* Element Tools */}
+                <div className="flex items-center gap-1">
+                    <span className="text-[11px] font-semibold text-neutral-500 mr-1">Add:</span>
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-6 text-[11px] px-2 bg-white"
+                        onClick={() => onAddElement('text')}
+                        title="Add Text Label"
+                    >
+                        <Type className="h-3 w-3 mr-1 text-purple-600" />
+                        Text
+                    </Button>
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-6 text-[11px] px-2 bg-white"
+                        onClick={() => onAddElement('field')}
+                        title="Add Bound Field"
+                    >
+                        <Tag className="h-3 w-3 mr-1 text-blue-600" />
+                        Field
+                    </Button>
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-6 text-[11px] px-2 bg-white"
+                        onClick={() => onAddElement('expression')}
+                        title="Add Calculated Expression"
+                    >
+                        <Calculator className="h-3 w-3 mr-1 text-amber-600" />
+                        Expression
+                    </Button>
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-6 text-[11px] px-2 bg-white"
+                        onClick={() => onAddElement('table')}
+                        title="Add Table"
+                    >
+                        <Table2 className="h-3 w-3 mr-1 text-emerald-600" />
+                        Table
+                    </Button>
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-6 text-[11px] px-2 bg-white"
+                        onClick={() => onAddElement('image')}
+                        title="Add Embedded Image"
+                    >
+                        <ImageIcon className="h-3 w-3 mr-1 text-pink-600" />
+                        Image
+                    </Button>
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-6 text-[11px] px-2 bg-white"
+                        onClick={() => onAddElement('line')}
+                        title="Add Line"
+                    >
+                        <Minus className="h-3 w-3 mr-1 text-neutral-600" />
+                        Line
+                    </Button>
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-6 text-[11px] px-2 bg-white"
+                        onClick={() => onAddElement('rectangle')}
+                        title="Add Rectangle"
+                    >
+                        <Square className="h-3 w-3 mr-1 text-neutral-600" />
+                        Rect
+                    </Button>
+
+                    <div className="h-3 w-px bg-neutral-300 mx-1" />
+
+                    {/* Add Band Menu */}
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button size="sm" variant="outline" className="h-6 text-[11px] px-2 bg-white">
+                                <Layers className="h-3 w-3 mr-1 text-indigo-600" />
+                                Add Band
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent className="w-44 text-xs">
+                            <DropdownMenuItem onClick={() => onAddBand('reportHeader')}>
+                                Report Header
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => onAddBand('pageHeader')}>
+                                Page Header
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => onAddBand('columnHeader')}>
+                                Column Header
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => onAddBand('groupHeader')}>
+                                Group Header
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => onAddBand('masterData')}>
+                                Master Data (Rows)
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => onAddBand('groupFooter')}>
+                                Group Footer
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => onAddBand('columnFooter')}>
+                                Column Footer
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => onAddBand('pageFooter')}>
+                                Page Footer
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => onAddBand('reportSummary')}>
+                                Report Summary
+                            </DropdownMenuItem>
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                </div>
+
+                {/* Zoom Controls */}
+                <div className="flex items-center gap-1.5">
+                    <ZoomIn className="h-3.5 w-3.5 text-neutral-400" />
+                    <Select
+                        value={String(zoomPercent)}
+                        onValueChange={(v) => onChangeZoom(Number(v))}
+                    >
+                        <SelectTrigger className="h-6 w-20 text-[11px] bg-white">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="50">50%</SelectItem>
+                            <SelectItem value="75">75%</SelectItem>
+                            <SelectItem value="100">100%</SelectItem>
+                            <SelectItem value="125">125%</SelectItem>
+                            <SelectItem value="150">150%</SelectItem>
+                            <SelectItem value="200">200%</SelectItem>
+                        </SelectContent>
+                    </Select>
+                </div>
+            </div>
+        </div>
     );
 }

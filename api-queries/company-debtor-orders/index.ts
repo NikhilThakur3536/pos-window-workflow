@@ -342,10 +342,11 @@ export async function getCompanyDebtorOrderList(
     };
 }
 
-export const useGetCompanyDebtorOrderList = (props: CompanyDebtorOrderListFilters) => {
+export const useGetCompanyDebtorOrderList = (props: CompanyDebtorOrderListFilters, options?: { enabled?: boolean }) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.companyDebtorOrder), 'all', props],
         queryFn: async () => await getCompanyDebtorOrderList(props),
+        enabled: options?.enabled ?? true,
     });
 };
 

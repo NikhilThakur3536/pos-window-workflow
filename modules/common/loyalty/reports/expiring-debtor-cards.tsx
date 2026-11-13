@@ -6,6 +6,7 @@ import { PageLoader } from '@/components/custom-components/PageLoader';
 import { Input } from '@/components/ui/input';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import {
+    buildReportDateParams,
     type ExpiringDebtorCardsType,
     type FilterProps,
     getReports,
@@ -15,6 +16,7 @@ import { type ColumnDef } from '@tanstack/react-table';
 import moment from 'moment';
 import { Badge } from '@/components/ui/badge';
 import TableDateFilter from '@/components/table/table-date-filter';
+import { toast } from 'sonner';
 
 const ExpiringDebtorCards = () => {
     const initialFilters = {
@@ -31,7 +33,9 @@ const ExpiringDebtorCards = () => {
         showClearButton,
         pagination,
         setPagination,
-    } = useTableFilters<FilterProps>(initialFilters);
+    } = useTableFilters<FilterProps & { fromDate: string; toDate: string }>(initialFilters);
+
+    const dateParams = buildReportDateParams(appliedFilters?.fromDate, appliedFilters?.toDate);
 
     const query = useGetReports({
         reportUrl: 'expiringDebtorCards',
@@ -40,8 +44,7 @@ const ExpiringDebtorCards = () => {
             limit: pagination.pageSize,
             offset: pagination.pageIndex * pagination.pageSize,
             ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
-            ...(appliedFilters?.fromDate ? { fromDate: appliedFilters?.fromDate } : {}),
-            ...(appliedFilters?.toDate ? { toDate: appliedFilters?.toDate } : {}),
+            ...dateParams,
         },
     });
 
@@ -171,16 +174,20 @@ const ExpiringDebtorCards = () => {
     ];
 
     async function downloadCSV() {
-        getReports({
-            reportUrl: 'expiringDebtorCards',
-            label: 'EXPIRING_DEBTOR_CARDS',
-            payload: {
-                isCsv: true,
-                ...(appliedFilters?.fromDate ? { fromDate: appliedFilters?.fromDate } : {}),
-                ...(appliedFilters?.toDate ? { toDate: appliedFilters?.toDate } : {}),
-                ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
-            },
-        });
+        try {
+            await getReports({
+                reportUrl: 'expiringDebtorCards',
+                label: 'EXPIRING_DEBTOR_CARDS',
+                payload: {
+                    isCsv: true,
+                    ...dateParams,
+                    ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+                },
+            });
+        } catch (error: any) {
+            // @ts-ignore
+            toast.error(error?.message || 'Unable to download the report');
+        }
     }
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {

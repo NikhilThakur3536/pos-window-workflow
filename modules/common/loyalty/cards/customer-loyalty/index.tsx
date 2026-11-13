@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Edit, Trash2, Plus, User, CreditCard, Phone, QrCode, Star, Barcode, Wallet, Mail } from 'lucide-react';
+import { Edit, Trash2, Plus, Power, Repeat, SlidersHorizontal } from 'lucide-react';
 import CustomerLoyaltyCardForm from './customer-loyalty-card-form';
 import { TableHeaderToggle } from '@/components/table';
 import { type ColumnDef } from '@tanstack/react-table';
@@ -10,6 +10,7 @@ import {
     useGetCustomerLoyaltyCards,
     FilterProps,
     useRemoveCustomerLoyaltyCard,
+    useUpdateCustomerLoyaltyCard,
     CustomerLoyaltyCardDetails,
 } from '@/api-queries/loyalty/customer-cards';
 import DeleteConfirmation from '@/components/custom-components/DeleteConfirmation';
@@ -19,21 +20,31 @@ import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-g
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { Input } from '@/components/ui/input';
-import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
-import moment from 'moment';
 import { Badge } from '@/components/ui/badge';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
+import { useHasLoyaltyPointsAdjust } from '@/api-queries/security';
+import ReplaceLoyaltyCardDialog from '../../components/replace-loyalty-card-dialog';
+import AdjustLoyaltyPointsDialog from '../../components/adjust-loyalty-points-dialog';
+import moment from 'moment';
+
+const STATUS_FILTERS = [
+    { label: 'All statuses', value: 'ALL' },
+    { label: 'Active', value: 'ACTIVE' },
+    { label: 'Inactive', value: 'INACTIVE' },
+];
 
 const CustomerLoyaltyCards = () => {
     const userGroupPermissions = useUsersPermissions();
+    const { canAdjust } = useHasLoyaltyPointsAdjust();
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
 
     const [selectedItem, setSelectedItem] = useState<CustomerLoyaltyCardDetails | null>(null);
     const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+    const [replaceItem, setReplaceItem] = useState<CustomerLoyaltyCardDetails | null>(null);
+    const [adjustItem, setAdjustItem] = useState<CustomerLoyaltyCardDetails | null>(null);
 
-    const initialFilters = {
-        search: '',
-    };
-
+    const initialFilters = { search: '', status: 'ALL' };
     const {
         filters,
         setFilters,
@@ -43,180 +54,199 @@ const CustomerLoyaltyCards = () => {
         showClearButton,
         pagination,
         setPagination,
-    } = useTableFilters<FilterProps>(initialFilters);
+    } = useTableFilters<FilterProps & { status: string }>(initialFilters);
 
     const query = useGetCustomerLoyaltyCards({
         limit: pagination.pageSize,
         offset: pagination.pageIndex * pagination.pageSize,
         ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+        ...(appliedFilters?.status && appliedFilters.status !== 'ALL' ? { status: appliedFilters.status } : {}),
     });
-    const { data: customerLoyaltyCards, isLoading } = query;
+    const { data: accounts, isLoading } = query;
     const totalRowCount = query?.data?.data?.count || 0;
+
+    const canCreate = hasPermission(userGroupPermissions, SYSTEM_MODULES.POINT_OF_SALE.LOYALTY_SETUP.code, [
+        SYSTEM_PERMISSIONS.CREATE,
+    ]);
+    const canUpdate = hasPermission(userGroupPermissions, SYSTEM_MODULES.POINT_OF_SALE.LOYALTY_SETUP.code, [
+        SYSTEM_PERMISSIONS.UPDATE,
+    ]);
+    const canDelete = hasPermission(userGroupPermissions, SYSTEM_MODULES.POINT_OF_SALE.LOYALTY_SETUP.code, [
+        SYSTEM_PERMISSIONS.DELETE,
+    ]);
+
+    const { mutate: updateAccount } = useUpdateCustomerLoyaltyCard();
 
     const columns: ColumnDef<CustomerLoyaltyCardDetails>[] = [
         {
-            accessorKey: 'customer',
-            header: (data) => <TableHeaderToggle {...data}>Customer Details</TableHeaderToggle>,
-            cell: ({ row }) => {
-                const customer = row.original.customer;
-                const name = customer.name || 'N/A';
-                const email = customer.email || 'N/A';
-                const contact = customer.phone || 'N/A';
-                return (
-                    <div className="space-y-1">
-                        <div className="flex items-center gap-2">
-                            <User className="!h-4 !w-4" />
-                            {name}
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <Phone className="!h-4 !w-4" /> {contact}
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <Mail className="!h-4 !w-4" /> {email}
-                        </div>
-                    </div>
-                );
-            },
+            id: 'customer',
+            header: (data) => <TableHeaderToggle {...data}>Customer</TableHeaderToggle>,
+            cell: ({ row }) => (
+                <div>
+                    <div className="font-medium">{row.original.customer?.name || '—'}</div>
+                    <div className="text-xs text-gray-500">{row.original.customer?.phone || ''}</div>
+                </div>
+            ),
         },
         {
-            accessorKey: 'loyaltyCard',
-            header: (data) => <TableHeaderToggle {...data}>Card Details</TableHeaderToggle>,
-            cell: ({ row }) => {
-                const card = row.original.loyaltyCard;
-                const name = card.name;
-                const cardNumber = card.cardNumber;
-                const barcode = card.barcode || 'N/A';
-
-                return (
-                    <div className="space-y-1">
-                        <div className="flex items-center gap-2">
-                            <Wallet className="!h-4 !w-4" />
-                            {name}
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <CreditCard className="!h-4 !w-4" /> {cardNumber}
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <Barcode className="!h-4 !w-4" /> {barcode}
-                        </div>
-                    </div>
-                );
-            },
+            id: 'card',
+            header: 'Card',
+            cell: ({ row }) => (
+                <div>
+                    <div>{row.original.loyaltyCard?.name || '—'}</div>
+                    <div className="font-mono text-xs text-gray-500">{row.original.loyaltyCard?.cardNumber}</div>
+                </div>
+            ),
         },
         {
-            accessorKey: 'membership',
-            header: (data) => <TableHeaderToggle {...data}>Membership Details</TableHeaderToggle>,
-            cell: ({ row }) => {
-                const membership = row.original.membership;
-                const name = membership?.name;
-                const code = membership?.code;
-
-                return (
-                    <div className="space-y-1">
-                        <div className="flex items-center gap-2">
-                            <Star className="!h-4 !w-4" />
-                            {name}
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <QrCode className="!h-4 !w-4" /> {code}
-                        </div>
-                    </div>
-                );
-            },
+            id: 'membership',
+            header: 'Membership',
+            cell: ({ row }) => (
+                <div>
+                    <div>{row.original.membership?.name || '—'}</div>
+                    <div className="text-xs text-gray-500">{row.original.membership?.code}</div>
+                </div>
+            ),
         },
         {
             accessorKey: 'availablePoints',
-            header: (data) => <TableHeaderToggle {...data}>Points</TableHeaderToggle>,
+            header: 'Points',
             cell: ({ row }) => {
-                const availablePoints = row.original.availablePoints;
-                const issueDate = row.original.issueDate;
-                const expiryDate = row.original.expiryDate;
-
+                const points = Number(row.original.availablePoints || 0);
                 return (
-                    <div className="space-y-1">
-                        <div className="flex items-center gap-2">
-                            <div className="font-semibold">Available :</div>
-                            <div className="font-bold text-green-700">{availablePoints || 0}</div>
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <div className="font-semibold">Issue Date :</div>
-                            {issueDate ? moment(issueDate).format('DD/MM/YYYY') : 'N/A'}
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <div className="font-semibold">Expiry Date :</div>
-                            {expiryDate ? moment(expiryDate).format('DD/MM/YYYY') : 'N/A'}
-                        </div>
-                    </div>
+                    <span className={points < 0 ? 'font-semibold text-red-600' : 'font-semibold'}>
+                        {points}
+                        {points < 0 && <span className="ml-1 text-xs">(redemption blocked)</span>}
+                    </span>
                 );
             },
         },
         {
-            accessorKey: 'isExpired',
-            header: 'Expiring Status',
-            cell: ({ row }) => {
-                const isExpired = row.original.isExpired;
-                const expiryDate = row.original.expiryDate;
-
-                let displayText = '';
-
-                if (isExpired) {
-                    displayText = 'Expired';
-                } else {
-                    const daysRemaining = moment(expiryDate).diff(moment(), 'days');
-                    displayText = `Expiring in ${daysRemaining} day${daysRemaining !== 1 ? 's' : ''}`;
-                }
-
-                return (
-                    <Badge className={isExpired ? 'bg-red-100 text-red-700' : 'bg-yellow-100 text-yellow-700'}>
-                        {displayText}
+            id: 'validity',
+            header: 'Validity',
+            cell: ({ row }) => (
+                <div className="text-xs">
+                    <div>
+                        Issued: {row.original.issueDate ? moment(row.original.issueDate).format('DD MMM YYYY') : '—'}
+                    </div>
+                    <div>
+                        Expires:{' '}
+                        {row.original.expiryDate ? moment(row.original.expiryDate).format('DD MMM YYYY') : 'No expiry'}
+                    </div>
+                </div>
+            ),
+        },
+        {
+            accessorKey: 'status',
+            header: 'Status',
+            cell: ({ row }) => (
+                <div className="space-y-1">
+                    <Badge
+                        className={
+                            row.original.status === 'ACTIVE'
+                                ? 'bg-green-100 text-green-700'
+                                : 'bg-gray-200 text-gray-700'
+                        }
+                    >
+                        {row.original.status === 'ACTIVE' ? 'Active' : 'Inactive'}
                     </Badge>
-                );
-            },
+                    {row.original.isExpired && <Badge className="bg-red-100 text-red-700">Expired</Badge>}
+                    {row.original.isNotYetActive && (
+                        <Badge className="bg-amber-100 text-amber-700">Not yet active</Badge>
+                    )}
+                </div>
+            ),
         },
         {
             id: 'actions',
-            header: ({}) => <div className="text-center">Actions</div>,
+            header: () => <div className="text-center">Actions</div>,
             cell: ({ row }) => (
                 <div className="flex items-center justify-center gap-1">
                     <Button
                         variant="ghost"
                         size="sm"
-                        onClick={(e) => {
-                            if (
-                                hasPermission(userGroupPermissions, SYSTEM_MODULES.POINT_OF_SALE.LOYALTY_SETUP.code, [
-                                    SYSTEM_PERMISSIONS.UPDATE,
-                                ])
-                            ) {
-                                e.stopPropagation();
-                                onEditData(row.original);
-                            } else {
+                        title={row.original.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
+                        className="h-8 w-8 p-0"
+                        onClick={() => {
+                            if (!canUpdate) {
                                 setIsPermissionDeniedOpen(true);
                                 return;
                             }
+                            updateAccount(
+                                {
+                                    id: row.original.id,
+                                    customerId: row.original.customerId,
+                                    loyaltyCardId: row.original.loyaltyCardId,
+                                    membershipId: row.original.membershipId,
+                                    status: row.original.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE',
+                                },
+                                {
+                                    onSuccess: (data) =>
+                                        data.success
+                                            ? toast.success('Account status updated')
+                                            : toast.error(data.message || 'Account status update failed'),
+                                    onError: (error: any) =>
+                                        toast.error(error?.response?.data?.message || 'Internal Server Error!'),
+                                },
+                            );
                         }}
-                        className="h-8 w-8 p-0"
                     >
-                        <Edit className="h-4 w-4" />
+                        <Power className="h-4 w-4" />
                     </Button>
-
                     <Button
                         variant="ghost"
                         size="sm"
-                        onClick={(e) => {
-                            if (
-                                hasPermission(userGroupPermissions, SYSTEM_MODULES.POINT_OF_SALE.LOYALTY_SETUP.code, [
-                                    SYSTEM_PERMISSIONS.DELETE,
-                                ])
-                            ) {
-                                e.preventDefault();
-                                setSelectedItem(row.original);
-                                setIsDeleteOpen(true);
-                            } else {
+                        title="Replace card"
+                        className="h-8 w-8 p-0"
+                        onClick={() => {
+                            if (!canUpdate) {
                                 setIsPermissionDeniedOpen(true);
                                 return;
                             }
+                            setReplaceItem(row.original);
                         }}
+                    >
+                        <Repeat className="h-4 w-4" />
+                    </Button>
+                    {canAdjust && (
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            title="Adjust points"
+                            className="h-8 w-8 p-0"
+                            onClick={() => setAdjustItem(row.original)}
+                        >
+                            <SlidersHorizontal className="h-4 w-4" />
+                        </Button>
+                    )}
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        title="Edit"
+                        className="h-8 w-8 p-0"
+                        onClick={() => {
+                            if (!canUpdate) {
+                                setIsPermissionDeniedOpen(true);
+                                return;
+                            }
+                            onEditData(row.original);
+                        }}
+                    >
+                        <Edit className="h-4 w-4" />
+                    </Button>
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        title="Delete zero-points account"
                         className="h-8 w-8 p-0 text-red-600 hover:bg-red-50 hover:text-red-700"
+                        onClick={() => {
+                            if (!canDelete) {
+                                setIsPermissionDeniedOpen(true);
+                                return;
+                            }
+                            setSelectedItem(row.original);
+                            setIsDeleteOpen(true);
+                        }}
                     >
                         <Trash2 className="h-4 w-4" />
                     </Button>
@@ -246,101 +276,123 @@ const CustomerLoyaltyCards = () => {
         setOpen(false);
     };
 
-    const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-        if (e.key === 'Enter') handleApplyFilters();
+    const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+        if (event.key === 'Enter') handleFilters(filters);
     };
 
-    const handleClearSearch = () => {
-        clearFilters();
-    };
-
-    const handleApplyFilters = () => {
-        handleFilters(filters);
-    };
-
-    const { mutate: removeCompany } = useRemoveCustomerLoyaltyCard();
+    const { mutate: removeAccount } = useRemoveCustomerLoyaltyCard();
 
     const handleDelete = () => {
-        if (selectedItem?.id)
-            removeCompany(selectedItem?.id, {
-                onSuccess: () => {
-                    setSelectedItem(null);
-                    toast.success('Customer Card deleted successfully');
-                },
-                onError: (error) => {
-                    // @ts-ignore
-                    toast.error(error?.response.data.message || 'Internal Server Error!');
-                },
-            });
-    };
-
-    const onClosePermissionDenied = () => {
-        setIsPermissionDeniedOpen(false);
+        if (!selectedItem?.id) return;
+        removeAccount(selectedItem.id, {
+            onSuccess: () => {
+                setSelectedItem(null);
+                setIsDeleteOpen(false);
+                toast.success('Customer account deleted successfully');
+            },
+            onError: (error: any) => {
+                const message = error?.response?.data?.message || 'Internal Server Error!';
+                setIsDeleteOpen(false);
+                toast.error(message, {
+                    description: /point|transaction|use|assign/i.test(message)
+                        ? 'Only an eligible zero-points account can be deleted. Deactivate it instead.'
+                        : undefined,
+                });
+            },
+        });
     };
 
     return (
         <PageLoader isLoading={isLoading}>
             <div className="space-y-2 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex w-full items-center gap-2">
+                        <Input
+                            placeholder="Search by customer or card..."
+                            value={filters.search || ''}
+                            onChange={(event) => setFilters({ ...filters, search: event.target.value })}
+                            onKeyDown={handleKeyDown}
+                            className="!max-w-sm"
+                        />
+                        <Select
+                            value={filters.status || 'ALL'}
+                            onValueChange={(value) => handleFilters({ ...filters, status: value })}
+                        >
+                            <SelectTrigger className="w-[160px]">
+                                <SelectValue placeholder="Status" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {STATUS_FILTERS.map((option) => (
+                                    <SelectItem key={option.value} value={option.value}>
+                                        {option.label}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                        <FilterActionButtons
+                            onApplyFilters={() => handleFilters(filters)}
+                            onClearClick={clearFilters}
+                            showClearButton={showClearButton}
+                        />
+                    </div>
+                    <Button
+                        className="gap-2"
+                        onClick={() => {
+                            if (!canCreate) {
+                                setIsPermissionDeniedOpen(true);
+                                return;
+                            }
+                            onAddData();
+                        }}
+                    >
+                        <Plus className="h-4 w-4" />
+                        Issue Customer Card
+                    </Button>
+                </div>
+
                 <DataTable
                     query={query}
-                    data={customerLoyaltyCards?.data?.rows || []}
+                    data={accounts?.data?.rows || []}
                     columns={columns}
                     pagination={pagination}
                     setPagination={setPagination}
                     totalRowCount={totalRowCount}
-                >
-                    <div className="flex items-center justify-between">
-                        <div className="flex w-full items-center gap-2">
-                            <Input
-                                placeholder="Search by customer or card name..."
-                                value={filters.search || ''}
-                                onChange={(e) => setFilters({ ...filters, search: e.target.value })}
-                                onKeyDown={handleKeyDown}
-                                className="!max-w-sm"
-                            />
-                            <FilterActionButtons
-                                onApplyFilters={handleApplyFilters}
-                                onClearClick={handleClearSearch}
-                                showClearButton={showClearButton}
-                            />
-                        </div>
-                        <Button
-                            onClick={() => {
-                                if (
-                                    hasPermission(
-                                        userGroupPermissions,
-                                        SYSTEM_MODULES.POINT_OF_SALE.LOYALTY_SETUP.code,
-                                        [SYSTEM_PERMISSIONS.CREATE],
-                                    )
-                                ) {
-                                    onAddData();
-                                } else {
-                                    setIsPermissionDeniedOpen(true);
-                                    return;
-                                }
-                            }}
-                            className="flex items-center gap-2"
-                        >
-                            <Plus className="h-4 w-4" />
-                            Add Customer Card
-                        </Button>
-                    </div>
-                </DataTable>
+                />
 
                 <CustomerLoyaltyCardForm open={open} onClose={onClose} editData={editData} key={editData?.id || null} />
+
+                <ReplaceLoyaltyCardDialog
+                    open={!!replaceItem}
+                    onClose={() => setReplaceItem(null)}
+                    ownerType="CUSTOMER"
+                    accountId={replaceItem?.id || ''}
+                    holderName={replaceItem?.customer?.name}
+                    currentCardNumber={replaceItem?.loyaltyCard?.cardNumber}
+                    currentMembershipName={replaceItem?.membership?.name}
+                />
+
+                <AdjustLoyaltyPointsDialog
+                    open={!!adjustItem}
+                    onClose={() => setAdjustItem(null)}
+                    ownerType="CUSTOMER"
+                    accountId={adjustItem?.id || ''}
+                    holderName={adjustItem?.customer?.name}
+                    cardNumber={adjustItem?.loyaltyCard?.cardNumber}
+                    currentBalance={Number(adjustItem?.availablePoints || 0)}
+                />
 
                 <DeleteConfirmation
                     open={isDeleteOpen}
                     onClose={() => setIsDeleteOpen(false)}
-                    title="Are you sure you want to delete customer loyalty card"
+                    title={`Are you sure you want to delete the account for ${selectedItem?.customer?.name || 'this customer'}?`}
                     onConfirm={handleDelete}
                 />
             </div>
 
             <ViewAccessDeniedDialog
                 open={isPermissionDeniedOpen}
-                onClose={onClosePermissionDenied}
-                options={{ description: "You don't have access to add/update the loyalty modules." }}
+                onClose={() => setIsPermissionDeniedOpen(false)}
+                options={{ description: "You don't have access to maintain customer loyalty accounts." }}
             />
         </PageLoader>
     );

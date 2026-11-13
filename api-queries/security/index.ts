@@ -310,6 +310,19 @@ export const useHasCashUpViewAll = () => {
     return { canViewAll, canApprove, isLoading: query.isLoading, error: query.error };
 };
 
+// Direct authority for the loyalty points adjustment action. The setup update permission
+// alone is not enough; the user's group must be able to execute LOYALTY_POINTS_ADJUST.
+export const LOYALTY_POINTS_ADJUST_ACTION_CODE = 'LOYALTY_POINTS_ADJUST';
+
+export const useHasLoyaltyPointsAdjust = () => {
+    const userGroupId = useAuthUser((state) => state.user?.companyUserGroups?.[0]?.groupId || null);
+    const query = useGetEffectivePermissions(userGroupId);
+    const canAdjust = (query.data?.data || []).some(
+        (permission) => permission.actionCode === LOYALTY_POINTS_ADJUST_ACTION_CODE && permission.canExecute,
+    );
+    return { canAdjust, isLoading: query.isLoading, error: query.error };
+};
+
 // --------------------------------------- Authorize / Approvals ---------------------------------------
 
 export interface AuthorizeInput {
@@ -665,9 +678,7 @@ export interface GetApprovalsSummaryResponse {
     data: ApprovalSummaryData;
 }
 
-export async function getApprovalsSummary(
-    props: ApprovalSummaryFilters,
-): Promise<GetApprovalsSummaryResponse> {
+export async function getApprovalsSummary(props: ApprovalSummaryFilters): Promise<GetApprovalsSummaryResponse> {
     return (
         await axiosInstance({
             url: apiUrls.security.approvalsSummary.url,
@@ -689,10 +700,7 @@ export const useGetApprovalsSummary = (props: ApprovalSummaryFilters) => {
 export const DISCOUNT_OVERRIDE_NOTIFICATION_STATES = ['PENDING', 'READ', 'ACKNOWLEDGED', 'RESOLVED'] as const;
 export type DiscountOverrideNotificationState = (typeof DISCOUNT_OVERRIDE_NOTIFICATION_STATES)[number];
 
-export const DISCOUNT_OVERRIDE_ACTION_CODES = [
-    'POS_DISCOUNT_OVERRIDE',
-    'ACCOUNT_SALE_DISCOUNT_OVERRIDE',
-] as const;
+export const DISCOUNT_OVERRIDE_ACTION_CODES = ['POS_DISCOUNT_OVERRIDE', 'ACCOUNT_SALE_DISCOUNT_OVERRIDE'] as const;
 export type DiscountOverrideActionCode = (typeof DISCOUNT_OVERRIDE_ACTION_CODES)[number];
 
 export const DISCOUNT_OVERRIDE_SOURCE_TYPES = ['POS_CASH_SALE', 'ACCOUNT_SALE', 'SALE_ORDER'] as const;
@@ -802,9 +810,7 @@ export const useGetDiscountOverrideNotificationsSummary = () => {
     });
 };
 
-export async function markDiscountOverrideNotificationRead(
-    id: string,
-): Promise<{ success: boolean; message: string }> {
+export async function markDiscountOverrideNotificationRead(id: string): Promise<{ success: boolean; message: string }> {
     return (
         await axiosInstance({
             url: apiUrls.discountOverrides.notificationsRead.url,
@@ -840,8 +846,7 @@ export async function acknowledgeDiscountOverrideNotification(
 export const useAcknowledgeDiscountOverrideNotification = () => {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: ({ id, note }: { id: string; note?: string }) =>
-            acknowledgeDiscountOverrideNotification(id, note),
+        mutationFn: ({ id, note }: { id: string; note?: string }) => acknowledgeDiscountOverrideNotification(id, note),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.security)] });
         },
@@ -881,9 +886,7 @@ export interface CreateApprovalRoutingResponse {
     data?: ApprovalRouting | any;
 }
 
-export async function createApprovalRouting(
-    data: CreateApprovalRoutingInput,
-): Promise<CreateApprovalRoutingResponse> {
+export async function createApprovalRouting(data: CreateApprovalRoutingInput): Promise<CreateApprovalRoutingResponse> {
     return (
         await axiosInstance({
             url: apiUrls.security.approvalRoutingCreate.url,
@@ -917,9 +920,7 @@ export interface UpdateApprovalRoutingResponse {
     data?: ApprovalRouting;
 }
 
-export async function updateApprovalRouting(
-    data: UpdateApprovalRoutingInput,
-): Promise<UpdateApprovalRoutingResponse> {
+export async function updateApprovalRouting(data: UpdateApprovalRoutingInput): Promise<UpdateApprovalRoutingResponse> {
     return (
         await axiosInstance({
             url: apiUrls.security.approvalRoutingUpdate.url,
@@ -961,9 +962,7 @@ export interface ApprovalRoutingListResponse {
     };
 }
 
-export async function getApprovalRoutingList(
-    data: ApprovalRoutingListInput,
-): Promise<ApprovalRoutingListResponse> {
+export async function getApprovalRoutingList(data: ApprovalRoutingListInput): Promise<ApprovalRoutingListResponse> {
     return (
         await axiosInstance({
             url: apiUrls.security.approvalRoutingList.url,
@@ -997,9 +996,11 @@ export interface InboxSummaryResponse {
     };
 }
 
-export async function getInboxSummary(
-    props: { companyDebtorId?: string; scopeType?: string; actionCode?: string },
-): Promise<InboxSummaryResponse> {
+export async function getInboxSummary(props: {
+    companyDebtorId?: string;
+    scopeType?: string;
+    actionCode?: string;
+}): Promise<InboxSummaryResponse> {
     return (
         await axiosInstance({
             url: apiUrls.security.inboxSummary.url,
@@ -1021,7 +1022,7 @@ export const useGetInboxSummary = (
         refetchOnWindowFocus: true,
         queryFn: async () => await getInboxSummary(props),
     });
-}
+};
 
 // --------------------------------------- Inbox List ---------------------------------------
 
@@ -1064,10 +1065,7 @@ export async function getInboxList(props: InboxListFilters): Promise<InboxListRe
     ).data;
 }
 
-export const useGetInboxList = (
-    props: InboxListFilters,
-    options?: { enabled?: boolean; refetchInterval?: number },
-) => {
+export const useGetInboxList = (props: InboxListFilters, options?: { enabled?: boolean; refetchInterval?: number }) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.security), 'inbox-list', props],
         enabled: options?.enabled ?? true,
@@ -1076,7 +1074,7 @@ export const useGetInboxList = (
         refetchOnWindowFocus: true,
         queryFn: async () => await getInboxList(props),
     });
-}
+};
 
 // --------------------------------------- Inbox Get ---------------------------------------
 
@@ -1233,7 +1231,7 @@ export const useGetHistoryList = (props: HistoryListFilters) => {
         queryKey: [getApiKey(apiUrls.security), 'history-list', props],
         queryFn: async () => await getHistoryList(props),
     });
-}
+};
 
 // --------------------------------------- Approval Resource Types ---------------------------------------
 //

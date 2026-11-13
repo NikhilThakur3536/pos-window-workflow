@@ -1,30 +1,73 @@
-import {
-    Barcode,
-    Calendar,
-    Clock,
-    CreditCard,
-    Gift,
-    HandCoins,
-    Mail,
-    Phone,
-    QrCode,
-    Star,
-    Tags,
-    User,
-    Wallet,
-} from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Eye, Gift, HandCoins, SlidersHorizontal, Tags, User } from 'lucide-react';
 import { type ColumnDef } from '@tanstack/react-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { DataTable } from '@/components/dynamic-table/data-table';
-import { useGetLoyaltyTransactions, FilterProps, LoyaltyTransactionDetails } from '@/api-queries/loyalty/transactions';
+import {
+    useGetLoyaltyTransactions,
+    FilterProps,
+    LoyaltyTransactionDetails,
+    getSignedPoints,
+    type LoyaltyTransactionType,
+} from '@/api-queries/loyalty/transactions';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import moment from 'moment';
+import { useHasLoyaltyPointsAdjust } from '@/api-queries/security';
+import AdjustLoyaltyPointsDialog from '../components/adjust-loyalty-points-dialog';
+import LoyaltyTransactionDetailDialog from './transaction-detail-dialog';
+
+const TRANSACTION_TYPE_FILTERS = [
+    { label: 'All types', value: 'ALL' },
+    { label: 'Earned', value: 'EARN' },
+    { label: 'Redeemed', value: 'REDEEM' },
+    { label: 'Other', value: 'OTHER' },
+    { label: 'Adjustment', value: 'ADJUST' },
+];
+
+const typeStyles: Record<string, string> = {
+    EARN: 'bg-green-100 text-green-700',
+    REDEEM: 'bg-red-100 text-red-700',
+    OTHER: 'bg-blue-100 text-blue-700',
+    ADJUST: 'bg-amber-100 text-amber-800',
+    REVERSAL: 'bg-purple-100 text-purple-700',
+};
+
+const typeIcon = (type?: LoyaltyTransactionType) => {
+    const value = (type || '').toUpperCase();
+    if (value.includes('EARN')) return <HandCoins className="!h-4 !w-4" />;
+    if (value.includes('REDEEM')) return <Gift className="!h-4 !w-4" />;
+    if (value.includes('ADJUST')) return <SlidersHorizontal className="!h-4 !w-4" />;
+    return <Tags className="!h-4 !w-4" />;
+};
+
+const typeLabel = (type?: string) => {
+    if (!type) return '—';
+    return type
+        .replaceAll('_', ' ')
+        .toLowerCase()
+        .replace(/\b\w/g, (char) => char.toUpperCase());
+};
 
 const LoyaltyTransactions = () => {
+    const { canAdjust } = useHasLoyaltyPointsAdjust();
+    const [detailId, setDetailId] = useState<string | undefined>();
+    const [isDetailOpen, setIsDetailOpen] = useState(false);
+    const [adjustAccount, setAdjustAccount] = useState<{
+        ownerType: 'CUSTOMER' | 'DEBTOR';
+        accountId: string;
+        holderName: string;
+        cardNumber?: string;
+        balance: number;
+    } | null>(null);
+
     const initialFilters = {
         search: '',
+        transactionType: 'ALL',
     };
 
     const {
@@ -36,179 +79,164 @@ const LoyaltyTransactions = () => {
         showClearButton,
         pagination,
         setPagination,
-    } = useTableFilters<FilterProps>(initialFilters);
+    } = useTableFilters<FilterProps & { transactionType: string }>(initialFilters);
 
     const query = useGetLoyaltyTransactions({
         limit: pagination.pageSize,
         offset: pagination.pageIndex * pagination.pageSize,
         ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+        ...(appliedFilters?.transactionType && appliedFilters.transactionType !== 'ALL'
+            ? { status: appliedFilters.transactionType }
+            : {}),
     });
     const { data: loyaltyTransactions, isLoading } = query;
     const totalRowCount = query?.data?.data?.count || 0;
 
+    // Filtering by type is also applied locally so the table stays correct even when the
+    // backend treats the status/type filter differently from the UI label.
+    const rows = useMemo(() => {
+        const data = loyaltyTransactions?.data?.rows || [];
+        if (!appliedFilters?.transactionType || appliedFilters.transactionType === 'ALL') return data;
+        return data.filter((row) => row.transactionType === appliedFilters.transactionType);
+    }, [loyaltyTransactions?.data?.rows, appliedFilters?.transactionType]);
+
+    const getHolder = (row: LoyaltyTransactionDetails) =>
+        row.customerLoyaltyCard?.customer || row.customer || row.debtorLoyaltyCard?.CompanyDebtor || row.debtor || null;
+
     const columns: ColumnDef<LoyaltyTransactionDetails>[] = [
         {
-            accessorKey: 'referenceType',
-            header: 'Reference Type',
+            id: 'date',
+            header: 'Date / Time',
             cell: ({ row }) => {
-                const type = row.original.referenceType;
-
-                return <div className="capitalize">{type?.replaceAll('_', ' ')?.toLowerCase()}</div>;
+                const date = row.original.transactionDate || row.original.createdAt;
+                return (
+                    <div className="text-xs">
+                        <div>{date ? moment(date).format('DD MMM YYYY') : 'N/A'}</div>
+                        <div className="text-gray-500">{date ? moment(date).format('HH:mm') : ''}</div>
+                    </div>
+                );
+            },
+        },
+        {
+            id: 'holder',
+            header: 'Holder',
+            cell: ({ row }) => {
+                const holder = getHolder(row.original);
+                const isCustomer = !!row.original.customerLoyaltyCardId || !!row.original.customerId;
+                return (
+                    <div className="space-y-1 text-xs">
+                        <div className="flex items-center gap-2 font-medium">
+                            <User className="!h-4 !w-4" />
+                            {holder?.name || '—'}
+                        </div>
+                        <div className="text-gray-500">
+                            {isCustomer ? 'Customer' : 'Debtor'}
+                            {holder && 'phone' in holder && holder.phone ? ` • ${holder.phone}` : ''}
+                        </div>
+                    </div>
+                );
+            },
+        },
+        {
+            id: 'card',
+            header: 'Card',
+            cell: ({ row }) => {
+                const card =
+                    row.original.customerLoyaltyCard?.loyaltyCard || row.original.debtorLoyaltyCard?.loyaltyCard;
+                return (
+                    <div className="text-xs">
+                        <div>{card?.name || '—'}</div>
+                        <div className="font-mono text-gray-500">{card?.cardNumber || '—'}</div>
+                    </div>
+                );
             },
         },
         {
             accessorKey: 'transactionType',
+            header: 'Type',
+            cell: ({ row }) => (
+                <Badge className={typeStyles[row.original.transactionType] || 'bg-gray-100 text-gray-700'}>
+                    <span className="mr-1">{typeIcon(row.original.transactionType)}</span>
+                    {typeLabel(row.original.transactionType)}
+                </Badge>
+            ),
+        },
+        {
+            id: 'points',
             header: 'Points',
             cell: ({ row }) => {
-                const type = row.original.transactionType;
-                const date = row.original.transactionDate;
-
+                const absolute = Math.abs(Number(row.original.points) || 0);
+                const signed = getSignedPoints(row.original);
                 return (
-                    <div className="space-y-1">
-                        <div className="flex items-center gap-2">
-                            {type?.toLowerCase()?.includes('earn') ? (
-                                <HandCoins className="!h-4 !w-4" />
-                            ) : type?.toLowerCase()?.includes('redeem') ? (
-                                <Gift className="!h-4 !w-4" />
-                            ) : (
-                                <Tags className="!h-4 !w-4" />
-                            )}
-                            {type}
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <Calendar className="!h-4 !w-4" /> {date ? moment(date).format('Do MMM, YY') : 'N/A'}
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <Clock className="!h-4 !w-4" /> {date ? moment(date).format('hh:mm A') : 'N/A'}
+                    <div className="text-xs">
+                        <div className="font-semibold">{absolute}</div>
+                        <div className={signed < 0 ? 'text-red-600' : 'text-green-700'}>
+                            {signed > 0 ? `+${signed}` : signed} signed
                         </div>
                     </div>
                 );
             },
         },
         {
-            accessorKey: 'user',
-            header: 'User Details',
-            cell: ({ row }) => {
-                if (row.original.customerLoyaltyCardId) {
-                    const customer = row?.original?.customerLoyaltyCard?.customer;
-                    const name = customer?.name || 'N/A';
-                    const email = customer?.email || 'N/A';
-                    const contact = customer?.phone || 'N/A';
-                    return (
-                        <div className="space-y-1">
-                            <div className="flex items-center gap-2">
-                                <User className="!h-4 !w-4" />
-                                {name}
-                            </div>
-                            <div className="flex items-center gap-2">
-                                <Phone className="!h-4 !w-4" /> {contact}
-                            </div>
-                            <div className="flex items-center gap-2">
-                                <Mail className="!h-4 !w-4" /> {email}
-                            </div>
-                        </div>
-                    );
-                } else {
-                    const debtor = row?.original?.debtorLoyaltyCard?.CompanyDebtor;
-                    const name = debtor?.name || 'N/A';
-                    const accountNumber = debtor?.accountNumber || 'N/A';
-                    const contact = debtor?.contact || 'N/A';
-                    return (
-                        <div className="space-y-1">
-                            <div className="flex items-center gap-2">
-                                <User className="!h-4 !w-4" />
-                                {name}
-                            </div>
-                            <div className="flex items-center gap-2">
-                                <CreditCard className="!h-4 !w-4" /> {accountNumber}
-                            </div>
-                            <div className="flex items-center gap-2">
-                                <Phone className="!h-4 !w-4" /> {contact}
-                            </div>
-                        </div>
-                    );
-                }
-            },
+            id: 'reference',
+            header: 'Reference',
+            cell: ({ row }) => (
+                <div className="max-w-[180px] text-xs">
+                    <div>{typeLabel(row.original.referenceType)}</div>
+                    <div className="truncate text-gray-500">{row.original.referenceId || '—'}</div>
+                    {row.original.reversalOfTransactionId && (
+                        <div className="text-amber-700">Reversal of {row.original.reversalOfTransactionId}</div>
+                    )}
+                </div>
+            ),
         },
         {
-            accessorKey: 'loyaltyCard',
-            header: 'Card Details',
-            cell: ({ row }) => {
-                const loyaltyCard = row.original.debtorLoyaltyCardId
-                    ? row.original.debtorLoyaltyCard
-                    : row.original.customerLoyaltyCard;
-                const card = loyaltyCard.loyaltyCard;
-                const name = card.name;
-                const cardNumber = card.cardNumber;
-                const barcode = card.barcode || 'N/A';
-
-                return (
-                    <div className="space-y-1">
-                        <div className="flex items-center gap-2">
-                            <Wallet className="!h-4 !w-4" />
-                            {name}
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <CreditCard className="!h-4 !w-4" /> {cardNumber}
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <Barcode className="!h-4 !w-4" /> {barcode}
-                        </div>
-                    </div>
-                );
-            },
+            id: 'remarks',
+            header: 'Remarks',
+            cell: ({ row }) => (
+                <div className="max-w-[200px] truncate text-xs text-gray-600">{row.original.remarks || '—'}</div>
+            ),
         },
         {
-            accessorKey: 'membership',
-            header: 'Membership Details',
+            id: 'actions',
+            header: () => <div className="text-center">Actions</div>,
             cell: ({ row }) => {
-                const loyaltyCard = row.original.debtorLoyaltyCardId
-                    ? row.original.debtorLoyaltyCard
-                    : row.original.customerLoyaltyCard;
-                const membership = loyaltyCard.membership;
-                const name = membership?.name;
-                const code = membership?.code;
-
+                const account = row.original.customerLoyaltyCard || row.original.debtorLoyaltyCard;
+                const ownerType = row.original.customerLoyaltyCardId ? 'CUSTOMER' : 'DEBTOR';
+                const holder = getHolder(row.original);
                 return (
-                    <div className="space-y-1">
-                        <div className="flex items-center gap-2">
-                            <Star className="!h-4 !w-4" />
-                            {name}
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <QrCode className="!h-4 !w-4" /> {code}
-                        </div>
-                    </div>
-                );
-            },
-        },
-        {
-            accessorKey: 'availablePoints',
-            header: 'Points',
-            cell: ({ row }) => {
-                const loyaltyCard = row.original.debtorLoyaltyCardId
-                    ? row.original.debtorLoyaltyCard
-                    : row.original.customerLoyaltyCard;
-                const availablePoints = row.original.points;
-                const issueDate = loyaltyCard.issueDate;
-                const expiryDate = loyaltyCard.expiryDate;
-
-                return (
-                    <div className="space-y-1">
-                        <div className="flex items-center gap-2">
-                            <div className="font-semibold">
-                                {row.original.transactionType === 'REDEEM' ? 'Redeemed' : 'Earned'} :
-                            </div>
-                            <div className="font-bold text-green-700">{availablePoints || '0.00'}</div>
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <div className="font-semibold">Issue Date :</div>
-                            {issueDate ? moment(issueDate).format('DD/MM/YYYY') : 'N/A'}
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <div className="font-semibold">Expiry Date :</div>
-                            {expiryDate ? moment(expiryDate).format('DD/MM/YYYY') : 'N/A'}
-                        </div>
+                    <div className="flex items-center justify-center gap-1">
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            title="View transaction"
+                            className="h-8 w-8 p-0"
+                            onClick={() => {
+                                setDetailId(row.original.id);
+                                setIsDetailOpen(true);
+                            }}
+                        >
+                            <Eye className="h-4 w-4" />
+                        </Button>
+                        {canAdjust && account?.id && (
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                title="Adjust points"
+                                className="h-8 w-8 p-0"
+                                onClick={() =>
+                                    setAdjustAccount({
+                                        ownerType,
+                                        accountId: account.id,
+                                        holderName: holder?.name || 'Selected account',
+                                        cardNumber: account.loyaltyCard?.cardNumber,
+                                        balance: Number(account.availablePoints || 0),
+                                    })
+                                }
+                            >
+                                <SlidersHorizontal className="h-4 w-4" />
+                            </Button>
+                        )}
                     </div>
                 );
             },
@@ -232,21 +260,36 @@ const LoyaltyTransactions = () => {
             <div className="space-y-2 p-3">
                 <DataTable
                     query={query}
-                    data={loyaltyTransactions?.data?.rows || []}
+                    data={rows}
                     columns={columns}
                     pagination={pagination}
                     setPagination={setPagination}
                     totalRowCount={totalRowCount}
                 >
-                    <div className="mt-2 flex items-center justify-between">
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex w-full items-center gap-2">
                             <Input
-                                placeholder="Search by user, membership & card name, card number"
+                                placeholder="Search by holder, membership, card name or card number"
                                 value={filters.search || ''}
                                 onChange={(e) => setFilters({ ...filters, search: e.target.value })}
                                 onKeyDown={handleKeyDown}
                                 className="!max-w-sm"
                             />
+                            <Select
+                                value={filters.transactionType || 'ALL'}
+                                onValueChange={(value) => handleFilters({ ...filters, transactionType: value })}
+                            >
+                                <SelectTrigger className="w-[170px]">
+                                    <SelectValue placeholder="Type" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {TRANSACTION_TYPE_FILTERS.map((option) => (
+                                        <SelectItem key={option.value} value={option.value}>
+                                            {option.label}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
                             <FilterActionButtons
                                 onApplyFilters={handleApplyFilters}
                                 onClearClick={handleClearSearch}
@@ -255,6 +298,25 @@ const LoyaltyTransactions = () => {
                         </div>
                     </div>
                 </DataTable>
+
+                <LoyaltyTransactionDetailDialog
+                    open={isDetailOpen}
+                    onClose={() => setIsDetailOpen(false)}
+                    transactionId={detailId}
+                    fallback={rows.find((row) => row.id === detailId) || null}
+                />
+
+                {adjustAccount && canAdjust && (
+                    <AdjustLoyaltyPointsDialog
+                        open={!!adjustAccount}
+                        onClose={() => setAdjustAccount(null)}
+                        ownerType={adjustAccount.ownerType}
+                        accountId={adjustAccount.accountId}
+                        holderName={adjustAccount.holderName}
+                        cardNumber={adjustAccount.cardNumber}
+                        currentBalance={adjustAccount.balance}
+                    />
+                )}
             </div>
         </PageLoader>
     );

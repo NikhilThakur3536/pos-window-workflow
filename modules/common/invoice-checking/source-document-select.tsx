@@ -12,21 +12,19 @@ interface SourceDocumentOption {
     label: string;
 }
 
-// Source document types that have a real list endpoint behind them:
+// The backend catalogue (invoiceChecking/source-options) decides which types the
+// current login can check, and every one of them has a real list endpoint:
 //
-//   GRV / GOODS_RECEIVED  -> POST /api/company/creditorGoodsReceivingOrder/all
-//   PURCHASE_ORDER       -> POST /api/company/purchaseOrder/list
-//   SALES_ORDER          -> POST /api/company/companyDebtorOrder/all
+//   GRV / GOODS_RECEIVING -> POST /api/company/creditorGoodsReceivingOrder/all
+//   PURCHASE_ORDER        -> POST /api/company/purchaseOrder/list
+//   SALE_ORDER            -> POST /api/company/companyDebtorOrder/all
 //
-// DELIVERY_NOTE and OTHER have no list endpoint, so they stay on the free-text id.
-export const SOURCE_DOCUMENT_LIST_TYPES: string[] = ['GRV', 'GOODS_RECEIVING', 'PURCHASE_ORDER', 'SALES_ORDER'];
+// The codes are the API values. There is no SALES_ORDER alias here: the picker both
+// displays and submits whatever code the catalogue returned.
+export const SOURCE_DOCUMENT_LIST_TYPES = ['GRV', 'GOODS_RECEIVING', 'PURCHASE_ORDER', 'SALE_ORDER'] as const;
 
-// The dropdown keeps SALES_ORDER, but invoiceChecking/open expects SALE_ORDER.
-export const SOURCE_DOCUMENT_TYPE_API_VALUE: Record<string, string> = {
-    SALES_ORDER: 'SALE_ORDER',
-};
-
-export const toApiSourceDocumentType = (type: string) => SOURCE_DOCUMENT_TYPE_API_VALUE[type] || type;
+export const hasSourceDocumentList = (type?: string) =>
+    !!type && (SOURCE_DOCUMENT_LIST_TYPES as readonly string[]).includes(type);
 
 interface SourceDocumentSelectProps {
     sourceDocumentType: string;
@@ -48,30 +46,40 @@ const SourceDocumentSelect = ({
     const [limit, setLimit] = useState(PAGE_SIZE);
     const [search, setSearch] = useState('');
 
-    const isListed = SOURCE_DOCUMENT_LIST_TYPES.includes(sourceDocumentType);
+    const isListed = hasSourceDocumentList(sourceDocumentType);
     const isPurchaseOrder = sourceDocumentType === 'PURCHASE_ORDER';
-    const isSalesOrder = sourceDocumentType === 'SALES_ORDER';
+    const isSalesOrder = sourceDocumentType === 'SALE_ORDER';
+    const isGoodsReceiving = sourceDocumentType === 'GRV' || sourceDocumentType === 'GOODS_RECEIVING';
 
-    // Each source type reads from its own list API. Queries stay disabled for the types
-    // with no list so switching the dropdown never calls an unrelated endpoint.
-    const grvQuery = useGetGoodsReceivingList({
-        limit,
-        offset: 0,
-        status: 'ACTIVE',
-        ...(companyCreditorId ? { companyCreditorId } : {}),
-        ...(search ? { search } : {}),
-    });
-    const poQuery = useGetPurchaseOrderList({
-        limit,
-        offset: 0,
-        ...(search ? { search } : {}),
-        ...(companyCreditorId ? { companyCreditorId } : {}),
-    });
-    const cdoQuery = useGetCompanyDebtorOrderList({
-        limit,
-        offset: 0,
-        ...(companyDebtorId ? { companyDebtorId } : {}),
-    });
+    // Only the selected type's list API is fetched. The other two stay disabled so
+    // switching the dropdown never calls an unrelated endpoint.
+    const grvQuery = useGetGoodsReceivingList(
+        {
+            limit,
+            offset: 0,
+            status: 'ACTIVE',
+            ...(companyCreditorId ? { companyCreditorId } : {}),
+            ...(search ? { search } : {}),
+        },
+        { enabled: isGoodsReceiving },
+    );
+    const poQuery = useGetPurchaseOrderList(
+        {
+            limit,
+            offset: 0,
+            ...(search ? { search } : {}),
+            ...(companyCreditorId ? { companyCreditorId } : {}),
+        },
+        { enabled: isPurchaseOrder },
+    );
+    const cdoQuery = useGetCompanyDebtorOrderList(
+        {
+            limit,
+            offset: 0,
+            ...(companyDebtorId ? { companyDebtorId } : {}),
+        },
+        { enabled: isSalesOrder },
+    );
 
     const activeQuery = isPurchaseOrder ? poQuery : isSalesOrder ? cdoQuery : grvQuery;
 
@@ -87,8 +95,12 @@ const SourceDocumentSelect = ({
         if (!isListed) return { rows: [], count: 0 };
         if (isPurchaseOrder) {
             const res = poQuery.data;
-            const list = Array.isArray(res?.data) ? res.data : [];
-            return { rows: list as unknown as Record<string, any>[], count: res?.total ?? list.length };
+            const list = Array.isArray(res?.data) ? res.data : (res?.data as { rows?: unknown[] } | undefined)?.rows;
+            const safeList = Array.isArray(list) ? list : [];
+            return {
+                rows: safeList as unknown as Record<string, any>[],
+                count: res?.total ?? safeList.length,
+            };
         }
         const page = (isSalesOrder ? cdoQuery.data : grvQuery.data)?.data;
         return { rows: (page?.rows || []) as Record<string, any>[], count: page?.count ?? 0 };

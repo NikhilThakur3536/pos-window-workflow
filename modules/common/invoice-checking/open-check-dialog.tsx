@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -19,10 +19,11 @@ import { Plus, Trash2, Loader2, SearchCheck } from 'lucide-react';
 import {
     useOpenInvoiceCheck,
     useValidateInvoiceSource,
+    useGetInvoiceSourceOptions,
     type InvoiceCheckDirection,
     type InvoiceCheckingSession,
+    type InvoiceSourceOption,
     type OpenInvoiceCheckInput,
-    INVOICE_SOURCE_DOCUMENT_TYPES,
 } from '@/api-queries/invoice-checking';
 import { useDebtorList } from '@/api-queries/debtor';
 import { useCreditorList } from '@/api-queries/creditor';
@@ -32,7 +33,8 @@ import { ProductSelection } from '@/modules/common/hoc/product-selection';
 import BarcodeScanner from '@/modules/common/hoc/bar-code-scanner';
 import type { StockDetails } from '@/api-queries/company/stock-details';
 import { useNetworkStore } from '@/stores/network.store';
-import SourceDocumentSelect, { SOURCE_DOCUMENT_LIST_TYPES, toApiSourceDocumentType } from './source-document-select';
+import { useAuthUser } from '@/stores/auth-user.store';
+import SourceDocumentSelect, { hasSourceDocumentList } from './source-document-select';
 
 interface OpenItem {
     companyStockDetailId: string;
@@ -43,9 +45,6 @@ interface OpenItem {
     batchNumber?: string;
     expiryDate?: string;
 }
-
-// The template returns the API value (SALE_ORDER); the picker shows SALES_ORDER.
-const toPickerSourceDocumentType = (type?: string) => (type === 'SALE_ORDER' ? 'SALES_ORDER' : type || 'GRV');
 
 // Structural shape shared by checking-template and validate-source responses.
 interface TemplateSourceData {
@@ -76,10 +75,25 @@ interface OpenInvoiceCheckDialogProps {
 
 const OpenInvoiceCheckDialog = ({ open, onClose, onExistingSession }: OpenInvoiceCheckDialogProps) => {
     const isOnline = useNetworkStore((state) => state?.online);
+    const user = useAuthUser((state) => state.user);
 
-    const { data: debtorRes } = useDebtorList({ limit: 1000, offset: 0 });
-    const { data: creditorRes } = useCreditorList({ limit: 1000, offset: 0 });
-    const { data: warehouseRes } = useGetWarehouses({ limit: 100 });
+    // The backend catalogue is the single source of truth for which document types
+    // this login may check, the directions each one supports and whether the store,
+    // supplier or warehouse selector applies.
+    const sourceOptionsQuery = useGetInvoiceSourceOptions(open);
+    const sourceOptions = sourceOptionsQuery.data?.data;
+    const sourceOptionRows = sourceOptions?.rows || [];
+    const showStoreSelector = !!sourceOptions?.showStoreSelector;
+    const showSupplierSelector = !!sourceOptions?.showSupplierSelector;
+    const showWarehouseSelector = !!sourceOptions?.showWarehouseSelector;
+
+    // Only fetch the selector lists the catalogue actually asks for.
+    const { data: debtorRes } = useDebtorList({ limit: 1000, offset: 0 }, { enabled: open && showStoreSelector });
+    const { data: creditorRes } = useCreditorList(
+        { limit: 1000, offset: 0 },
+        { enabled: open && showSupplierSelector },
+    );
+    const { data: warehouseRes } = useGetWarehouses({ limit: 100 }, { enabled: open && showWarehouseSelector });
 
     const debtors = debtorRes?.data?.rows || [];
     const creditors = creditorRes?.data?.rows || [];
@@ -90,7 +104,7 @@ const OpenInvoiceCheckDialog = ({ open, onClose, onExistingSession }: OpenInvoic
     const validateMutation = useValidateInvoiceSource();
     const checkingTemplateMutation = useGetCheckingTemplate();
 
-    const [sourceDocumentType, setSourceDocumentType] = useState<string>('GRV');
+    const [sourceDocumentType, setSourceDocumentType] = useState<string>('');
     const [sourceDocumentId, setSourceDocumentId] = useState('');
     const [sourceDocumentNumber, setSourceDocumentNumber] = useState('');
     const [direction, setDirection] = useState<InvoiceCheckDirection>('INCOMING');
@@ -105,6 +119,49 @@ const OpenInvoiceCheckDialog = ({ open, onClose, onExistingSession }: OpenInvoic
     const [isProductSelectionOpen, setIsProductSelectionOpen] = useState(false);
     const [scannedBarcode, setScannedBarcode] = useState('');
     const [isPending, setIsPending] = useState(false);
+
+    const selectedSourceOption: InvoiceSourceOption | undefined = sourceOptionRows.find(
+        (option) => option.code === sourceDocumentType,
+    );
+    // Directions come from the selected option; never offer one the backend did not list.
+    const directionOptions: InvoiceCheckDirection[] = selectedSourceOption?.directions?.length
+        ? selectedSourceOption.directions
+        : ['INCOMING'];
+
+    // A retail/store login is scoped by the backend, and the store it returned (or the
+    // logged-in store) is used as-is because no store selector is shown. Other scopes
+    // only send a store when the user picked one or the source document supplied it.
+    const scopeCompanyDebtorId =
+        sourceOptions?.companyDebtorId || (sourceOptions?.scope === 'STORE' ? user?.companyDebtorId : '') || '';
+    // A hidden selector never contributes its (possibly stale) value: the backend
+    // scope value is used instead. A shown selector uses whatever the user picked.
+    const effectiveCompanyDebtorId = (showStoreSelector ? companyDebtorId : '') || scopeCompanyDebtorId;
+    const effectiveWarehouseId = (showWarehouseSelector ? warehouseId : '') || sourceOptions?.warehouseId || '';
+
+    // Seed the picker from the catalogue once it arrives (and after a reset), so the
+    // dialog always starts on a type this login is actually allowed to check.
+    useEffect(() => {
+        if (!open || !sourceOptions) return;
+        const rows = sourceOptions.rows || [];
+        if (!rows.length) return;
+        if (!rows.some((option) => option.code === sourceDocumentType)) {
+            const first = rows[0];
+            setSourceDocumentType(first.code);
+            setDirection(first.directions?.[0] || 'INCOMING');
+            // The previous selection belonged to a type that is no longer offered.
+            setSourceDocumentId('');
+            setSourceDocumentNumber('');
+            setClientDocumentId('');
+            setItems([]);
+        }
+    }, [open, sourceOptions, sourceDocumentType]);
+
+    // Keep the direction valid when the selected type changes.
+    useEffect(() => {
+        if (!directionOptions.includes(direction)) {
+            setDirection(directionOptions[0]);
+        }
+    }, [sourceDocumentType, sourceOptions]);
 
     const totalQuantity = useMemo(() => items.reduce((sum, it) => sum + (it.expectedQuantity || 0), 0), [items]);
 
@@ -149,7 +206,8 @@ const OpenInvoiceCheckDialog = ({ open, onClose, onExistingSession }: OpenInvoic
     };
 
     const resetState = () => {
-        setSourceDocumentType('GRV');
+        // '' lets the catalogue seed the first allowed type again.
+        setSourceDocumentType('');
         setSourceDocumentId('');
         setSourceDocumentNumber('');
         setDirection('INCOMING');
@@ -161,11 +219,24 @@ const OpenInvoiceCheckDialog = ({ open, onClose, onExistingSession }: OpenInvoic
         setItems([]);
     };
 
+    // Switching type invalidates every previously loaded document detail: the source
+    // document, its expected lines, the template's client document id and the notes.
+    const handleSourceTypeChange = (code: string) => {
+        const option = sourceOptionRows.find((row) => row.code === code);
+        setSourceDocumentType(code);
+        setDirection(option?.directions?.[0] || 'INCOMING');
+        setSourceDocumentId('');
+        setSourceDocumentNumber('');
+        setClientDocumentId('');
+        setNotes('');
+        setItems([]);
+    };
+
     const applyTemplateItems = (data?: TemplateSourceData | null) => {
         if (!data) return;
         // Reuse every detail the backend returned for the document instead of
         // re-deriving it locally.
-        if (data.sourceDocumentType) setSourceDocumentType(toPickerSourceDocumentType(data.sourceDocumentType));
+        if (data.sourceDocumentType) setSourceDocumentType(data.sourceDocumentType);
         if (data.sourceDocumentId) setSourceDocumentId(data.sourceDocumentId);
         if (data.sourceDocumentNumber) setSourceDocumentNumber(data.sourceDocumentNumber);
         if (data.direction) setDirection(data.direction as InvoiceCheckDirection);
@@ -194,13 +265,16 @@ const OpenInvoiceCheckDialog = ({ open, onClose, onExistingSession }: OpenInvoic
 
     // Store orders read their expected lines from companyDebtorOrder/checking-template;
     // every other type uses invoiceChecking/validate-source.
-    const handleLoadSourceLines = (documentId: string) => {
-        if (sourceDocumentType === 'SALES_ORDER') {
+    const handleLoadSourceLines = (documentId: string, directionOverride?: InvoiceCheckDirection) => {
+        // A direction change is applied to state asynchronously, so the caller passes the
+        // newly chosen value to avoid reloading the template with the previous direction.
+        const loadDirection = directionOverride || direction;
+        if (sourceDocumentType === 'SALE_ORDER') {
             checkingTemplateMutation.mutate(
                 {
                     id: documentId,
-                    ...(companyDebtorId ? { companyDebtorId } : {}),
-                    direction: direction === 'INCOMING' ? 'INCOMING' : 'OUTGOING',
+                    ...(effectiveCompanyDebtorId ? { companyDebtorId: effectiveCompanyDebtorId } : {}),
+                    direction: loadDirection === 'INCOMING' ? 'INCOMING' : 'OUTGOING',
                 },
                 {
                     onSuccess: (res) => {
@@ -249,7 +323,7 @@ const OpenInvoiceCheckDialog = ({ open, onClose, onExistingSession }: OpenInvoic
 
     const handleSuccess = (data: { success: boolean; message?: string }) => {
         if (data?.success) {
-            toast.success(`Invoice check opened (${sourceDocumentType})`);
+            toast.success(`Invoice check opened (${selectedSourceOption?.name || sourceDocumentType})`);
             resetState();
             onClose();
         } else {
@@ -259,8 +333,12 @@ const OpenInvoiceCheckDialog = ({ open, onClose, onExistingSession }: OpenInvoic
 
     const handleSubmit = () => {
         if (!sourceDocumentType) return toast.error('Select a source document type');
-        if (sourceDocumentType === 'SALES_ORDER' && !sourceDocumentId)
-            return toast.error('Select the store order to check');
+        if (hasSourceDocumentList(sourceDocumentType) && !sourceDocumentId)
+            return toast.error(
+                sourceDocumentType === 'SALE_ORDER' ? 'Select the store order to check' : 'Select the source document',
+            );
+        if (!directionOptions.includes(direction))
+            return toast.error('Select a direction supported by the source document type');
         if (!items.length) return toast.error('Add at least one product');
         if (items.some((it) => !it.expectedQuantity || it.expectedQuantity < 1))
             return toast.error('Expected quantity must be at least 1');
@@ -271,13 +349,14 @@ const OpenInvoiceCheckDialog = ({ open, onClose, onExistingSession }: OpenInvoic
             clientDocumentId:
                 clientDocumentId ||
                 (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `IC-${Date.now()}`),
-            sourceDocumentType: toApiSourceDocumentType(sourceDocumentType),
+            // Submit the catalogue code verbatim (SALE_ORDER, not SALES_ORDER).
+            sourceDocumentType,
             ...(sourceDocumentId ? { sourceDocumentId } : {}),
             ...(sourceDocumentNumber ? { sourceDocumentNumber } : {}),
             direction,
-            ...(companyDebtorId ? { companyDebtorId } : {}),
-            ...(companyCreditorId ? { companyCreditorId } : {}),
-            ...(warehouseId ? { warehouseId } : {}),
+            ...(effectiveCompanyDebtorId ? { companyDebtorId: effectiveCompanyDebtorId } : {}),
+            ...(showSupplierSelector && companyCreditorId ? { companyCreditorId } : {}),
+            ...(effectiveWarehouseId ? { warehouseId: effectiveWarehouseId } : {}),
             ...(notes ? { notes } : {}),
             items: items.map((it) => ({
                 companyStockDetailId: it.companyStockDetailId,
@@ -328,36 +407,58 @@ const OpenInvoiceCheckDialog = ({ open, onClose, onExistingSession }: OpenInvoic
                                 <Label className="text-sm font-medium">Source Document Type</Label>
                                 <Select
                                     value={sourceDocumentType}
-                                    onValueChange={(value) => {
-                                        setSourceDocumentType(value);
-                                        // A new document type invalidates the template metadata.
-                                        setClientDocumentId('');
-                                        setSourceDocumentId('');
-                                        setSourceDocumentNumber('');
-                                        setItems([]);
-                                    }}
+                                    onValueChange={handleSourceTypeChange}
+                                    disabled={isPending || !sourceOptionRows.length}
                                 >
                                     <SelectTrigger className="mt-1">
-                                        <SelectValue placeholder="Select type" />
+                                        <SelectValue
+                                            placeholder={
+                                                sourceOptionsQuery.isLoading ? 'Loading types…' : 'Select type'
+                                            }
+                                        />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        {INVOICE_SOURCE_DOCUMENT_TYPES.map((type) => (
-                                            <SelectItem key={type} value={type}>
-                                                {type === 'GRV'
-                                                    ? 'GRV / Goods Received'
-                                                    : type
-                                                          .split('_')
-                                                          .map((w) => w[0] + w.slice(1).toLowerCase())
-                                                          .join(' ')}
+                                        {sourceOptionRows.map((option) => (
+                                            <SelectItem key={option.code} value={option.code}>
+                                                {option.name}
                                             </SelectItem>
                                         ))}
                                     </SelectContent>
                                 </Select>
+                                {sourceOptionsQuery.isError && (
+                                    <div className="text-destructive mt-1 flex items-center gap-2 text-xs">
+                                        Could not load document types.
+                                        <Button
+                                            type="button"
+                                            variant="link"
+                                            size="sm"
+                                            className="h-auto p-0"
+                                            onClick={() => sourceOptionsQuery.refetch()}
+                                        >
+                                            Retry
+                                        </Button>
+                                    </div>
+                                )}
+                                {!sourceOptionsQuery.isLoading &&
+                                    !sourceOptionsQuery.isError &&
+                                    sourceOptionsQuery.data?.success === false && (
+                                        <div className="text-destructive mt-1 text-xs">
+                                            {sourceOptionsQuery.data?.message || 'Could not load document types.'}
+                                        </div>
+                                    )}
+                                {!sourceOptionsQuery.isLoading &&
+                                    !sourceOptionsQuery.isError &&
+                                    !sourceOptionRows.length &&
+                                    sourceOptionsQuery.data?.success !== false && (
+                                        <div className="text-muted-foreground mt-1 text-xs">
+                                            No document types are available for this login.
+                                        </div>
+                                    )}
                             </div>
                             <div>
                                 <SourceDocumentSelect
                                     sourceDocumentType={sourceDocumentType}
-                                    companyDebtorId={companyDebtorId || undefined}
+                                    companyDebtorId={effectiveCompanyDebtorId || undefined}
                                     companyCreditorId={companyCreditorId || undefined}
                                     disabled={isPending}
                                     value={sourceDocumentId}
@@ -371,7 +472,7 @@ const OpenInvoiceCheckDialog = ({ open, onClose, onExistingSession }: OpenInvoic
                                         if (option?.id) handleLoadSourceLines(option.id);
                                     }}
                                 />
-                                {!SOURCE_DOCUMENT_LIST_TYPES.includes(sourceDocumentType) && (
+                                {!hasSourceDocumentList(sourceDocumentType) && (
                                     <div className="mt-1">
                                         <Input
                                             placeholder="e.g. DN-000123"
@@ -390,16 +491,24 @@ const OpenInvoiceCheckDialog = ({ open, onClose, onExistingSession }: OpenInvoic
                                     value={direction}
                                     onValueChange={(value) => {
                                         setDirection(value as InvoiceCheckDirection);
-                                        // Direction is part of the template context; load it again.
+                                        // Direction is part of the template context, so the
+                                        // previous document detail and its lines no longer apply.
                                         setClientDocumentId('');
+                                        setItems([]);
+                                        if (sourceDocumentId)
+                                            handleLoadSourceLines(sourceDocumentId, value as InvoiceCheckDirection);
                                     }}
+                                    disabled={isPending || directionOptions.length <= 1}
                                 >
                                     <SelectTrigger className="mt-1">
                                         <SelectValue placeholder="Select direction" />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        <SelectItem value="INCOMING">Incoming</SelectItem>
-                                        <SelectItem value="OUTGOING">Outgoing</SelectItem>
+                                        {directionOptions.map((option) => (
+                                            <SelectItem key={option} value={option}>
+                                                {option === 'INCOMING' ? 'Incoming' : 'Outgoing'}
+                                            </SelectItem>
+                                        ))}
                                     </SelectContent>
                                 </Select>
                             </div>
@@ -407,68 +516,78 @@ const OpenInvoiceCheckDialog = ({ open, onClose, onExistingSession }: OpenInvoic
 
                         <div className="flex items-center justify-between">
                             <div className="flex flex-wrap items-end gap-3">
-                                <div>
-                                    <Label className="text-sm font-medium">Store (Debtor)</Label>
-                                    <div className="mt-1 w-56">
-                                        <SelectPopover
-                                            title="Store"
-                                            onlyTitle="Select store"
-                                            selectedValue={companyDebtorId || ''}
-                                            options={debtors.map((d) => ({
-                                                label: String(
-                                                    `${d.name || d.tradingAs || d.id || ''}${d.accountNumber ? ` (${d.accountNumber})` : ''}`,
-                                                ),
-                                                value: d.id,
-                                            }))}
-                                            onSelect={(value) => setCompanyDebtorId(String(value || ''))}
-                                        />
+                                {showStoreSelector && (
+                                    <div>
+                                        <Label className="text-sm font-medium">Store (Debtor)</Label>
+                                        <div className="mt-1 w-56">
+                                            <SelectPopover
+                                                title="Store"
+                                                onlyTitle="Select store"
+                                                selectedValue={companyDebtorId || ''}
+                                                options={debtors.map((d) => ({
+                                                    label: String(
+                                                        `${d.name || d.tradingAs || d.id || ''}${d.accountNumber ? ` (${d.accountNumber})` : ''}`,
+                                                    ),
+                                                    value: d.id,
+                                                }))}
+                                                onSelect={(value) => setCompanyDebtorId(String(value || ''))}
+                                            />
+                                        </div>
                                     </div>
-                                </div>
-                                <div>
-                                    <Label className="text-sm font-medium">Supplier (Creditor)</Label>
-                                    <div className="mt-1 w-56">
-                                        <SelectPopover
-                                            title="Supplier"
-                                            onlyTitle="Select supplier"
-                                            selectedValue={companyCreditorId || ''}
-                                            options={creditors.map((c) => ({
-                                                label: String(c.name || c.tradingAs || c.id || ''),
-                                                value: c.id,
-                                            }))}
-                                            onSelect={(value) => setCompanyCreditorId(String(value || ''))}
-                                        />
+                                )}
+                                {showSupplierSelector && (
+                                    <div>
+                                        <Label className="text-sm font-medium">Supplier (Creditor)</Label>
+                                        <div className="mt-1 w-56">
+                                            <SelectPopover
+                                                title="Supplier"
+                                                onlyTitle="Select supplier"
+                                                selectedValue={companyCreditorId || ''}
+                                                options={creditors.map((c) => ({
+                                                    label: String(c.name || c.tradingAs || c.id || ''),
+                                                    value: c.id,
+                                                }))}
+                                                onSelect={(value) => setCompanyCreditorId(String(value || ''))}
+                                            />
+                                        </div>
                                     </div>
-                                </div>
-                                <div>
-                                    <Label className="text-sm font-medium">Warehouse</Label>
-                                    <div className="mt-1 w-52">
-                                        <SelectPopover
-                                            title="Warehouse"
-                                            onlyTitle="Select warehouse"
-                                            selectedValue={warehouseId || ''}
-                                            options={warehouses.map((w: any) => ({
-                                                label: String(
-                                                    (
-                                                        w.warehouse ||
-                                                        w.description ||
-                                                        w.name ||
-                                                        w.code ||
-                                                        w.id ||
-                                                        ''
-                                                    ).trim(),
-                                                ),
-                                                value: w.id,
-                                            }))}
-                                            onSelect={(value) => setWarehouseId(String(value || ''))}
-                                        />
+                                )}
+                                {showWarehouseSelector && (
+                                    <div>
+                                        <Label className="text-sm font-medium">Warehouse</Label>
+                                        <div className="mt-1 w-52">
+                                            <SelectPopover
+                                                title="Warehouse"
+                                                onlyTitle="Select warehouse"
+                                                selectedValue={warehouseId || ''}
+                                                options={warehouses.map((w: any) => ({
+                                                    label: String(
+                                                        (
+                                                            w.warehouse ||
+                                                            w.description ||
+                                                            w.name ||
+                                                            w.code ||
+                                                            w.id ||
+                                                            ''
+                                                        ).trim(),
+                                                    ),
+                                                    value: w.id,
+                                                }))}
+                                                onSelect={(value) => setWarehouseId(String(value || ''))}
+                                            />
+                                        </div>
                                     </div>
-                                </div>
+                                )}
                                 <Button
                                     type="button"
                                     variant="outline"
                                     size="sm"
                                     onClick={() => handleLoadSourceLines(sourceDocumentId)}
-                                    disabled={validateMutation.isPending || checkingTemplateMutation.isPending}
+                                    disabled={
+                                        !sourceDocumentId ||
+                                        validateMutation.isPending ||
+                                        checkingTemplateMutation.isPending
+                                    }
                                 >
                                     {validateMutation.isPending || checkingTemplateMutation.isPending ? (
                                         <Loader2 className="mr-1 h-4 w-4 animate-spin" />
@@ -622,7 +741,7 @@ const OpenInvoiceCheckDialog = ({ open, onClose, onExistingSession }: OpenInvoic
                     onSelectProduct={(product, _price, scannedBaseQuantity) =>
                         handleSelectProduct(product, scannedBaseQuantity)
                     }
-                    warehouseId={warehouseId || undefined}
+                    warehouseId={effectiveWarehouseId || undefined}
                     isOnline={isOnline}
                     scannedBarcode={scannedBarcode}
                     setScannedBarcode={setScannedBarcode}

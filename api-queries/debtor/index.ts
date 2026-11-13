@@ -37,10 +37,11 @@ export const debtorListFn = async (payload: FilterProps): Promise<CreditorListRe
     }
 };
 
-export const useDebtorList = (payload: FilterProps) => {
+export const useDebtorList = (payload: FilterProps, options?: { enabled?: boolean }) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.debtors), payload],
         queryFn: async () => await debtorListFn(payload),
+        enabled: options?.enabled ?? true,
     });
 };
 

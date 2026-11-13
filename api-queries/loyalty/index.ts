@@ -5,25 +5,39 @@ import { LoyaltyCardDetails } from './loyalty-cards';
 
 export type LoyaltyRedemptionPayload = {
     debtorId?: string;
+    customerId?: string;
     loyaltyCardNumber: string;
     totalAmount: number;
+    /** Whole points explicitly chosen by the cashier. Defaults to 0 (no redemption). */
+    redeemPoints?: number;
 };
 
-// --------------------------------------- ACCOUNT SALE LOYALTY ---------------------------------------
-
-// Account Sales Loyalty Redemption
+// --------------------------------------- LOYALTY PREVIEW ---------------------------------------
 
 export interface LoyaltyPointRedemptionDetails {
     loyaltyCardNumber: string;
-    loyaltyCardId: string;
-    loyaltyCard: LoyaltyCardDetails;
-    debtorLoyaltyCardId: string;
+    loyaltyCardId?: string;
+    loyaltyCard?: LoyaltyCardDetails;
+    customerLoyaltyCardId?: string;
+    debtorLoyaltyCardId?: string;
+    customerId?: string;
+    debtorId?: string;
     availablePoints: number;
+    maxRedeemablePoints?: number;
+    /** Points actually applied by the backend preview (may be capped). */
     redeemPointsApplied: number;
-    redeemableValue: number;
-    remainingPointsAfterRedemption: number;
+    redeemPoints?: number;
+    /** Discount value of the applied points. */
+    loyaltyDiscountAmount?: number;
+    /** Legacy alias for loyaltyDiscountAmount. */
+    redeemableValue?: number;
+    remainingPointsAfterRedemption?: number;
     earnedPoints: number;
     finalPayableAmount: number;
+    /** Preview balance only; never sent back to the server. */
+    balanceAfterSale?: number;
+    /** False when the connected backend does not permit redemption (e.g. LOCAL). */
+    redemptionAvailable?: boolean;
     membership: MembershipDetails;
 }
 
@@ -49,9 +63,24 @@ export const useGetAccountSaleLoyalty = () => {
     });
 };
 
-// --------------------------------------- CASH SALE LOYALTY ---------------------------------------
+// Multi-tenant account-sale preview (same payload, different endpoint).
+export async function getAccountSaleLoyaltyMt(data: LoyaltyRedemptionPayload): Promise<GetAccountSaleLoyaltyResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.loyalty.accountSaleLoyalty.mtCheckout.url,
+            method: apiUrls.loyalty.accountSaleLoyalty.mtCheckout.method,
+            data,
+        })
+    ).data;
+}
 
-// Cash Sales Loyalty Redemption
+export const useGetAccountSaleLoyaltyMt = () => {
+    return useMutation({
+        mutationFn: getAccountSaleLoyaltyMt,
+    });
+};
+
+// --------------------------------------- CASH SALE LOYALTY ---------------------------------------
 
 export interface GetCashSaleLoyaltyResponse {
     success: boolean;
@@ -74,3 +103,20 @@ export const useGetCashSaleLoyalty = () => {
         mutationFn: getCashSaleLoyalty,
     });
 };
+
+/** Discount value of a preview, tolerating the legacy redeemableValue field. */
+export function getLoyaltyDiscount(data?: LoyaltyPointRedemptionDetails | null): number {
+    return Number(data?.loyaltyDiscountAmount ?? data?.redeemableValue ?? 0) || 0;
+}
+
+/**
+ * Offline/LOCAL sales may earn points and be linked to a return, but redemption needs the
+ * central server. Pending payloads therefore keep the card number and drop any redemption
+ * value so a queued sale can never spend a cached balance.
+ */
+export function withoutLoyaltyRedemption<T extends Record<string, any>>(data: T): T {
+    const copy = { ...data };
+    delete copy.redeemPoints;
+    delete copy.loyaltyDiscountAmount;
+    return copy;
+}

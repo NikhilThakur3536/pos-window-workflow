@@ -49,10 +49,11 @@ export async function getWarehouses(props: FilterProps): Promise<GetWarehouseRes
     ).data;
 }
 
-export const useGetWarehouses = (props: FilterProps) => {
+export const useGetWarehouses = (props: FilterProps, options?: { enabled?: boolean }) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.warehouses), props],
         queryFn: async () => await getWarehouses(props),
+        enabled: options?.enabled ?? true,
     });
 };
 

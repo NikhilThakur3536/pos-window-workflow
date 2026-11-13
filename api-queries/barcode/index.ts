@@ -244,6 +244,7 @@ export async function printLabel(data: PrintLabelPayload) {
         data,
     });
 
+    // @ts-ignore
     if (response.headers['content-type']?.includes('application/json')) {
         return response.data;
     } else {

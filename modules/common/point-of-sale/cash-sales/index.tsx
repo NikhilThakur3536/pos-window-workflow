@@ -53,7 +53,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { UserDetails } from '@/api-queries/user';
 import SupervisorLogin from '../../hoc/supervisor-login';
 import BarcodeScanner from '../../hoc/bar-code-scanner';
-import { LoyaltyPointRedemptionDetails } from '@/api-queries/loyalty';
+import { getLoyaltyDiscount, LoyaltyPointRedemptionDetails } from '@/api-queries/loyalty';
+import { B2CCustomerDetails } from '@/api-queries/b2c-customers';
+import LoyaltyCustomerSelection from '../../hoc/loyalty-customer-selection';
 import {
     AppliedPromotionDetails,
     EvaluatePromotionData,
@@ -431,6 +433,9 @@ export default function POSScreen() {
     const [printData, setPrintData] = useState<CashSaleInvoiceType | null>(null);
 
     const [customerData, setCustomerData] = useState<CashSaleCustomerSchema | null>(null);
+    // POS (B2C) customer attached to the sale for loyalty. Optional: an anonymous cash sale
+    // is still allowed.
+    const [loyaltyCustomer, setLoyaltyCustomer] = useState<B2CCustomerDetails | null>(null);
 
     // Promotions Variables
     const [appliedPromotion, setAppliedPromotion] = useState<AppliedPromotionDetails | null>(null);
@@ -1539,6 +1544,7 @@ export default function POSScreen() {
         setShowPaymentScreen(false);
         setPrintData(null);
         setCustomerData(null);
+        setLoyaltyCustomer(null);
         setSupervisorDetails(null);
         setAppliedPromotion(null);
         setAppliedPromotionDiscount(0);
@@ -1768,7 +1774,7 @@ export default function POSScreen() {
             if (!isApprovalRetry) {
                 const documentDiscount =
                     Number(manualDiscount || 0) +
-                    Number(loyaltyPointRes?.redeemableValue || 0) +
+                    Number(getLoyaltyDiscount(loyaltyPointRes)) +
                     Number(appliedDiscount?.value || 0);
                 const required = await checkPricingOverride(documentDiscount);
                 if (required && !overrideReasonRef.current) {
@@ -1813,8 +1819,10 @@ export default function POSScreen() {
             // replay the retained first-attempt payload instead, so items, quantities,
             // terminal, store, customer, payments and securityRequestReference stay
             // byte-identical even if the cashier edits the cart behind the dialog.
-            const livePayload: CashSaleCreateSchema = {
+            const livePayload: CashSaleCreateSchema = ({
                 ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
+                // Optional POS customer attached to the sale (cash sales only).
+                ...(loyaltyCustomer ? { customerId: loyaltyCustomer.id } : {}),
                 ...(suspendedSaleId ? { suspendedSaleId } : {}),
                 totalPrice:
                     typeof evaluatedBasketTotal === 'number'
@@ -1837,7 +1845,10 @@ export default function POSScreen() {
                 ...(loyaltyPointRes
                     ? {
                           loyaltyCardNumber: loyaltyPointRes?.loyaltyCardNumber,
-                          loyaltyDiscountAmount: loyaltyPointRes?.redeemableValue,
+                          redeemPoints: Number(
+                              loyaltyPointRes?.redeemPointsApplied ?? loyaltyPointRes?.redeemPoints ?? 0,
+                          ),
+                          loyaltyDiscountAmount: getLoyaltyDiscount(loyaltyPointRes),
                       }
                     : {}),
                 timezone: moment.tz.guess(),
@@ -1947,7 +1958,7 @@ export default function POSScreen() {
                           promotionDiscountAmount: effectivePromotionDiscount,
                       }
                     : {}),
-            };
+            } as unknown as CashSaleCreateSchema);
 
             // Retry replays the original request and only swaps in the granted tokens.
             const payload: CashSaleCreateSchema = {
@@ -2934,6 +2945,11 @@ export default function POSScreen() {
                             <SuspendedCashSales onResumption={handleResumeSuspendedSale} />
                         ) : (
                             <div className="flex gap-2">
+                                <LoyaltyCustomerSelection
+                                    value={loyaltyCustomer?.id}
+                                    onChange={setLoyaltyCustomer}
+                                    disabled={showPaymentScreen}
+                                />
                                 <CustomerInfo onSubmit={handleCustomerInfo} />
                                 {showPaymentScreen ? null : (
                                     // <VoidSale onClick={handleVoidSale}>
@@ -3009,6 +3025,7 @@ export default function POSScreen() {
                         setAppliedPromotion={setAppliedPromotion}
                         appliedPromotionDiscount={appliedPromotionDiscount}
                         companyDebtorId={selectedDebtor?.id}
+                        customerId={loyaltyCustomer?.id}
                         manualDiscount={formDiscount}
                         evaluationEnabled={!isSaleSubmitted}
                     />

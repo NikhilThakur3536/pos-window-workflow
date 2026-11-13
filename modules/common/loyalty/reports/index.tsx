@@ -4,6 +4,7 @@ import { useRouter } from 'next/router';
 
 const tabRoutes = [
     { label: 'Transaction Summary', value: '/loyalty/reports/transaction-summary' },
+    { label: 'Points Comparison', value: '/loyalty/reports/points-comparison' },
     { label: 'Expiring Debtor Cards', value: '/loyalty/reports/expiring-debtor-cards' },
     { label: 'Expiring Customer Cards', value: '/loyalty/reports/expiring-customer-cards' },
 ];

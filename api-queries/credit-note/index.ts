@@ -254,6 +254,7 @@ export const useCreateCreditNote = (isOnline: boolean) => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.creditNotes)] });
             queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.creditNotes)] });
             queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.stocks)] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.loyalty)] });
         },
         networkMode: 'always',
     });

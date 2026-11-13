@@ -142,6 +142,22 @@ export const getMenuData = (
     ];
     const isSynchronizationMenuPermission = () => isAnyMenuPermission(...SYNCHRONIZATION_SUBMENU_CODES);
 
+    const isReportDesignerPermission = () => {
+        if (!userGroupPermissions || userGroupPermissions.length === 0) return true;
+        return (
+            hasPermission(userGroupPermissions, SYSTEM_MODULES.REPORTS.REPORT_DESIGNER.code, [SYSTEM_PERMISSIONS.SHOW_IN_MENU]) ||
+            hasPermission(userGroupPermissions, SYSTEM_MODULES.REPORTS.REPORT_DESIGNER.code, [SYSTEM_PERMISSIONS.READ]) ||
+            userGroupPermissions.some(
+                (p) =>
+                    (p.moduleCode === 'REPORT_DESIGNER' ||
+                        p.moduleCode === '70510' ||
+                        p.moduleName?.toLowerCase().includes('report designer')) &&
+                    p.showInMenu !== false &&
+                    p.canAccess !== false,
+            )
+        );
+    };
+
     const isOperationsMenuPermission = () =>
         isMenuPermission(SYSTEM_MODULES.OPERATIONS.code) ||
         isCashOfficeMenuPermission() ||
@@ -239,6 +255,7 @@ export const getMenuData = (
                           ? [{ id: 'point-of-sale', label: 'Point of Sale' }]
                           : []),
                       ...(isOperationsMenuPermission() ? [{ id: 'operations', label: 'Operations' }] : []),
+                      ...(isReportDesignerPermission() ? [{ id: 'reports', label: 'Reports' }] : []),
                   ]
                 : [
                       ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.code)
@@ -255,6 +272,7 @@ export const getMenuData = (
                           ? [{ id: 'point-of-sale', label: 'Point of Sale' }]
                           : []),
                       ...(isOperationsMenuPermission() ? [{ id: 'operations', label: 'Operations' }] : []),
+                      ...(isReportDesignerPermission() ? [{ id: 'reports', label: 'Reports' }] : []),
                       //   { id: 'support', label: 'Support', href: '/' },
                       //   { id: 'windows', label: 'Windows', href: '/' },
                       //   { id: 'help', label: 'Help' },
@@ -890,9 +908,9 @@ export const getMenuData = (
                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.CONTRACT_PRICE_MAINTENANCE.code)
                               ? [{ label: 'Contract Price Maintenance', href: '/stocks/contract-prices', icon: File }]
                               : []),
-                        //   ...(isMenuPermission(SYSTEM_MODULES.STOCK.PRODUCT_PUBLICATION.code)
-                        //       ? [{ label: 'Product Publication', href: '/stocks/product-publication', icon: Send }]
-                        //       : []),
+                          //   ...(isMenuPermission(SYSTEM_MODULES.STOCK.PRODUCT_PUBLICATION.code)
+                          //       ? [{ label: 'Product Publication', href: '/stocks/product-publication', icon: Send }]
+                          //       : []),
                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.SUPPLIER_PRICING.code)
                               ? [
                                     {
@@ -1085,7 +1103,8 @@ export const getMenuData = (
                                         icon: MonitorDot,
                                         subMenuItems: [
                                             ...(isAnyMenuPermission(
-                                                SYSTEM_MODULES.UTILITIES.USER_MONITORING?.USER_SESSIONS?.code || '11101',
+                                                SYSTEM_MODULES.UTILITIES.USER_MONITORING?.USER_SESSIONS?.code ||
+                                                    '11101',
                                                 SYSTEM_MODULES.UTILITIES.USER_MONITORING?.code || '11100',
                                             )
                                                 ? [
@@ -1097,7 +1116,8 @@ export const getMenuData = (
                                                   ]
                                                 : []),
                                             ...(isAnyMenuPermission(
-                                                SYSTEM_MODULES.UTILITIES.USER_MONITORING?.USER_ACTIVITY?.code || '11102',
+                                                SYSTEM_MODULES.UTILITIES.USER_MONITORING?.USER_ACTIVITY?.code ||
+                                                    '11102',
                                                 SYSTEM_MODULES.UTILITIES.USER_MONITORING?.code || '11100',
                                             )
                                                 ? [
@@ -1135,7 +1155,8 @@ export const getMenuData = (
                                                   ]
                                                 : []),
                                             ...(isAnyMenuPermission(
-                                                SYSTEM_MODULES.UTILITIES.ATTENDANCE?.ATTENDANCE_REPORTS?.code || '11105',
+                                                SYSTEM_MODULES.UTILITIES.ATTENDANCE?.ATTENDANCE_REPORTS?.code ||
+                                                    '11105',
                                                 SYSTEM_MODULES.UTILITIES.ATTENDANCE?.code || '11103',
                                             )
                                                 ? [
@@ -1370,7 +1391,8 @@ export const getMenuData = (
                                             ...(process.env.NEXT_PUBLIC_CLIENT_TYPE !== 'APP' &&
                                             (isMenuPermission(
                                                 SYSTEM_MODULES.POINT_OF_SALE.CASH_UP.CASHUP_TENDERS.code,
-                                            ) || isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.CASH_UP.code))
+                                            ) ||
+                                                isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.CASH_UP.code))
                                                 ? [
                                                       {
                                                           label: 'Cash Tenders',
@@ -1440,6 +1462,11 @@ export const getMenuData = (
                                                 icon: Award,
                                             },
                                             {
+                                                label: 'Customers',
+                                                href: '/loyalty/customers',
+                                                icon: User,
+                                            },
+                                            {
                                                 label: 'Cards',
                                                 href: '/loyalty/cards',
                                                 icon: CreditCard,
@@ -1450,9 +1477,24 @@ export const getMenuData = (
                                                 icon: Wallet,
                                             },
                                             {
-                                                label: 'Reports',
+                                                label: 'Transaction Summary',
                                                 href: '/loyalty/reports/transaction-summary',
                                                 icon: NotepadText,
+                                            },
+                                            {
+                                                label: 'Points Comparison',
+                                                href: '/loyalty/reports/points-comparison',
+                                                icon: FileBarChart,
+                                            },
+                                            {
+                                                label: 'Expiring Customer Cards',
+                                                href: '/loyalty/reports/expiring-customer-cards',
+                                                icon: CalendarClock,
+                                            },
+                                            {
+                                                label: 'Expiring Debtor Cards',
+                                                href: '/loyalty/reports/expiring-debtor-cards',
+                                                icon: CalendarDays,
                                             },
                                         ],
                                     },
@@ -1525,6 +1567,17 @@ export const getMenuData = (
                                 ]
                               : []),
                       ],
+                      ...(isReportDesignerPermission()
+                          ? {
+                                'reports': [
+                                    {
+                                        label: 'Report Designer',
+                                        href: '/report-designer',
+                                        icon: FileBarChart,
+                                    },
+                                ],
+                            }
+                          : {}),
                   }
                 : {
                       'processing': [
@@ -2171,7 +2224,7 @@ export const getMenuData = (
                                             ...(isMenuPermission(
                                                 SYSTEM_MODULES.STOCK.MAINTENANCE.SKU_TAGS_MANAGEMENT.code,
                                             )
-                                               ? [
+                                                ? [
                                                       {
                                                           label: 'SKU Tags Management',
                                                           href: '/stocks/maintenance/sku-tags-management',
@@ -2304,9 +2357,9 @@ export const getMenuData = (
                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.CONTRACT_PRICE_MAINTENANCE.code)
                               ? [{ label: 'Contract Price Maintenance', href: '/stocks/contract-prices', icon: File }]
                               : []),
-                        //   ...(isMenuPermission(SYSTEM_MODULES.STOCK.PRODUCT_PUBLICATION.code)
-                        //       ? [{ label: 'Product Publication', href: '/stocks/product-publication', icon: Send }]
-                        //       : []),
+                          //   ...(isMenuPermission(SYSTEM_MODULES.STOCK.PRODUCT_PUBLICATION.code)
+                          //       ? [{ label: 'Product Publication', href: '/stocks/product-publication', icon: Send }]
+                          //       : []),
                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.SUPPLIER_PRICING.code)
                               ? [
                                     {
@@ -2493,37 +2546,37 @@ export const getMenuData = (
                                         ],
                                     },
                                     {
-                              label: 'User Monitoring',
-                              icon: MonitorDot,
-                              subMenuItems: [
-                                  {
-                                      label: 'User Sessions',
-                                      href: '/utilities/user-monitoring/sessions',
-                                      icon: Users,
-                                  },
-                                  {
-                                      label: 'User Activity',
-                                      href: '/utilities/user-monitoring/activity',
-                                      icon: FileText,
-                                  },
-                              ],
-                          },
-                          {
-                              label: 'Attendance',
-                              icon: Clock,
-                              subMenuItems: [
-                                  {
-                                      label: 'Attendance Clock',
-                                      href: '/utilities/attendance/clock',
-                                      icon: Clock,
-                                  },
-                                  {
-                                      label: 'Attendance Reports',
-                                      href: '/utilities/attendance/reports',
-                                      icon: FileBarChart,
-                                  },
-                              ],
-                          },
+                                        label: 'User Monitoring',
+                                        icon: MonitorDot,
+                                        subMenuItems: [
+                                            {
+                                                label: 'User Sessions',
+                                                href: '/utilities/user-monitoring/sessions',
+                                                icon: Users,
+                                            },
+                                            {
+                                                label: 'User Activity',
+                                                href: '/utilities/user-monitoring/activity',
+                                                icon: FileText,
+                                            },
+                                        ],
+                                    },
+                                    {
+                                        label: 'Attendance',
+                                        icon: Clock,
+                                        subMenuItems: [
+                                            {
+                                                label: 'Attendance Clock',
+                                                href: '/utilities/attendance/clock',
+                                                icon: Clock,
+                                            },
+                                            {
+                                                label: 'Attendance Reports',
+                                                href: '/utilities/attendance/reports',
+                                                icon: FileBarChart,
+                                            },
+                                        ],
+                                    },
                                     {
                                         label: 'Data Import Center',
                                         href: '/utilities/data-import-center',
@@ -2574,7 +2627,8 @@ export const getMenuData = (
                                                   subMenuItems: [
                                                       ...(isAnyMenuPermission(
                                                           SYSTEM_MODULES.UTILITIES.SUPERVISOR_DESK.code,
-                                                          SYSTEM_MODULES.UTILITIES.SUPERVISOR_DESK.PENDING_REQUESTS.code,
+                                                          SYSTEM_MODULES.UTILITIES.SUPERVISOR_DESK.PENDING_REQUESTS
+                                                              .code,
                                                       )
                                                           ? [
                                                                 {
@@ -2832,7 +2886,8 @@ export const getMenuData = (
                                             ...(process.env.NEXT_PUBLIC_CLIENT_TYPE !== 'APP' &&
                                             (isMenuPermission(
                                                 SYSTEM_MODULES.POINT_OF_SALE.CASH_UP.CASHUP_TENDERS.code,
-                                            ) || isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.CASH_UP.code))
+                                            ) ||
+                                                isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.CASH_UP.code))
                                                 ? [
                                                       {
                                                           label: 'Cash Tenders',
@@ -2902,6 +2957,11 @@ export const getMenuData = (
                                                 icon: Award,
                                             },
                                             {
+                                                label: 'Customers',
+                                                href: '/loyalty/customers',
+                                                icon: User,
+                                            },
+                                            {
                                                 label: 'Cards',
                                                 href: '/loyalty/cards',
                                                 icon: CreditCard,
@@ -2912,9 +2972,24 @@ export const getMenuData = (
                                                 icon: Wallet,
                                             },
                                             {
-                                                label: 'Reports',
+                                                label: 'Transaction Summary',
                                                 href: '/loyalty/reports/transaction-summary',
                                                 icon: NotepadText,
+                                            },
+                                            {
+                                                label: 'Points Comparison',
+                                                href: '/loyalty/reports/points-comparison',
+                                                icon: FileBarChart,
+                                            },
+                                            {
+                                                label: 'Expiring Customer Cards',
+                                                href: '/loyalty/reports/expiring-customer-cards',
+                                                icon: CalendarClock,
+                                            },
+                                            {
+                                                label: 'Expiring Debtor Cards',
+                                                href: '/loyalty/reports/expiring-debtor-cards',
+                                                icon: CalendarDays,
                                             },
                                         ],
                                     },
@@ -3017,6 +3092,17 @@ export const getMenuData = (
                                 ]
                               : []),
                       ],
+                      ...(isReportDesignerPermission()
+                          ? {
+                                'reports': [
+                                    {
+                                        label: 'Report Designer',
+                                        href: '/report-designer',
+                                        icon: FileBarChart,
+                                    },
+                                ],
+                            }
+                          : {}),
                       //   'support': [{ label: 'Help Center', href: '/', icon: LifeBuoy }],
                       //   'windows': [{ label: 'Open Window', href: '/', icon: MonitorDot }],
                       //   'help': [

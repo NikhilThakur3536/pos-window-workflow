@@ -27,10 +27,11 @@ export const creditorListFn = async (payload: CreditorListPayload): Promise<Cred
     }
 };
 
-export const useCreditorList = (payload: CreditorListPayload) => {
+export const useCreditorList = (payload: CreditorListPayload, options?: { enabled?: boolean }) => {
     return useQuery({
         queryKey: [queryKeys.CREDITOR, payload],
         queryFn: async () => await creditorListFn(payload),
+        enabled: options?.enabled ?? true,
     });
 };
 

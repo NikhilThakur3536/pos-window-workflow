@@ -3,9 +3,9 @@ import clsx from 'clsx';
 import { useRouter } from 'next/router';
 
 const tabRoutes = [
-    { label: 'Loyalty Cards', value: '/loyalty/cards' },
-    { label: 'Debtor Cards', value: '/loyalty/cards/debtor-loyalty' },
-    { label: 'Customer Cards', value: '/loyalty/cards/customer-loyalty' },
+    { label: 'Cards', value: '/loyalty/cards' },
+    { label: 'Debtor Accounts', value: '/loyalty/cards/debtor-loyalty' },
+    { label: 'Customer Accounts', value: '/loyalty/cards/customer-loyalty' },
 ];
 
 export default function LoyaltyCardsTab({ children }: { children: React.ReactNode }) {

@@ -364,10 +364,11 @@ export async function getPurchaseOrderList(
     }
 }
 
-export const useGetPurchaseOrderList = (props: PurchaseOrderListFilters) => {
+export const useGetPurchaseOrderList = (props: PurchaseOrderListFilters, options?: { enabled?: boolean }) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.purchaseOrder.list), props],
         queryFn: async () => await getPurchaseOrderList(props),
+        enabled: options?.enabled ?? true,
     });
 };
 
