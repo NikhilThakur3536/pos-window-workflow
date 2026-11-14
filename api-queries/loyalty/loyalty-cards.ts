@@ -29,14 +29,40 @@ export interface LoyaltyCardDetails {
     cardNumber: string;
     barcode: string;
     description: string;
-    /** Present when the card has been issued to a holder. */
+    /** Present when the card has been issued to a holder (single assignment returned by the list endpoint). */
+    assignment?: LoyaltyCardAssignment | null;
+    /** True when the backend detected this card assigned in more than one place. */
+    assignmentConflict?: boolean;
+    /** Legacy/alternate list shapes retained for backward compatibility. */
     customerLoyaltyCards?: LoyaltyCardAssignment[];
     debtorLoyaltyCards?: LoyaltyCardAssignment[];
+}
+
+/** Resolved holder returned inside an assignment. */
+export interface LoyaltyCardAssignmentOwner {
+    id?: string;
+    name?: string;
+    phone?: string;
+    status?: string;
+    [key: string]: any;
+}
+
+/** Rule snapshot the backend resolves for an assignment. */
+export interface LoyaltyAssignmentRules {
+    pointsPerSpending?: number;
+    redeemRate?: number;
+    earningEnabled?: boolean;
+    redemptionEnabled?: boolean;
+    earnRule?: string;
+    redeemRule?: string;
+    rounding?: string;
+    [key: string]: any;
 }
 
 export interface LoyaltyCardAssignment {
     id: string;
     status?: string;
+    ownerType?: LoyaltyCardOwnerType | string;
     customerId?: string;
     debtorId?: string;
     loyaltyCardId?: string;
@@ -44,16 +70,26 @@ export interface LoyaltyCardAssignment {
     membership?: MembershipDetails;
     customer?: B2CCustomerDetails;
     debtor?: CompanyCreditor;
+    /** Resolved holder (customer or debtor) returned by the list endpoint. */
+    owner?: LoyaltyCardAssignmentOwner;
+    /** Display name precomputed by the backend, independent of the owner type. */
+    holderName?: string;
+    customerName?: string;
+    debtorName?: string;
+    /** Resolved membership rules for this assignment. */
+    rules?: LoyaltyAssignmentRules;
     isExpired?: boolean;
     isNotYetActive?: boolean;
     usable?: boolean;
     issueDate?: string;
     expiryDate?: string;
-    availablePoints?: number;
+    /** Balance may come back as a decimal string (e.g. "0.00"); format before display. */
+    availablePoints?: number | string;
 }
 
 export interface ResolvedLoyaltyCard extends LoyaltyCardDetails {
-    assignments: LoyaltyCardAssignment[];
+    /** Legacy resolve shape: a list of assignments. Current responses use `assignment`. */
+    assignments?: LoyaltyCardAssignment[];
 }
 
 export interface LoyaltyCardResolveResponse {
@@ -155,15 +191,56 @@ export const useResolveLoyaltyCard = () => {
 /**
  * Picks the assignment a sale should use. A physical card being ACTIVE is not enough:
  * the assignment itself must be usable and must not be expired or not-yet-active.
+ * Handles both the single `assignment` object and the legacy `assignments` array.
  */
 export function getUsableAssignment(card: ResolvedLoyaltyCard | null | undefined): LoyaltyCardAssignment | undefined {
-    if (!card?.assignments?.length) return undefined;
+    const assignments = card?.assignments?.length ? card.assignments : getCardAssignments(card);
+    if (!assignments.length) return undefined;
     return (
-        card.assignments.find(
+        assignments.find(
             (assignment) =>
                 assignment.usable === true && assignment.isExpired !== true && assignment.isNotYetActive !== true,
-        ) ?? card.assignments[0]
+        ) ?? assignments[0]
     );
+}
+
+/**
+ * Normalizes the different assignment shapes the backend has returned over time: the
+ * current list endpoint exposes a single `assignment` object, while older responses
+ * exposed `customerLoyaltyCards` / `debtorLoyaltyCards` arrays.
+ */
+export function getCardAssignments(card: LoyaltyCardDetails | null | undefined): LoyaltyCardAssignment[] {
+    if (!card) return [];
+    if (card.assignment) return [card.assignment];
+    return [...(card.customerLoyaltyCards || []), ...(card.debtorLoyaltyCards || [])];
+}
+
+/**
+ * Display name for an assignment holder, independent of the owner type. Prefers the
+ * backend-provided names and falls back to the nested owner/customer/debtor object.
+ */
+export function getAssignmentHolderName(assignment?: LoyaltyCardAssignment | null): string | undefined {
+    if (!assignment) return undefined;
+    return (
+        assignment.holderName ||
+        assignment.customerName ||
+        assignment.debtorName ||
+        assignment.owner?.name ||
+        assignment.customer?.name ||
+        assignment.debtor?.name ||
+        undefined
+    );
+}
+
+/**
+ * Loyalty points are whole numbers, but the backend may return the balance as a decimal
+ * string (for example "0.00"). Renders it as a whole number for display.
+ */
+export function formatLoyaltyPoints(value?: number | string | null): string {
+    if (value === undefined || value === null || value === '') return '0';
+    const numeric = Number(value);
+    if (!Number.isFinite(numeric)) return String(value);
+    return String(Math.trunc(numeric));
 }
 
 // --------------------------------------- CARD MASTER CREATE / UPDATE ---------------------------------------

@@ -8,6 +8,8 @@ import { toast } from 'sonner';
 import moment from 'moment';
 import {
     getUsableAssignment,
+    getAssignmentHolderName,
+    formatLoyaltyPoints,
     useResolveLoyaltyCard,
     type ResolvedLoyaltyCard,
 } from '@/api-queries/loyalty/loyalty-cards';
@@ -36,9 +38,18 @@ export default function ResolveLoyaltyCardDialog({ open, onClose, initialValue }
     const assignment = useMemo(() => getUsableAssignment(card), [card]);
     const membership = assignment?.membership;
     const holderName =
-        assignment?.customer?.name ||
-        assignment?.debtor?.name ||
+        getAssignmentHolderName(assignment) ||
         (assignment?.customerId ? 'Customer' : assignment?.debtorId ? 'Debtor' : '—');
+
+    // Prefer the rule text the backend resolved for this assignment; fall back to
+    // describing the membership when the assignment has no rule snapshot.
+    const rulesText = useMemo(() => {
+        const rules = assignment?.rules;
+        if (rules && (rules.earnRule || rules.redeemRule)) {
+            return [rules.earnRule, rules.redeemRule, rules.rounding].filter(Boolean).join(' ');
+        }
+        return describeMembershipRules(membership);
+    }, [assignment?.rules, membership]);
 
     const handleResolve = () => {
         if (!value.trim()) return;
@@ -89,7 +100,13 @@ export default function ResolveLoyaltyCardDialog({ open, onClose, initialValue }
                             <div>
                                 <div className="text-base font-semibold">{holderName}</div>
                                 <div className="text-xs text-gray-500 capitalize">
-                                    {assignment?.customerId ? 'Customer' : assignment?.debtorId ? 'Debtor' : 'Holder'}
+                                    {assignment?.ownerType
+                                        ? assignment.ownerType.toLowerCase()
+                                        : assignment?.customerId
+                                          ? 'Customer'
+                                          : assignment?.debtorId
+                                            ? 'Debtor'
+                                            : 'Holder'}
                                 </div>
                             </div>
                             <Badge
@@ -124,7 +141,7 @@ export default function ResolveLoyaltyCardDialog({ open, onClose, initialValue }
                             </div>
                             <div>
                                 <span className="text-gray-500">Available points: </span>
-                                <span className="font-semibold">{assignment?.availablePoints ?? 0}</span>
+                                <span className="font-semibold">{formatLoyaltyPoints(assignment?.availablePoints)}</span>
                             </div>
                             <div>
                                 <span className="text-gray-500">Issued: </span>
@@ -138,11 +155,7 @@ export default function ResolveLoyaltyCardDialog({ open, onClose, initialValue }
                                 <span className="text-gray-500">Membership: </span>
                                 {membership?.name} {membership?.code ? `(${membership.code})` : ''}
                             </div>
-                            {membership && (
-                                <div className="col-span-2 text-xs text-gray-600">
-                                    {describeMembershipRules(membership)}
-                                </div>
-                            )}
+                            {rulesText && <div className="col-span-2 text-xs text-gray-600">{rulesText}</div>}
                         </div>
 
                         {(!assignment?.usable || assignment?.isExpired || assignment?.isNotYetActive) && (

@@ -15,6 +15,9 @@ import {
     useRemoveLoyaltyCard,
     useUpdateLoyaltyCard,
     LoyaltyCardDetails,
+    getCardAssignments,
+    getAssignmentHolderName,
+    formatLoyaltyPoints,
 } from '@/api-queries/loyalty/loyalty-cards';
 import DeleteConfirmation from '@/components/custom-components/DeleteConfirmation';
 import { toast } from 'sonner';
@@ -98,23 +101,26 @@ const LoyaltyCards = () => {
             id: 'holder',
             header: 'Holder / Assignment',
             cell: ({ row }) => {
-                const assignments = [
-                    ...(row.original.customerLoyaltyCards || []),
-                    ...(row.original.debtorLoyaltyCards || []),
-                ];
+                const assignments = getCardAssignments(row.original);
                 if (!assignments.length) return <span className="text-gray-400">Unissued</span>;
                 return (
                     <div className="space-y-1 text-xs">
                         {assignments.map((assignment) => {
-                            const name = assignment.customer?.name || assignment.debtor?.name || 'Assigned';
+                            const name = getAssignmentHolderName(assignment) || 'Assigned';
                             const membership = assignment.membership?.name;
+                            const ownerLabel =
+                                assignment.ownerType === 'DEBTOR'
+                                    ? 'Debtor'
+                                    : assignment.ownerType === 'CUSTOMER'
+                                      ? 'Customer'
+                                      : undefined;
                             return (
                                 <div key={assignment.id}>
                                     <div className="font-medium">{name}</div>
                                     <div className="text-gray-500">
-                                        {membership || '—'}
+                                        {[ownerLabel, membership].filter(Boolean).join(' • ') || '—'}
                                         {assignment.availablePoints !== undefined
-                                            ? ` • ${assignment.availablePoints} pts`
+                                            ? ` • ${formatLoyaltyPoints(assignment.availablePoints)} pts`
                                             : ''}
                                     </div>
                                 </div>
