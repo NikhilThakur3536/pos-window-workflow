@@ -9,7 +9,7 @@ import { StockDetails } from '../../company/stock-details';
 import { SalesRepresentativeDetails } from '../../sales-representatives';
 import { addToDBArray } from '@/offline/db';
 import { useAuthUser } from '@/stores/auth-user.store';
-import { withoutLoyaltyRedemption } from '@/api-queries/loyalty';
+import { withoutLoyaltyRedemption, type LoyaltySaleSummary } from '@/api-queries/loyalty';
 import { CartItemPricingType } from '..';
 
 const validTimezones = moment.tz.names();
@@ -117,6 +117,8 @@ export interface AccountSalesDetails extends AccountSaleCreateSchema {
     notSynced?: boolean;
     isPriceMismatchCreditNoteGenerated?: boolean;
     canCreatePriceMismatchCredit?: boolean;
+    /** Present when the sale posted loyalty points for the selected holder. */
+    loyaltySummary?: LoyaltySaleSummary;
 }
 
 export interface GetAccountSaleResponse {

@@ -11,7 +11,7 @@ import { CompanyCreditor } from '@/types';
 import { SalesRepresentativeDetails } from '../sales-representatives';
 import { addToDBArray } from '@/offline/db';
 import { useAuthUser } from '@/stores/auth-user.store';
-import { withoutLoyaltyRedemption } from '@/api-queries/loyalty';
+import { withoutLoyaltyRedemption, type LoyaltySaleSummary } from '@/api-queries/loyalty';
 import { CartItemPricingType } from '.';
 
 const validTimezones = moment.tz.names();
@@ -51,6 +51,8 @@ export interface CashSalesDetails extends CashSaleCreateSchema, DiscountType {
     notSynced?: boolean;
     invoiceDate: string;
     status: string;
+    /** Present when the sale posted loyalty points for the selected holder. */
+    loyaltySummary?: LoyaltySaleSummary;
 }
 
 // Invoice

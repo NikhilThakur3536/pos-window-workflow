@@ -1594,6 +1594,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import SupervisorLogin from '../../hoc/supervisor-login';
 import BarcodeScanner from '../../hoc/bar-code-scanner';
 import { getLoyaltyDiscount } from '@/api-queries/loyalty';
+import { handleLoyaltySaleSummary } from '@/modules/common/loyalty/components/loyalty-summary-toast';
 import LoyaltyPointsRedemption from '../../hoc/loyalty-points-redemption';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { Badge } from '@/components/ui/badge';
@@ -3650,9 +3651,10 @@ const AccountSales = () => {
                 ...asValues,
                 goodsTotal: grossGoodsTotal,
                 items: cartItemsWithFreeQuantity(),
-                ...(loyaltyPointRes?.loyaltyCardNumber
-                    ? { loyaltyCardNumber: loyaltyPointRes?.loyaltyCardNumber }
-                    : {}),
+                // Loyalty earning is automatic from the selected holder. The debtor
+                // (companyDebtorId) is already on the payload; the backend finds that
+                // holder's one active card and membership and posts the earned points.
+                // The loyalty card number is never sent.
                 ...(loyaltyPointRes
                     ? {
                           loyaltyDiscountAmount: getLoyaltyDiscount(loyaltyPointRes),
@@ -3686,6 +3688,10 @@ const AccountSales = () => {
             const onSuccessHandler = async (data: any) => {
                 if (data.success) {
                     toast.success('Account Sale created successfully');
+                    // Earning is server-side now: show the points popup and refresh the
+                    // balance/history only when the backend applied it. The sale document id
+                    // (data.data.id) is unchanged and is still used for retries.
+                    handleLoyaltySaleSummary(queryClient, data.data?.loyaltySummary);
                     // NST sold stock refreshes: allocations with zero remaining drop out
                     // of the management screens, candidate lists and pickers.
                     if (isOnline && (values.items as CartItemReponse[])?.some((item) => item.stockDispositionId)) {
@@ -3960,6 +3966,7 @@ const AccountSales = () => {
                     closeApproval();
                     if (data.success) {
                         toast.success('Account Sale created successfully');
+                        handleLoyaltySaleSummary(queryClient, data.data?.loyaltySummary);
                         if (meta.isOnline) {
                             setPendingPrintData({
                                 accountSales: data.data,

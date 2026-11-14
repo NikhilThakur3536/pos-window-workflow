@@ -54,6 +54,7 @@ import { UserDetails } from '@/api-queries/user';
 import SupervisorLogin from '../../hoc/supervisor-login';
 import BarcodeScanner from '../../hoc/bar-code-scanner';
 import { getLoyaltyDiscount, LoyaltyPointRedemptionDetails } from '@/api-queries/loyalty';
+import { handleLoyaltySaleSummary } from '@/modules/common/loyalty/components/loyalty-summary-toast';
 import { B2CCustomerDetails } from '@/api-queries/b2c-customers';
 import LoyaltyCustomerSelection from '../../hoc/loyalty-customer-selection';
 import {
@@ -1821,8 +1822,12 @@ export default function POSScreen() {
             // byte-identical even if the cashier edits the cart behind the dialog.
             const livePayload: CashSaleCreateSchema = ({
                 ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
-                // Optional POS customer attached to the sale (cash sales only).
-                ...(loyaltyCustomer ? { customerId: loyaltyCustomer.id } : {}),
+                // Loyalty earning is automatic from the selected holder. Send only the
+                // customer id; the backend finds that holder's one active card and
+                // membership and posts the earned points. The card number is never sent.
+                ...(loyaltyCustomer?.id || loyaltyPointRes?.customerId
+                    ? { customerId: loyaltyCustomer?.id || loyaltyPointRes?.customerId }
+                    : {}),
                 ...(suspendedSaleId ? { suspendedSaleId } : {}),
                 totalPrice:
                     typeof evaluatedBasketTotal === 'number'
@@ -1844,7 +1849,6 @@ export default function POSScreen() {
                       }),
                 ...(loyaltyPointRes
                     ? {
-                          loyaltyCardNumber: loyaltyPointRes?.loyaltyCardNumber,
                           redeemPoints: Number(
                               loyaltyPointRes?.redeemPointsApplied ?? loyaltyPointRes?.redeemPoints ?? 0,
                           ),
@@ -2015,6 +2019,10 @@ export default function POSScreen() {
                                 appliedDiscount: getAppliedDiscountObj(resData),
                                 invoiceDate: resData?.createdAt,
                             });
+                            // Earning is server-side now: show the points popup and refresh
+                            // the balance/history only when the backend applied it. The sale
+                            // document id above is unchanged and is still used for retries.
+                            handleLoyaltySaleSummary(queryClient, resData?.loyaltySummary);
                         } else {
                             setPrintData({
                                 cashSales: payload,

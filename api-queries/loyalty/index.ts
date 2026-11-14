@@ -47,6 +47,21 @@ export interface GetAccountSaleLoyaltyResponse {
     data: LoyaltyPointRedemptionDetails;
 }
 
+/**
+ * Result the backend reports on a completed sale after it posted loyalty points for the
+ * holder identified by customerId (cash sale) / companyDebtorId (account sale). The
+ * frontend no longer sends a loyalty card number; the backend resolves the holder's one
+ * active card and membership. `applied: false` means the holder had no usable account.
+ */
+export interface LoyaltySaleSummary {
+    applied: boolean;
+    earnedPoints?: number;
+    redeemedPoints?: number;
+    balanceBeforeSale?: number;
+    balanceAfterSale?: number;
+    cardNumber?: string;
+}
+
 export async function getAccountSaleLoyalty(data: LoyaltyRedemptionPayload): Promise<GetAccountSaleLoyaltyResponse> {
     return (
         await axiosInstance({
