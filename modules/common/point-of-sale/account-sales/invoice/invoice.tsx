@@ -541,6 +541,18 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
     const subtotalExclusive = data?.invoiceInclusive ? goodsTotal - totalTax : goodsTotal;
     const grandTotal = data?.invoiceInclusive ? goodsTotal : goodsTotal + totalTax;
 
+    // Loyalty redemption details from the sale response. The backend nets the loyalty value
+    // into goodsTotal/grandTotal, so this row is informational only — the discount must never
+    // be subtracted from the payable a second time. Printed only when the backend actually
+    // applied loyalty to the sale (loyaltySummary.applied).
+    const loyaltySummary = data?.loyaltySummary as
+        | { applied?: boolean; redeemedPoints?: number }
+        | undefined;
+    const loyaltyApplied = loyaltySummary?.applied === true;
+    const loyaltyDiscountAmount = toNumber(data?.loyaltyDiscountAmount);
+    const loyaltyPoints = toNumber(loyaltySummary?.redeemedPoints ?? data?.redeemPoints);
+    const amountPayable = grandTotal;
+
     const totalQuantity =
         data?.totalQuantity ?? items.reduce((sum, it) => sum + toNumber(it?.quantity), 0);
     const totalFreeQuantity =
@@ -908,6 +920,12 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
               <span>Discount Received !</span>
               <strong>{formatMoney(discountAmount)}</strong>
             </div>
+            {loyaltyApplied ? (
+              <div className="total-row">
+                <span>Loyalty Discount ({loyaltyPoints} points)</span>
+                <strong>-{formatMoney(loyaltyDiscountAmount)}</strong>
+              </div>
+            ) : null}
             <div className="total-row">
               <span>Subtotal (Exclusive)</span>
               <strong>{formatMoney(subtotalExclusive)}</strong>
@@ -920,6 +938,12 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
               <span>Total</span>
               <strong>{formatMoney(grandTotal)}</strong>
             </div>
+            {loyaltyApplied ? (
+              <div className="total-row boxed-total">
+                <span>Amount Payable</span>
+                <strong>{formatMoney(amountPayable)}</strong>
+              </div>
+            ) : null}
             {tenderTypeDisplay ? (
               <div className="total-row">
                 <span>Tender Type:</span>

@@ -121,7 +121,10 @@ export interface AppliedDiscountType {
 }
 
 export interface CashSaleInvoiceType {
-    cashSales: CashSaleCreateSchema;
+    // The BE returns the created sale (CashSalesDetails) for the post-sale slip, which
+    // carries loyaltySummary in addition to the create fields. Offline slips pass the
+    // create payload, so the summary stays optional.
+    cashSales: CashSaleCreateSchema & { loyaltySummary?: LoyaltySaleSummary };
     cartItems: CashSaleInvoiceCartItem;
     paymentMethod: TenderDetails;
     appliedDiscount: AppliedDiscountType;

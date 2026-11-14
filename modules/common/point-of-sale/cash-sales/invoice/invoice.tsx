@@ -1,5 +1,6 @@
 import React, { Fragment } from 'react';
 import { CashSaleInvoiceType } from '@/api-queries/point-of-sale/cash-sales';
+import type { LoyaltySaleSummary } from '@/api-queries/loyalty';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { VoidSaleInvoiceType } from '@/api-queries/point-of-sale/void-cash-sales';
 import { SuspendedSaleInvoiceType } from '@/api-queries/point-of-sale/suspended-sales';
@@ -57,9 +58,10 @@ const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: Invo
     const { cartItems, debtor, invoiceDate } = printData;
 
     let loyaltyDiscountAmount = 0;
+    let loyaltySummary: LoyaltySaleSummary | undefined;
     if ((printData as CashSaleInvoiceType).cashSales) {
         ({
-            cashSales: { loyaltyDiscountAmount = 0 },
+            cashSales: { loyaltyDiscountAmount = 0, loyaltySummary },
         } = printData as CashSaleInvoiceType);
     }
 
@@ -392,7 +394,7 @@ const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: Invo
                                                 fontWeight: FW.normal,
                                             }}
                                         >
-                                            <span>Subtotal:</span>
+                                            <span>Item Total:</span>
                                             <span>
                                                 {formatCurrency(
                                                     cashSales.tenderValue +
@@ -474,7 +476,15 @@ const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: Invo
                                         {loyaltyDiscountAmount ? (
                                             <div className="flex justify-between" style={{ fontWeight: FW.normal }}>
                                                 <span className="flex max-w-[130px] items-start gap-1">
-                                                    <span>• </span>Loyalty Discount:
+                                                    <span>• </span>
+                                                    <span>
+                                                        Loyalty Discount
+                                                        {cashSales.redeemPoints ? (
+                                                            <>
+                                                                <br />({cashSales.redeemPoints} points)
+                                                            </>
+                                                        ) : null}
+                                                    </span>
                                                 </span>
                                                 <span>
                                                     -{currencySymbol}{' '}
@@ -498,7 +508,7 @@ const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: Invo
                                                     fontSize: FS.total,
                                                 }}
                                             >
-                                                <span>TOTAL:</span>
+                                                <span>Amount Payable:</span>
                                                 <span>{formatCurrency(cashSales.tenderValue)}</span>
                                             </div>
                                         </div>
@@ -588,7 +598,7 @@ const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: Invo
                                                         fontWeight: FW.bold,
                                                     }}
                                                 >
-                                                    <span>Amount Paid:</span>
+                                                    <span>Cash Tendered:</span>
                                                     <span>{formatCurrency(cashSales.tenderValue)}</span>
                                                 </div>
 
@@ -624,6 +634,35 @@ const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: Invo
                                             </div>
                                         )}
                                     </div>
+
+                                    {loyaltySummary?.applied ? (
+                                        <div
+                                            style={{
+                                                marginBottom: '5px',
+                                                paddingTop: '4px',
+                                                borderTop: '1px dashed #000',
+                                                fontSize: FS.body,
+                                                fontWeight: FW.normal,
+                                            }}
+                                        >
+                                            <div className="flex justify-between">
+                                                <span>Loyalty points redeemed:</span>
+                                                <span>{loyaltySummary.redeemedPoints ?? 0}</span>
+                                            </div>
+                                            <div className="flex justify-between">
+                                                <span>Loyalty discount:</span>
+                                                <span>{formatCurrency(loyaltyDiscountAmount)}</span>
+                                            </div>
+                                            <div className="flex justify-between">
+                                                <span>Points earned:</span>
+                                                <span>{loyaltySummary.earnedPoints ?? 0}</span>
+                                            </div>
+                                            <div className="flex justify-between">
+                                                <span>Points balance:</span>
+                                                <span>{loyaltySummary.balanceAfterSale ?? 0}</span>
+                                            </div>
+                                        </div>
+                                    ) : null}
                                 </>
                             );
                         })()
