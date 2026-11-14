@@ -69,15 +69,15 @@ export default function IssueLoyaltyCardDialog({
     }, [open, ownerType, holderId]);
 
     const customers = useGetB2CCustomers(
-        { limit: 100, search: '', status: 'ACTIVE' },
+        { limit: 100, status: 'ACTIVE' },
         { enabled: open && holderType === 'CUSTOMER' && !holderId },
     );
     const debtors = useDebtorList(
-        { limit: 100, search: '', status: 'ACTIVE' },
+        { limit: 100, status: 'ACTIVE' },
         { enabled: open && holderType === 'DEBTOR' && !holderId },
     );
     const memberships = useGetMemberships({ limit: 100, status: 'ACTIVE' }, { enabled: open });
-    const eligibleCards = useGetEligibleLoyaltyCards({ limit: 100, search: '' }, { enabled: open });
+    const eligibleCards = useGetEligibleLoyaltyCards({ limit: 100 }, { enabled: open });
 
     const activeMemberships = useMemo(
         () => (memberships?.data?.data?.rows || []).filter((plan: MembershipDetails) => plan.status === 'ACTIVE'),

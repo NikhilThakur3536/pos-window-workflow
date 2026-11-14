@@ -42,7 +42,7 @@ export default function ReplaceLoyaltyCardDialog({
 }: ReplaceLoyaltyCardDialogProps) {
     const [newLoyaltyCardId, setNewLoyaltyCardId] = useState('');
     const [reason, setReason] = useState('');
-    const eligibleCards = useGetEligibleLoyaltyCards({ limit: 100, search: '' }, { enabled: open });
+    const eligibleCards = useGetEligibleLoyaltyCards({ limit: 100 }, { enabled: open });
     const { mutate, isPending } = useReplaceLoyaltyCard();
 
     useEffect(() => {

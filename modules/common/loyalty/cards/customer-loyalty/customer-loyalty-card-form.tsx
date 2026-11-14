@@ -38,10 +38,10 @@ const toDateInput = (value?: string | null) => (value ? moment(value).format('YY
 export default function CustomerLoyaltyCardForm({ open, editData, onClose }: CustomerLoyaltyCardFormProps) {
     const isEditing = !!editData;
 
-    const customers = useGetB2CCustomers({ limit: 100, search: '', status: 'ACTIVE' }, { enabled: open });
+    const customers = useGetB2CCustomers({ limit: 100, status: 'ACTIVE' }, { enabled: open });
     const memberships = useGetMemberships({ limit: 100, status: 'ACTIVE' }, { enabled: open });
     // Eligible endpoint only: never populate the issue dropdown from the unfiltered /all list.
-    const eligibleCards = useGetEligibleLoyaltyCards({ limit: 100, search: '' }, { enabled: open && !isEditing });
+    const eligibleCards = useGetEligibleLoyaltyCards({ limit: 100 }, { enabled: open && !isEditing });
 
     const createItemData = useCreateCustomerLoyaltyCard();
     const updateItemData = useUpdateCustomerLoyaltyCard();
