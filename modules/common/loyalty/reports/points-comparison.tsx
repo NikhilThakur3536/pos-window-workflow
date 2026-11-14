@@ -7,8 +7,12 @@ import TableDateFilter from '@/components/table/table-date-filter';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import {
     buildLoyaltyReportDateParams,
+    EMPTY_POINTS_COMPARISON_TOTALS,
     getPointsComparisonTotals,
+    hasPointsComparisonFields,
+    resolvePointsComparisonData,
     type FilterProps,
+    type PointsComparisonTotals,
     type TransactionSummaryType,
     useGetReports,
 } from '@/api-queries/loyalty/reports';
@@ -16,6 +20,7 @@ import { getSignedPoints } from '@/api-queries/loyalty/transactions';
 import { type ColumnDef } from '@tanstack/react-table';
 import { CalendarDays, CreditCard, Gift, HandCoins, Scale, User } from 'lucide-react';
 import moment from 'moment';
+import { useEffect, useRef } from 'react';
 import { cn } from '@/lib/utils';
 
 /**
@@ -97,10 +102,21 @@ export default function PointsComparison() {
         },
     });
 
-    const totals = getPointsComparisonTotals(pointsQuery.data?.data);
+    // The aggregate may arrive nested (`data`), flat, or under `summary`, so resolve it
+    // before reading. When a 304 / empty body arrives the response carries no points fields
+    // (`hasFields` is false) and we keep the last valid totals instead of flashing zeros.
+    const comparisonData = resolvePointsComparisonData(pointsQuery.data);
+    const hasFields = hasPointsComparisonFields(comparisonData);
+    const lastTotalsRef = useRef<PointsComparisonTotals>(EMPTY_POINTS_COMPARISON_TOTALS);
+    useEffect(() => {
+        if (hasFields) {
+            lastTotalsRef.current = getPointsComparisonTotals(comparisonData);
+        }
+    }, [hasFields, comparisonData]);
+    const totals = hasFields ? getPointsComparisonTotals(comparisonData) : lastTotalsRef.current;
+
     const rows = transactionsQuery.data?.data?.rows || [];
     const totalRowCount = transactionsQuery.data?.data?.count || 0;
-
     const hasPeriod = !!appliedFilters?.fromDate || !!appliedFilters?.toDate;
     const periodLabel = hasPeriod
         ? `${appliedFilters?.fromDate ? moment(appliedFilters.fromDate).format('DD MMM YYYY') : 'Start'} → ${

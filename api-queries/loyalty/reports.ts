@@ -110,10 +110,64 @@ export interface PointsComparisonTotals {
     hasMovement: boolean;
 }
 
+export const EMPTY_POINTS_COMPARISON_TOTALS: PointsComparisonTotals = {
+    earned: 0,
+    redeemed: 0,
+    adjustments: 0,
+    returnReversals: 0,
+    adjustmentsAndReversals: 0,
+    netMovement: 0,
+    hasMovement: false,
+};
+
+/** Every field name the aggregate may use, so an envelope/alias change cannot hide data. */
+const POINTS_COMPARISON_FIELDS = [
+    'earnedPoints',
+    'redeemedPoints',
+    'adjustments',
+    'adjustmentPoints',
+    'adjustmentsPoints',
+    'returnReversals',
+    'returnReversalPoints',
+    'reversals',
+    'adjustmentsAndReversals',
+    'netMovement',
+] as const;
+
 function toPoints(value: unknown): number {
     if (value === null || value === undefined || value === '') return 0;
     const num = Number(value);
     return Number.isFinite(num) ? num : 0;
+}
+
+/** True when the object actually carries a points-comparison field (even if all zero). */
+export function hasPointsComparisonFields(data?: PointsComparisonData | null): boolean {
+    if (!data || typeof data !== 'object') return false;
+    return POINTS_COMPARISON_FIELDS.some((key) => key in (data as Record<string, unknown>));
+}
+
+/**
+ * Unwraps the points-comparison response body. Accepts the standard envelope
+ * `{ success, message, data: { earnedPoints, ... } }`, a flat `{ earnedPoints, ... }`
+ * body, and a `summary`-nested variant, so a backend envelope change cannot silently
+ * render zeroes. Returns the first candidate that actually carries a recognised field.
+ */
+export function resolvePointsComparisonData(response?: unknown): PointsComparisonData | null {
+    if (!response || typeof response !== 'object') return null;
+
+    const body = response as Record<string, unknown>;
+    const inner = body.data && typeof body.data === 'object' ? (body.data as Record<string, unknown>) : body;
+    const summary =
+        inner.summary && typeof inner.summary === 'object' ? (inner.summary as Record<string, unknown>) : null;
+
+    const candidates: (Record<string, unknown> | null)[] = [inner, summary, body];
+    for (const candidate of candidates) {
+        if (candidate && hasPointsComparisonFields(candidate as PointsComparisonData)) {
+            return candidate as PointsComparisonData;
+        }
+    }
+
+    return inner as PointsComparisonData;
 }
 
 /**

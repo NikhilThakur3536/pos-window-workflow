@@ -22,6 +22,7 @@ import FilterActionButtons from '@/components/custom-components/filter-action-bu
 import {
     buildLoyaltyReportDateParams,
     getPointsComparisonTotals,
+    resolvePointsComparisonData,
     type TransactionSummaryType,
     type FilterProps,
     getReports,
@@ -73,13 +74,14 @@ const TransactionSummary = () => {
     const queryError = (query?.error as any)?.response?.data?.message || (query?.error as any)?.message || '';
 
     // These are whole-period aggregate totals from the backend, not a sum of the visible page.
-    const pointsComparisonReport = useGetReports({
+    const pointsComparisonQuery = useGetReports({
         reportUrl: 'pointsComparison',
         label: 'POINTS_COMPARISON',
         payload: dateParams,
-    })?.data?.data;
+    });
 
-    const pointsTotals = getPointsComparisonTotals(pointsComparisonReport);
+    // Resolve across envelope shapes so the summary reads the aggregate, never the rows.
+    const pointsTotals = getPointsComparisonTotals(resolvePointsComparisonData(pointsComparisonQuery.data));
     const earn = pointsTotals.earned;
     const redeem = pointsTotals.redeemed;
 
