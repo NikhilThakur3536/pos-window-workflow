@@ -1,6 +1,6 @@
 import { getApiKey } from '@/utils/helpers';
 import { apiUrls, axiosInstance } from '..';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import moment from 'moment';
 import { LoyaltyTransactionDetails } from './transactions';
 import { DebtorLoyaltyCardDetails } from './debtor-cards';
@@ -15,13 +15,15 @@ export type PointsComparisonType = LoyaltyReportsType & {
     totalPoints: number;
 };
 
-export type ExpiringDebtorCardsType = LoyaltyReportsType & DebtorLoyaltyCardDetails & {
-    isExpired: boolean;
-};
+export type ExpiringDebtorCardsType = LoyaltyReportsType &
+    DebtorLoyaltyCardDetails & {
+        isExpired: boolean;
+    };
 
-export type ExpiringCustomerCardsType = LoyaltyReportsType & CustomerLoyaltyCardDetails & {
-    isExpired: boolean;
-};
+export type ExpiringCustomerCardsType = LoyaltyReportsType &
+    CustomerLoyaltyCardDetails & {
+        isExpired: boolean;
+    };
 
 export type LoyaltyReportColumnsType = PointsComparisonType &
     TransactionSummaryType &
@@ -35,17 +37,39 @@ export type FilterProps = {
     offset?: number;
     isCsv?: boolean;
     search?: string;
+    /** Legacy date params (ISO, used by the expiring-card reports). */
     fromDate?: string;
     toDate?: string;
+    /** Date params the loyalty activity reports expect (plain `YYYY-MM-DD`). */
+    dateFrom?: string;
+    dateTo?: string;
 };
+
+/**
+ * Flat aggregate returned by the points-comparison report. The endpoint reports the
+ * period totals directly (it is NOT a row list), so the summary cards and the movement
+ * breakdown must read these fields rather than `data.rows`.
+ */
+export interface PointsComparisonData {
+    earnedPoints?: number | string;
+    redeemedPoints?: number | string;
+    adjustments?: number | string;
+    adjustmentPoints?: number | string;
+    adjustmentsPoints?: number | string;
+    returnReversals?: number | string;
+    returnReversalPoints?: number | string;
+    reversals?: number | string;
+    adjustmentsAndReversals?: number | string;
+    netMovement?: number | string;
+}
 
 export interface GetReportsResponse {
     success: boolean;
     message: string;
     data: {
-        count: number;
-        rows: LoyaltyReportColumnsType[];
-    };
+        count?: number;
+        rows?: LoyaltyReportColumnsType[];
+    } & PointsComparisonData;
 }
 
 export type ReportsType = 'transactionSummary' | 'pointsComparison' | 'expiringDebtorCards' | 'expiringCustomerCards';
@@ -59,6 +83,63 @@ export function buildReportDateParams(fromDate?: string, toDate?: string) {
     return {
         ...(fromDate ? { fromDate: moment.tz(fromDate, 'YYYY-MM-DD', zone).startOf('day').toISOString() } : {}),
         ...(toDate ? { toDate: moment.tz(toDate, 'YYYY-MM-DD', zone).endOf('day').toISOString() } : {}),
+    };
+}
+
+/**
+ * Date params for the loyalty activity reports (points-comparison and
+ * transaction-summary). They take plain `YYYY-MM-DD` values and share the exact same
+ * filter object so both calls describe one period. When a bound is empty it is omitted,
+ * which the backend reads as "all time".
+ */
+export function buildLoyaltyReportDateParams(fromDate?: string, toDate?: string) {
+    return {
+        ...(fromDate ? { dateFrom: fromDate } : {}),
+        ...(toDate ? { dateTo: toDate } : {}),
+    };
+}
+
+export interface PointsComparisonTotals {
+    earned: number;
+    redeemed: number;
+    adjustments: number;
+    returnReversals: number;
+    adjustmentsAndReversals: number;
+    netMovement: number;
+    /** True when at least one movement bucket is non-zero. */
+    hasMovement: boolean;
+}
+
+function toPoints(value: unknown): number {
+    if (value === null || value === undefined || value === '') return 0;
+    const num = Number(value);
+    return Number.isFinite(num) ? num : 0;
+}
+
+/**
+ * Reads the points-comparison aggregate. The summary cards and the breakdown must come
+ * from these fields, never from `transaction-summary.rows`, because that list is paginated
+ * (often only the first 10 records) and would under-report the period.
+ */
+export function getPointsComparisonTotals(data?: PointsComparisonData | null): PointsComparisonTotals {
+    const earned = toPoints(data?.earnedPoints);
+    const redeemed = toPoints(data?.redeemedPoints);
+    const adjustments = toPoints(data?.adjustments ?? data?.adjustmentPoints ?? data?.adjustmentsPoints);
+    const returnReversals = toPoints(data?.returnReversals ?? data?.returnReversalPoints ?? data?.reversals);
+    const adjustmentsAndReversals =
+        data?.adjustmentsAndReversals !== undefined
+            ? toPoints(data.adjustmentsAndReversals)
+            : adjustments + returnReversals;
+    const netMovement = earned - redeemed + adjustmentsAndReversals;
+
+    return {
+        earned,
+        redeemed,
+        adjustments,
+        returnReversals,
+        adjustmentsAndReversals,
+        netMovement,
+        hasMovement: earned !== 0 || redeemed !== 0 || adjustmentsAndReversals !== 0,
     };
 }
 
@@ -117,7 +198,12 @@ export async function getReports({ reportUrl, label, payload }: GetReportsPayloa
             await axiosInstance({
                 url: apiUrls?.loyalty?.reports?.[reportUrl],
                 method: 'get',
-                params: payload,
+                // The report endpoints are ETag-cached and can answer a conditional
+                // request with 304 and no body, which would blank the report. A unique
+                // param makes the URL uncacheable so every Apply / Clear / page change
+                // gets a full 200. It is added here (not in the query key) so react-query
+                // still dedupes by the real filters.
+                params: { ...payload, _ts: Date.now() },
             })
         ).data;
     }
@@ -128,5 +214,8 @@ export const useGetReports = ({ reportUrl, label, payload }: GetReportsPayload, 
         queryKey: [getApiKey(apiUrls.loyalty.reports[reportUrl]), { reportUrl, label, ...payload }],
         queryFn: async () => await getReports({ reportUrl, label, payload }),
         enabled: options?.enabled ?? true,
+        // Keep the last successful report on screen while the next one loads so a slow or
+        // empty response never flashes zeros over real data.
+        placeholderData: keepPreviousData,
     });
 };

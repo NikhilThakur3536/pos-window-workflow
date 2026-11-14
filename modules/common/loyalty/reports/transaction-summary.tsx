@@ -20,7 +20,8 @@ import { PageLoader } from '@/components/custom-components/PageLoader';
 import { Input } from '@/components/ui/input';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import {
-    buildReportDateParams,
+    buildLoyaltyReportDateParams,
+    getPointsComparisonTotals,
     type TransactionSummaryType,
     type FilterProps,
     getReports,
@@ -52,8 +53,9 @@ const TransactionSummary = () => {
         setPagination,
     } = useTableFilters<FilterProps & { fromDate: string; toDate: string }>(initialFilters);
 
-    // Timezone-aware boundaries so the selected day is not shifted by UTC.
-    const dateParams = buildReportDateParams(appliedFilters?.fromDate, appliedFilters?.toDate);
+    // Both activity endpoints share the same plain `YYYY-MM-DD` filters so the summary
+    // and the list always describe one period.
+    const dateParams = buildLoyaltyReportDateParams(appliedFilters?.fromDate, appliedFilters?.toDate);
 
     const query = useGetReports({
         reportUrl: 'transactionSummary',
@@ -75,10 +77,11 @@ const TransactionSummary = () => {
         reportUrl: 'pointsComparison',
         label: 'POINTS_COMPARISON',
         payload: dateParams,
-    })?.data?.data?.rows;
+    })?.data?.data;
 
-    const earn = Math.floor(Number(pointsComparisonReport?.find((item) => item.type === 'EARN')?.totalPoints || 0));
-    const redeem = Math.floor(Number(pointsComparisonReport?.find((item) => item.type === 'REDEEM')?.totalPoints || 0));
+    const pointsTotals = getPointsComparisonTotals(pointsComparisonReport);
+    const earn = pointsTotals.earned;
+    const redeem = pointsTotals.redeemed;
 
     const columns: ColumnDef<TransactionSummaryType>[] = [
         {

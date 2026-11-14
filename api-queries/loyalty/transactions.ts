@@ -51,6 +51,9 @@ export interface LoyaltyTransactionDetails {
     reversalOfTransactionId?: string | null;
     reversedByTransactionId?: string | null;
     clientDocumentId?: string | null;
+    /** Operator who performed the transaction, when the report includes it. */
+    createdBy?: string;
+    user?: { name?: string; email?: string };
 }
 
 export interface GetLoyaltyTransactionResponse {
