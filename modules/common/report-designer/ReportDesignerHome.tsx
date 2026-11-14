@@ -55,6 +55,8 @@ import {
     useListReportDataSources,
     downloadReportExport,
     createBlankReportDefinition,
+    getReportDataSourceFn,
+    type ReportField,
     type ReportTemplate,
 } from '@/api-queries/report-designer';
 import { useReportDesignerPermissions } from './use-report-designer-permissions';
@@ -146,10 +148,25 @@ export function ReportDesignerHome() {
 
         const selectedSource = availableSources.find((s) => s.id === newSourceId);
         const sourceBindingId = (selectedSource?.id || 'stock').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+        // Ask the backend which fields this source exposes instead of hardcoding any
+        // field name in the starter template.
+        let sourceFields: ReportField[] | undefined;
+        if (selectedSource?.id) {
+            try {
+                const fieldResp = await getReportDataSourceFn(selectedSource.id);
+                sourceFields = fieldResp.data?.fields;
+            } catch (error: any) {
+                toast.error(error?.response?.data?.message || 'Failed to load data source fields.');
+                return;
+            }
+        }
+
         const definitionJson = createBlankReportDefinition({
             id: sourceBindingId,
             sourceId: selectedSource?.id || 'STOCK',
             name: selectedSource?.name,
+            fields: sourceFields,
         });
 
         try {

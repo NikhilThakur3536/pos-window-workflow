@@ -789,6 +789,17 @@ export const downloadReportExport = async ({
 };
 
 // --------------------------------------- DEFAULT DEFINITION FACTORY ---------------------------------------
+/**
+ * Picks a usable starter field from the backend's field metadata for a data source.
+ * The backend decides which fields exist per source, so the frontend must never assume a
+ * specific field name (for example `.description`). We prefer a human-readable string
+ * field for the starter template and otherwise fall back to the first field returned.
+ */
+export function pickStarterField(fields?: ReportField[]): ReportField | undefined {
+    if (!fields?.length) return undefined;
+    return fields.find((field) => String(field.type || '').toLowerCase() === 'string') ?? fields[0];
+}
+
 export function createBlankReportDefinition(primarySource?: {
     id: string;
     sourceId: string;
@@ -798,6 +809,50 @@ export function createBlankReportDefinition(primarySource?: {
     const bindingId = primarySource?.id || 'stock';
     const sourceId = primarySource?.sourceId || 'STOCK';
     const title = primarySource?.name ? `${primarySource.name} Listing` : 'Stock Listing';
+
+    // Derive the starter field from the data source metadata; when the metadata is not
+    // available the starter elements are left empty rather than guessing a field name.
+    const starterField = pickStarterField(primarySource?.fields);
+    const starterFieldRef = starterField ? `${bindingId}.${starterField.id}` : undefined;
+    const starterFieldLabel = starterField?.name || starterField?.id || 'Field';
+
+    const masterDataElements: ReportElement[] = starterFieldRef
+        ? [
+              {
+                  id: 'rowField1',
+                  type: 'field',
+                  field: starterFieldRef,
+                  x: 0,
+                  y: 0,
+                  width: 180,
+                  height: 7,
+                  wordWrap: true,
+              },
+          ]
+        : [];
+
+    const summaryElements: ReportElement[] = starterFieldRef
+        ? [
+              {
+                  id: 'countExpr',
+                  type: 'expression',
+                  expression: {
+                      type: 'function',
+                      name: 'COUNT',
+                      args: [
+                          {
+                              type: 'field',
+                              field: starterFieldRef,
+                          },
+                      ],
+                  },
+                  x: 0,
+                  y: 0,
+                  width: 50,
+                  height: 8,
+              },
+          ]
+        : [];
 
     const bands: ReportBand[] = [
         {
@@ -827,7 +882,7 @@ export function createBlankReportDefinition(primarySource?: {
                 {
                     id: 'colHeading1',
                     type: 'text',
-                    text: 'Description',
+                    text: starterFieldLabel,
                     x: 0,
                     y: 0,
                     width: 180,
@@ -841,43 +896,13 @@ export function createBlankReportDefinition(primarySource?: {
             type: 'masterData',
             dataSourceId: bindingId,
             height: 8,
-            elements: [
-                {
-                    id: 'rowField1',
-                    type: 'field',
-                    field: `${bindingId}.description`,
-                    x: 0,
-                    y: 0,
-                    width: 180,
-                    height: 7,
-                    wordWrap: true,
-                },
-            ],
+            elements: masterDataElements,
         },
         {
             id: 'summary',
             type: 'reportSummary',
             height: 10,
-            elements: [
-                {
-                    id: 'countExpr',
-                    type: 'expression',
-                    expression: {
-                        type: 'function',
-                        name: 'COUNT',
-                        args: [
-                            {
-                                type: 'field',
-                                field: `${bindingId}.description`,
-                            },
-                        ],
-                    },
-                    x: 0,
-                    y: 0,
-                    width: 50,
-                    height: 8,
-                },
-            ],
+            elements: summaryElements,
         },
     ];
 

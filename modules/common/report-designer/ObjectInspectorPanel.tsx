@@ -26,7 +26,9 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import {
     Select,
     SelectContent,
+    SelectGroup,
     SelectItem,
+    SelectLabel,
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
@@ -35,6 +37,7 @@ import type {
     ReportElement,
     ReportBand,
     ReportPageConfig,
+    ReportField,
 } from '@/api-queries/report-designer';
 import { toast } from 'sonner';
 
@@ -48,6 +51,8 @@ interface ObjectInspectorPanelProps {
     onDeleteBand: (bandId: string) => void;
     onUpdatePage: (updates: Partial<ReportPageConfig>) => void;
     controlledFunctions?: string[];
+    /** Field metadata per data source (sourceId -> fields) from the backend. */
+    dataSourceFields?: Record<string, ReportField[]>;
 }
 
 export function ObjectInspectorPanel({
@@ -60,6 +65,7 @@ export function ObjectInspectorPanel({
     onDeleteBand,
     onUpdatePage,
     controlledFunctions = ['SUM', 'AVG', 'COUNT', 'MIN', 'MAX', 'ROUND', 'IF'],
+    dataSourceFields,
 }: ObjectInspectorPanelProps) {
     // Find selected element and its band
     const selectedInfo = React.useMemo(() => {
@@ -77,6 +83,71 @@ export function ObjectInspectorPanel({
         if (!selectedBandId) return null;
         return definition.bands.find((b) => b.id === selectedBandId) || null;
     }, [definition.bands, selectedBandId, selectedInfo]);
+
+    // Bindable field options grouped by data source binding, built from backend metadata.
+    // Values use the logical binding id so the backend resolves <bindingId>.<fieldId>.
+    const fieldGroups = React.useMemo(
+        () =>
+            definition.dataSources.map((ds) => ({
+                bindingId: ds.id,
+                options: (dataSourceFields?.[ds.sourceId] || []).map((field) => ({
+                    value: `${ds.id}.${field.id}`,
+                    label: field.name || field.id,
+                })),
+            })),
+        [definition.dataSources, dataSourceFields],
+    );
+
+    const allFieldOptions = React.useMemo(() => fieldGroups.flatMap((group) => group.options), [fieldGroups]);
+
+    // Renders a dropdown of backend fields. A value that is not in the metadata (for
+    // example from an older template) is still shown so it is never silently dropped.
+    const renderFieldSelect = (
+        value: string | undefined,
+        onChange: (next: string) => void,
+        className = 'h-8 text-xs font-mono bg-white',
+    ) => {
+        const isKnown = !!value && allFieldOptions.some((option) => option.value === value);
+        const singleGroup = fieldGroups.length === 1;
+
+        return (
+            <Select value={value || ''} onValueChange={onChange}>
+                <SelectTrigger className={className}>
+                    <SelectValue placeholder="Select a field" />
+                </SelectTrigger>
+                <SelectContent>
+                    {value && !isKnown && <SelectItem value={value}>{value}</SelectItem>}
+                    {allFieldOptions.length === 0 && !value && (
+                        <SelectItem value="__none__" disabled>
+                            No fields available
+                        </SelectItem>
+                    )}
+                    {singleGroup
+                        ? fieldGroups[0].options.map((option) => (
+                              <SelectItem key={option.value} value={option.value}>
+                                  {option.label}
+                              </SelectItem>
+                          ))
+                        : fieldGroups.map((group) => (
+                              <SelectGroup key={group.bindingId}>
+                                  <SelectLabel>{group.bindingId}</SelectLabel>
+                                  {group.options.length === 0 ? (
+                                      <SelectItem value={`__empty__${group.bindingId}`} disabled>
+                                          No fields available
+                                      </SelectItem>
+                                  ) : (
+                                      group.options.map((option) => (
+                                          <SelectItem key={option.value} value={option.value}>
+                                              {option.label}
+                                          </SelectItem>
+                                      ))
+                                  )}
+                              </SelectGroup>
+                          ))}
+                </SelectContent>
+            </Select>
+        );
+    };
 
     // Image file upload handler (<750KB)
     const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -159,18 +230,13 @@ export function ObjectInspectorPanel({
                         {selectedInfo.element.type === 'field' && (
                             <div className="space-y-1">
                                 <Label className="text-[11px] font-semibold text-neutral-700">Bound Field</Label>
-                                <Input
-                                    value={selectedInfo.element.field || ''}
-                                    onChange={(e) =>
-                                        onUpdateElement(selectedInfo.band.id, selectedInfo.element.id, {
-                                            field: e.target.value,
-                                        })
-                                    }
-                                    placeholder="e.g. stock.description"
-                                    className="h-8 text-xs font-mono"
-                                />
+                                {renderFieldSelect(selectedInfo.element.field, (next) =>
+                                    onUpdateElement(selectedInfo.band.id, selectedInfo.element.id, {
+                                        field: next,
+                                    }),
+                                )}
                                 <span className="text-[10px] text-neutral-400">
-                                    Format: logicalBinding.fieldName
+                                    Sent as logicalBinding.fieldName
                                 </span>
                             </div>
                         )}
@@ -188,7 +254,8 @@ export function ObjectInspectorPanel({
                                         onValueChange={(fn) => {
                                             const currentArg =
                                                 selectedInfo.element.expression?.args?.[0]?.field ||
-                                                'stock.description';
+                                                allFieldOptions[0]?.value ||
+                                                '';
                                             onUpdateElement(selectedInfo.band.id, selectedInfo.element.id, {
                                                 expression: {
                                                     type: 'function',
@@ -212,23 +279,20 @@ export function ObjectInspectorPanel({
                                 </div>
                                 <div className="space-y-1">
                                     <Label className="text-[10px] text-neutral-500">Argument Field</Label>
-                                    <Input
-                                        value={
-                                            selectedInfo.element.expression?.args?.[0]?.field || ''
-                                        }
-                                        onChange={(e) => {
+                                    {renderFieldSelect(
+                                        selectedInfo.element.expression?.args?.[0]?.field,
+                                        (next) => {
                                             const fn = selectedInfo.element.expression?.name || 'COUNT';
                                             onUpdateElement(selectedInfo.band.id, selectedInfo.element.id, {
                                                 expression: {
                                                     type: 'function',
                                                     name: fn,
-                                                    args: [{ type: 'field', field: e.target.value }],
+                                                    args: [{ type: 'field', field: next }],
                                                 },
                                             });
-                                        }}
-                                        placeholder="e.g. stock.description"
-                                        className="h-7 text-xs bg-white font-mono"
-                                    />
+                                        },
+                                        'h-7 text-xs bg-white font-mono',
+                                    )}
                                 </div>
                             </div>
                         )}

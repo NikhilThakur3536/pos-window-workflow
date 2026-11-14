@@ -9,9 +9,12 @@ import {
     useReportCapabilities,
     downloadReportExport,
     createBlankReportDefinition,
+    getReportDataSourceFn,
+    pickStarterField,
     type ReportDefinition,
     type ReportBand,
     type ReportElement,
+    type ReportField,
     type ReportPageConfig,
 } from '@/api-queries/report-designer';
 import { useReportDesignerPermissions } from './use-report-designer-permissions';
@@ -65,6 +68,10 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
 
     // Canvas complete definition state
     const [definition, setDefinition] = React.useState<ReportDefinition | null>(null);
+
+    // Field metadata per data source (sourceId -> fields). Loaded from the backend so the
+    // designer never hardcodes field names; reloaded whenever the sources change.
+    const [dataSourceFields, setDataSourceFields] = React.useState<Record<string, ReportField[]>>({});
 
     // Undo / Redo history stacks
     const [history, setHistory] = React.useState<{
@@ -128,6 +135,29 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
             }
         }
     }, [templateData]);
+
+    // Load field metadata for every data source in the definition. Re-runs when the set of
+    // sources changes (for example after adding a related source) so field pickers always
+    // reflect the backend metadata for the current source.
+    const dataSourceSignature = React.useMemo(
+        () => (definition?.dataSources || []).map((ds) => ds.sourceId).join('|'),
+        [definition?.dataSources],
+    );
+
+    React.useEffect(() => {
+        const sources = definition?.dataSources || [];
+        sources.forEach((ds) => {
+            if (!ds.sourceId) return;
+            getReportDataSourceFn(ds.sourceId)
+                .then((resp) => {
+                    setDataSourceFields((prev) => ({
+                        ...prev,
+                        [ds.sourceId]: resp.data?.fields || [],
+                    }));
+                })
+                .catch(() => {});
+        });
+    }, [dataSourceSignature]);
 
     // Definition updater with history record
     const updateDefinitionWithHistory = React.useCallback(
@@ -307,7 +337,15 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
 
         handleAddElementToBand(targetBand.id, type, {
             text: type === 'text' ? 'New Label' : undefined,
-            field: type === 'field' ? `${definition.dataSources[0]?.id || 'stock'}.description` : undefined,
+            field:
+                type === 'field'
+                    ? (() => {
+                          const primary = definition.dataSources[0];
+                          const bindingId = primary?.id || 'stock';
+                          const starter = pickStarterField(primary ? dataSourceFields[primary.sourceId] : undefined);
+                          return starter ? `${bindingId}.${starter.id}` : undefined;
+                      })()
+                    : undefined,
         });
     };
 
@@ -501,6 +539,7 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
                         onDeleteBand={handleDeleteBand}
                         onUpdatePage={handleUpdatePage}
                         controlledFunctions={capabilitiesQuery.data?.controlledFunctions}
+                        dataSourceFields={dataSourceFields}
                     />
                 </div>
             </div>
