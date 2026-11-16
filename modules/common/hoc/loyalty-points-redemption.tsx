@@ -60,6 +60,10 @@ const LoyaltyPointsRedemption = ({
     const [redeemPointsInput, setRedeemPointsInput] = useState('0');
     const [holderError, setHolderError] = useState('');
     const previewRequestRef = useRef(0);
+    // Latest clamp inputs for the debounced preview. Held in a ref (not effect deps) so the
+    // preview effect never depends on values derived from the preview response itself —
+    // see the effect below for why that would loop.
+    const previewClampRef = useRef({ canRedeem: false, maxRedeemable: 0 });
 
     const resolveMutation = useResolveLoyaltyCard();
     const cashPreview = useGetCashSaleLoyalty();
@@ -90,6 +94,7 @@ const LoyaltyPointsRedemption = ({
     const redemptionAvailable = preview?.redemptionAvailable !== false;
     const requestedRedeemPoints = Number(redeemPointsInput || 0);
     const canRedeem = canUseCard && redemptionAvailable && availablePoints > 0 && maxRedeemable > 0;
+    previewClampRef.current = { canRedeem, maxRedeemable };
     const redemptionBlockedReason = !canUseCard
         ? holderError || 'Resolve an eligible card that belongs to the selected holder.'
         : !holderMatches
@@ -167,10 +172,16 @@ const LoyaltyPointsRedemption = ({
 
     // Re-run the preview when the basket, resolved card or chosen points change. The preview
     // only reads figures; it never writes points.
+    //
+    // Only genuine inputs are dependencies. `maxRedeemable` / `canRedeem` are derived from
+    // the preview response, so listing them re-fired this effect on every response and
+    // hammered `checkout-loyalty` in an endless loop. They are read from `previewClampRef`
+    // instead, so the request now fires once per real change (open/validate or a points edit).
     useEffect(() => {
         if (!open || !canUseCard || !resolvedCardNumber || !holderId) return;
         if (!Number.isInteger(requestedRedeemPoints) || requestedRedeemPoints < 0) return;
-        const effectivePoints = canRedeem ? Math.min(requestedRedeemPoints, maxRedeemable) : 0;
+        const { canRedeem: canRedeemNow, maxRedeemable: maxRedeemableNow } = previewClampRef.current;
+        const effectivePoints = canRedeemNow ? Math.min(requestedRedeemPoints, maxRedeemableNow) : 0;
 
         const requestId = ++previewRequestRef.current;
         const timer = setTimeout(() => {
@@ -199,8 +210,6 @@ const LoyaltyPointsRedemption = ({
         holderId,
         totalAmount,
         requestedRedeemPoints,
-        maxRedeemable,
-        canRedeem,
         saleType,
         debtorId,
         customerId,
