@@ -53,6 +53,17 @@ export interface CashSalesDetails extends CashSaleCreateSchema, DiscountType {
     status: string;
     /** Present when the sale posted loyalty points for the selected holder. */
     loyaltySummary?: LoyaltySaleSummary;
+    /**
+     * Net amount the customer actually paid, after every sale-level discount
+     * (promotion, coupon/voucher, loyalty redemption). Returned by the backend.
+     */
+    finalPayableAmount?: number;
+    /**
+     * Portion of the sale still eligible for refund — the net paid value minus any
+     * amount already refunded. Preferred over the gross `totalPrice` when computing a
+     * cash refund so a loyalty redemption is never refunded as cash. Backend-provided.
+     */
+    refundEligibleAmount?: number;
 }
 
 // Invoice

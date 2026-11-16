@@ -140,6 +140,38 @@ export default function CashRefundScreen() {
 
     const { total } = useMemo(() => calculateTotals(), [calculateTotals]);
 
+    // Gross value of the sale the refund is being raised against. The refund cart line
+    // totals sum to this, which equals the sale's `totalPrice` (pre loyalty).
+    const saleGross = useMemo(() => {
+        const itemsTotal = (selectedCashSale?.PosCashSaleOrderItems || []).reduce(
+            (sum, item) => sum + (item.lineTotal ?? (item.unitPrice || 0) * (item.quantity || 0)),
+            0,
+        );
+        return itemsTotal > 0 ? itemsTotal : Number(selectedCashSale?.totalPrice) || 0;
+    }, [selectedCashSale]);
+
+    // Net paid value of the sale. The backend returns `refundEligibleAmount` (still
+    // refundable) and `finalPayableAmount` (actually paid); both already exclude
+    // sale-level discounts such as loyalty redemption. Falling back to gross minus the
+    // loyalty discount keeps the loyalty value out of the refund while the BE field is
+    // not yet deployed; with no loyalty discount this equals the gross, so non-loyalty
+    // refunds are unchanged.
+    const netPaidAmount = useMemo(() => {
+        const beValue = selectedCashSale?.refundEligibleAmount ?? selectedCashSale?.finalPayableAmount;
+        if (typeof beValue === 'number' && Number.isFinite(beValue)) return beValue;
+        if (saleGross <= 0) return undefined;
+        const loyaltyDiscount = Number(selectedCashSale?.loyaltyDiscountAmount) || 0;
+        return Math.max(0, saleGross - loyaltyDiscount);
+    }, [selectedCashSale, saleGross]);
+
+    // Refund what the customer actually paid, not the gross line totals. A full-sale
+    // refund returns the whole net amount; a partial refund returns the matching share.
+    const refundAmount = useMemo(() => {
+        if (netPaidAmount === undefined || saleGross <= 0) return total;
+        const fraction = Math.min(1, total / saleGross);
+        return Math.round(netPaidAmount * fraction * 100) / 100;
+    }, [netPaidAmount, saleGross, total]);
+
     const handleSelectProductForForm = useCallback(
         (
             product: StockDetails | null,
@@ -747,7 +779,7 @@ export default function CashRefundScreen() {
 
                 {showPaymentScreen ? (
                     <PaymentScreen
-                        cartTotal={total}
+                        cartTotal={refundAmount}
                         onBack={() => setShowPaymentScreen(false)}
                         onPaymentSuccess={handlePaymentSuccess}
                         screenHeight={screenHeight}
@@ -922,7 +954,7 @@ export default function CashRefundScreen() {
                                 <div className="flex justify-between text-lg font-bold">
                                     <span>AMOUNT TO BE REFUNDED:</span>
                                     <span>
-                                        {currencySymbol} {total.toFixed(2)}
+                                        {currencySymbol} {refundAmount.toFixed(2)}
                                     </span>
                                 </div>
                             </div>
