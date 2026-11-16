@@ -132,11 +132,13 @@ export function ReportDesignerHome() {
         if (raw && (raw as any).pagination) {
             return (raw as any).pagination;
         }
+        // The list endpoint returns `data.count` for the total matching rows.
+        const total = typeof (raw as any)?.count === 'number' ? (raw as any).count : templates.length;
         return {
             page,
             pageSize,
-            total: templates.length,
-            totalPages: Math.max(1, Math.ceil(templates.length / pageSize)),
+            total,
+            totalPages: Math.max(1, Math.ceil(total / pageSize)),
         };
     }, [templatesResp, page, pageSize, templates.length]);
 
@@ -231,7 +233,7 @@ export function ReportDesignerHome() {
         }
     };
 
-    const handleExportDirect = async (template: ReportTemplate, format: 'pdf' | 'xlsx') => {
+    const handleExportDirect = async (template: ReportTemplate, format: 'pdf' | 'xlsx' | 'csv') => {
         if (!template.publishedVersionId && !template.publishedVersion) {
             toast.error('Not published yet: Run and export are available for published reports only.');
             return;
@@ -248,6 +250,16 @@ export function ReportDesignerHome() {
         }
     };
 
+    // Open the designer for an existing report. Draft (design) mode so the user can
+    // continue editing; the designer itself falls back to the published version when
+    // no draft exists.
+    const openDesigner = React.useCallback(
+        (template: ReportTemplate) => {
+            router.push(`/report-designer/${encodeURIComponent(template.id)}?mode=DRAFT`);
+        },
+        [router],
+    );
+
     return (
         <div className="space-y-4 p-6 min-h-screen bg-neutral-50/50">
             {/* Page Header */}
@@ -261,7 +273,7 @@ export function ReportDesignerHome() {
                         Create, customize, publish and execute corporate reporting templates.
                     </p>
                 </div>
-                {/* {permissions.canCreate && ( */}
+                {permissions.canCreate && (
                     <Button
                         className="bg-blue-600 hover:bg-blue-700 text-white flex items-center gap-2"
                         onClick={() => setNewReportOpen(true)}
@@ -269,7 +281,7 @@ export function ReportDesignerHome() {
                         <Plus className="h-4 w-4" />
                         New Report
                     </Button>
-                {/* )} */}
+                )}
             </div>
 
             {/* Search and Filters Bar */}
@@ -344,7 +356,12 @@ export function ReportDesignerHome() {
                                 const publishedRev = tpl.publishedVersion?.version ?? tpl.publishedRevision;
 
                                 return (
-                                    <TableRow key={tpl.id} className="hover:bg-neutral-50/60">
+                                    <TableRow
+                                        key={tpl.id}
+                                        className="hover:bg-neutral-50/60 cursor-pointer"
+                                        onClick={() => openDesigner(tpl)}
+                                        title="Open Designer"
+                                    >
                                         {/* Name & Code */}
                                         <TableCell>
                                             <div className="flex flex-col">
@@ -404,7 +421,7 @@ export function ReportDesignerHome() {
                                         </TableCell>
 
                                         {/* Actions */}
-                                        <TableCell className="text-right">
+                                        <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                                             <div className="flex items-center justify-end gap-1">
                                                 {/* Edit Design */}
                                                 {permissions.canUpdate && (
@@ -412,11 +429,7 @@ export function ReportDesignerHome() {
                                                         size="sm"
                                                         variant="ghost"
                                                         className="h-8 px-2 text-xs text-blue-700 hover:bg-blue-50"
-                                                        onClick={() =>
-                                                            router.push(
-                                                                `/report-designer/${encodeURIComponent(tpl.id)}?mode=DRAFT`,
-                                                            )
-                                                        }
+                                                        onClick={() => openDesigner(tpl)}
                                                         title="Edit Design (DRAFT)"
                                                     >
                                                         <Edit3 className="h-3.5 w-3.5 mr-1" />
@@ -487,6 +500,13 @@ export function ReportDesignerHome() {
                                                                 >
                                                                     <FileSpreadsheet className="h-3.5 w-3.5 mr-2 text-emerald-600" />
                                                                     Export Excel
+                                                                </DropdownMenuItem>
+                                                                <DropdownMenuItem
+                                                                    onClick={() => handleExportDirect(tpl, 'csv')}
+                                                                    className="cursor-pointer"
+                                                                >
+                                                                    <FileSpreadsheet className="h-3.5 w-3.5 mr-2 text-teal-600" />
+                                                                    Export CSV
                                                                 </DropdownMenuItem>
                                                                 <DropdownMenuSeparator />
                                                             </>
@@ -575,10 +595,10 @@ export function ReportDesignerHome() {
                         </div>
 
                         <div className="space-y-1">
-                            <Label className="text-xs font-semibold">Primary Data Source</Label>
+                            <Label className="text-xs font-semibold">Primary Table / Data Source</Label>
                             <Select value={newSourceId} onValueChange={setNewSourceId}>
                                 <SelectTrigger>
-                                    <SelectValue placeholder="Select Data Source" />
+                                    <SelectValue placeholder="Select Primary Table / Data Source" />
                                 </SelectTrigger>
                                 <SelectContent>
                                     {availableSources.map((src) => (

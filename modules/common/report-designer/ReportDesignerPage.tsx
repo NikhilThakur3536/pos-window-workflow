@@ -7,7 +7,7 @@ import {
     useUpdateReportTemplate,
     usePublishReportTemplate,
     useReportCapabilities,
-    downloadReportExport,
+    downloadDesignerExport,
     createBlankReportDefinition,
     getReportDataSourceFn,
     pickStarterField,
@@ -16,6 +16,7 @@ import {
     type ReportElement,
     type ReportField,
     type ReportPageConfig,
+    type ExportFormat,
 } from '@/api-queries/report-designer';
 import { useReportDesignerPermissions } from './use-report-designer-permissions';
 import { DesignerToolbar } from './DesignerToolbar';
@@ -39,6 +40,55 @@ import { toast } from 'sonner';
 
 interface ReportDesignerPageProps {
     reportId: string;
+}
+
+/**
+ * Validates the canvas before saving. Expressions must reference a controlled function
+ * with at least one resolvable argument, and filters must carry the values their operator
+ * requires, so the backend never receives a half-configured definition.
+ */
+function validateDefinitionForSave(definition: ReportDefinition): string | null {
+    for (const band of definition.bands) {
+        for (const el of band.elements) {
+            if (el.type !== 'expression') continue;
+            const expr = el.expression;
+            if (!expr || expr.type !== 'function' || !expr.name) {
+                return `Element "${el.id}" has an expression with no function selected.`;
+            }
+            const args = expr.args || [];
+            const hasResolvableArg = args.some(
+                (arg) =>
+                    (arg.type === 'field' && !!arg.field) ||
+                    arg.type === 'literal' ||
+                    !!arg.name,
+            );
+            if (args.length === 0 || !hasResolvableArg) {
+                return `Element "${el.id}" needs a valid argument for ${expr.name}().`;
+            }
+        }
+    }
+
+    for (const filter of definition.filters) {
+        const op = String(filter.operator || '').toUpperCase();
+        const isNullOp = op === 'IS_NULL' || op === 'IS_NOT_NULL';
+        if (!filter.field) {
+            return 'A filter is missing its field.';
+        }
+        if (isNullOp) continue;
+        const value: any = filter.value;
+        const isBound = !!value && (!!value.parameter || (value.literal !== undefined && value.literal !== null && value.literal !== ''));
+        if (!isBound) {
+            return `Filter on "${filter.field}" requires a value.`;
+        }
+        if (op === 'BETWEEN' && (!Array.isArray(value.literal) || value.literal.length < 2)) {
+            return `Filter on "${filter.field}" with BETWEEN requires two values.`;
+        }
+        if ((op === 'IN' || op === 'NOT_IN') && (!Array.isArray(value.literal) || value.literal.length === 0)) {
+            return `Filter on "${filter.field}" with ${op} requires at least one value.`;
+        }
+    }
+
+    return null;
 }
 
 export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps) {
@@ -93,48 +143,81 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
     const [publishConfirmOpen, setPublishConfirmOpen] = React.useState(false);
     const [conflictModalOpen, setConflictModalOpen] = React.useState(false);
 
+    // Unsaved-change tracking. `isDirtyRef` mirrors `isDirty` for use inside event
+    // listeners that must not re-subscribe on every keystroke.
+    const [isDirty, setIsDirty] = React.useState(false);
+    const isDirtyRef = React.useRef(false);
+    const [leaveDialogOpen, setLeaveDialogOpen] = React.useState(false);
+    const pendingNavRef = React.useRef<string | null>(null);
+    const allowNavRef = React.useRef(false);
+    // Signature (template id + loaded revision) of the last definition we initialised
+    // from, so a background refetch cannot clobber in-progress edits.
+    const loadedSignatureRef = React.useRef<string | null>(null);
+
+    const markDirty = React.useCallback(() => {
+        if (!isDirtyRef.current) {
+            isDirtyRef.current = true;
+            setIsDirty(true);
+        }
+    }, []);
+
+    const clearDirty = React.useCallback(() => {
+        isDirtyRef.current = false;
+        setIsDirty(false);
+    }, []);
+
     // Initialize definition once template is loaded
     React.useEffect(() => {
-        if (templateData) {
-            setReportName(templateData.name || 'Untitled Report');
-            setReportDescription(templateData.description || '');
+        if (!templateData) return;
 
-            const currentVer = templateData.currentVersion;
-            const currentVerId = currentVer?.id || templateData.currentVersionId;
-            setLastLoadedVersionId(currentVerId);
+        const currentVer = templateData.currentVersion;
+        const currentVerId = currentVer?.id || templateData.currentVersionId;
+        const signature = `${templateData.id}:${currentVerId ?? 'none'}`;
 
-            const initialDef =
-                currentVer?.definitionJson ||
-                templateData.publishedVersion?.definitionJson ||
-                (templateData as any).definitionJson;
-
-            if (initialDef && initialDef.bands) {
-                // Ensure all arrays exist
-                const sanitized: ReportDefinition = {
-                    schemaVersion: initialDef.schemaVersion ?? 1,
-                    page: initialDef.page ?? {
-                        size: 'A4',
-                        orientation: 'portrait',
-                        margins: { top: 10, right: 10, bottom: 10, left: 10 },
-                        maxRowsPerPage: 20,
-                    },
-                    dataSources: initialDef.dataSources ?? [{ id: 'stock', sourceId: 'STOCK' }],
-                    bands: initialDef.bands ?? [],
-                    elements: initialDef.elements ?? [],
-                    filters: initialDef.filters ?? [],
-                    sorting: initialDef.sorting ?? [],
-                    groups: initialDef.groups ?? [],
-                    parameters: initialDef.parameters ?? [],
-                };
-                setDefinition(sanitized);
-                setSelectedBandId(sanitized.bands[0]?.id);
-            } else {
-                const blank = createBlankReportDefinition();
-                setDefinition(blank);
-                setSelectedBandId(blank.bands[0]?.id);
-            }
+        // Skip re-initialising when a background refetch returns the same revision while
+        // the user has unsaved edits, so the canvas is never silently overwritten.
+        if (isDirtyRef.current && loadedSignatureRef.current === signature) {
+            return;
         }
-    }, [templateData]);
+
+        setReportName(templateData.name || 'Untitled Report');
+        setReportDescription(templateData.description || '');
+        setLastLoadedVersionId(currentVerId);
+
+        const initialDef =
+            currentVer?.definitionJson ||
+            templateData.publishedVersion?.definitionJson ||
+            (templateData as any).definitionJson;
+
+        if (initialDef && initialDef.bands) {
+            // Ensure all arrays exist
+            const sanitized: ReportDefinition = {
+                schemaVersion: initialDef.schemaVersion ?? 1,
+                page: initialDef.page ?? {
+                    size: 'A4',
+                    orientation: 'portrait',
+                    margins: { top: 10, right: 10, bottom: 10, left: 10 },
+                    maxRowsPerPage: 20,
+                },
+                dataSources: initialDef.dataSources ?? [{ id: 'stock', sourceId: 'STOCK' }],
+                bands: initialDef.bands ?? [],
+                elements: initialDef.elements ?? [],
+                filters: initialDef.filters ?? [],
+                sorting: initialDef.sorting ?? [],
+                groups: initialDef.groups ?? [],
+                parameters: initialDef.parameters ?? [],
+            };
+            setDefinition(sanitized);
+            setSelectedBandId(sanitized.bands[0]?.id);
+        } else {
+            const blank = createBlankReportDefinition();
+            setDefinition(blank);
+            setSelectedBandId(blank.bands[0]?.id);
+        }
+
+        loadedSignatureRef.current = signature;
+        clearDirty();
+    }, [templateData, clearDirty]);
 
     // Load field metadata for every data source in the definition. Re-runs when the set of
     // sources changes (for example after adding a related source) so field pickers always
@@ -171,8 +254,9 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
                 }));
                 return next;
             });
+            markDirty();
         },
-        [],
+        [markDirty],
     );
 
     const handleUndo = () => {
@@ -184,6 +268,7 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
             future: [cloneDefinition(definition), ...history.future],
         });
         setDefinition(previous);
+        markDirty();
     };
 
     const handleRedo = () => {
@@ -195,11 +280,28 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
             future: newFuture,
         });
         setDefinition(next);
+        markDirty();
     };
 
-    // Save changes to BE (PUT /templates/:id)
-    const handleSaveDraft = async () => {
-        if (!definition) return;
+    const handleChangeReportName = React.useCallback(
+        (name: string) => {
+            setReportName(name);
+            markDirty();
+        },
+        [markDirty],
+    );
+
+    // Save changes to BE (PUT /templates/:id). Returns true when the save succeeded so
+    // callers (for example the unsaved-changes dialog) can decide whether to navigate.
+    const handleSaveDraft = async (): Promise<boolean> => {
+        if (!definition) return false;
+
+        const validationError = validateDefinitionForSave(definition);
+        if (validationError) {
+            toast.error(validationError);
+            return false;
+        }
+
         try {
             const res = await updateMutation.mutateAsync({
                 templateId: reportId,
@@ -213,7 +315,11 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
             if (newVerId) {
                 setLastLoadedVersionId(newVerId);
             }
+            // Force the next template load to re-initialise from the freshly saved revision.
+            loadedSignatureRef.current = null;
+            clearDirty();
             toast.success('Draft revision saved successfully.');
+            return true;
         } catch (error: any) {
             if (error?.response?.status === 409) {
                 setConflictModalOpen(true);
@@ -222,6 +328,8 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
             } else {
                 toast.error(error?.response?.data?.message || error.message || 'Failed to save template.');
             }
+            // Keep the canvas exactly as it is on failure.
+            return false;
         }
     };
 
@@ -246,20 +354,91 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
         }
     };
 
-    // Export handler
-    const handleExport = async (format: 'pdf' | 'xlsx') => {
+    // Export the exact unsaved canvas so the file always matches what is on screen.
+    const handleExport = async (format: ExportFormat) => {
+        if (!definition) return;
         try {
-            await downloadReportExport({
-                templateId: reportId,
+            await downloadDesignerExport({
+                definitionJson: definition,
+                name: reportName,
                 format,
-                mode: 'DRAFT',
-                fileName: `${reportName.replace(/[^a-zA-Z0-9_-]/g, '_')}-Draft.${format}`,
             });
-            toast.success(`Exported draft ${format.toUpperCase()}`);
+            toast.success(`Exported current design as ${format.toUpperCase()}`);
         } catch {
-            // Handled inside downloadReportExport
+            // Handled inside downloadDesignerExport
         }
     };
+
+    // ---- Unsaved-change navigation guard ----
+    const performNavigation = React.useCallback(
+        (url: string) => {
+            allowNavRef.current = true;
+            pendingNavRef.current = null;
+            router.push(url);
+        },
+        [router],
+    );
+
+    const requestLeave = React.useCallback(
+        (url: string) => {
+            if (!isDirtyRef.current) {
+                router.push(url);
+                return;
+            }
+            pendingNavRef.current = url;
+            setLeaveDialogOpen(true);
+        },
+        [router],
+    );
+
+    const handleLeaveStay = () => {
+        pendingNavRef.current = null;
+        setLeaveDialogOpen(false);
+    };
+
+    const handleLeaveDiscard = () => {
+        const url = pendingNavRef.current || '/report-designer';
+        setLeaveDialogOpen(false);
+        clearDirty();
+        performNavigation(url);
+    };
+
+    const handleLeaveSaveAndExit = async () => {
+        const url = pendingNavRef.current || '/report-designer';
+        const saved = await handleSaveDraft();
+        if (!saved) return; // Keep the canvas and the dialog on API failure.
+        setLeaveDialogOpen(false);
+        performNavigation(url);
+    };
+
+    // Warn on full page unload / tab close.
+    React.useEffect(() => {
+        const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+            if (!isDirtyRef.current) return;
+            event.preventDefault();
+            event.returnValue = '';
+        };
+        window.addEventListener('beforeunload', handleBeforeUnload);
+        return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+    }, []);
+
+    // Warn on client-side route changes triggered anywhere in the app.
+    React.useEffect(() => {
+        const handleRouteChangeStart = (url: string) => {
+            if (allowNavRef.current) {
+                allowNavRef.current = false;
+                return;
+            }
+            if (!isDirtyRef.current) return;
+            pendingNavRef.current = url;
+            setLeaveDialogOpen(true);
+            // Abort the in-flight navigation; the dialog decides what happens next.
+            router.events.emit('routeChangeError', new Error('Route change aborted'), url);
+            throw new Error('Route change aborted');
+        };
+        router.events.on('routeChangeStart', handleRouteChangeStart);
+        return () => router.events.off('routeChangeStart', handleRouteChangeStart);
+    }, [router]);
 
     // Element mutations
     const handleUpdateElement = (
@@ -452,12 +631,14 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
             {/* Top Toolbar */}
             <DesignerToolbar
                 reportName={reportName}
-                onChangeReportName={setReportName}
+                onChangeReportName={handleChangeReportName}
                 reportCode={templateData?.code}
                 isPublished={isPublished}
                 currentRevision={currentRevision}
                 publishedRevision={publishedRevision}
                 isSaving={updateMutation.isPending}
+                hasUnsavedChanges={isDirty}
+                onBack={() => requestLeave('/report-designer')}
                 onSaveDraft={handleSaveDraft}
                 onOpenPreview={() => setPreviewOpen(true)}
                 onOpenPublish={() => setPublishConfirmOpen(true)}
@@ -632,6 +813,43 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
                         >
                             Reload Latest Draft
                         </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* Unsaved Changes Dialog: Save / Discard / Stay */}
+            <Dialog open={leaveDialogOpen} onOpenChange={(open) => !open && handleLeaveStay()}>
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <DialogTitle className="text-amber-700 flex items-center gap-2">
+                            <AlertCircle className="h-5 w-5" />
+                            Unsaved Changes
+                        </DialogTitle>
+                        <DialogDescription className="pt-2 text-sm text-neutral-600">
+                            You have unsaved changes to this report. Save them before leaving, discard them, or stay
+                            on this page.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter className="mt-4 gap-2">
+                        <Button variant="outline" onClick={handleLeaveStay}>
+                            Stay
+                        </Button>
+                        <Button
+                            variant="outline"
+                            className="text-rose-600 border-rose-200 hover:bg-rose-50"
+                            onClick={handleLeaveDiscard}
+                        >
+                            Discard Changes
+                        </Button>
+                        {permissions.canUpdate && (
+                            <Button
+                                className="bg-blue-600 hover:bg-blue-700 text-white"
+                                onClick={handleLeaveSaveAndExit}
+                                disabled={updateMutation.isPending}
+                            >
+                                {updateMutation.isPending ? 'Saving…' : 'Save & Leave'}
+                            </Button>
+                        )}
                     </DialogFooter>
                 </DialogContent>
             </Dialog>

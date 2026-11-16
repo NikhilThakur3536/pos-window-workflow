@@ -24,11 +24,13 @@ import {
     type ReplenishmentConversionGroup,
     type ReplenishmentRun,
     type ReplenishmentRunItem,
-    type ReplenishmentPolicy,
     REPLENISHMENT_RUN_STATUSES,
     getReplenishmentConversionGroups,
     getReplenishmentRunItems,
     getReplenishmentRunStatus,
+    getReplenishmentRunPolicy,
+    getReplenishmentActorName,
+    getReplenishmentRunLocationName,
     getReplenishmentRuns,
     useApproveReplenishmentRun,
     useGetReplenishmentRun,
@@ -89,6 +91,7 @@ const ReplenishmentHistoryScreen = () => {
     const run = detailQuery.data?.data || null;
     const items = useMemo(() => getReplenishmentRunItems(run), [run]);
     const status = getReplenishmentRunStatus(run);
+    const runPolicy = useMemo(() => getReplenishmentRunPolicy(run), [run]);
 
     const scopeLabelOf = (type?: string) =>
         ({ COMPANY: 'Company', STORE_GROUP: 'Store Group', STORE: 'Store', WAREHOUSE: 'Warehouse / DC' } as Record<
@@ -99,7 +102,23 @@ const ReplenishmentHistoryScreen = () => {
         ? run.scopeType ||
           (run.warehouseId ? 'WAREHOUSE' : run.companyDebtorGroupId ? 'STORE_GROUP' : run.companyDebtorId ? 'STORE' : 'COMPANY')
         : 'COMPANY';
-    const sourceLocation = run?.warehouseId || run?.companyDebtorGroupId || run?.companyDebtorId || 'Company-wide';
+    const sourceLocation = getReplenishmentRunLocationName(run);
+    const createdByName = getReplenishmentActorName(run, 'created');
+    const approvedByName = getReplenishmentActorName(run, 'approved');
+    const convertedByName = getReplenishmentActorName(run, 'converted');
+
+    // Scope label for a list row, derived the same way as the selected run.
+    const runScopeLabel = (r: ReplenishmentRun) =>
+        scopeLabelOf(
+            r.scopeType ||
+                (r.warehouseId ? 'WAREHOUSE' : r.companyDebtorGroupId ? 'STORE_GROUP' : r.companyDebtorId ? 'STORE' : 'COMPANY'),
+        );
+    // "Store · FINETECH TRADING CO" for a location run, just "Company" for a company-wide run.
+    const runLocationLabel = (r: ReplenishmentRun) => {
+        const location = getReplenishmentRunLocationName(r);
+        const scope = runScopeLabel(r);
+        return location && location !== 'Company-wide' ? `${scope} · ${location}` : scope;
+    };
 
     useEffect(() => {
         if (!runs.length) return;
@@ -364,12 +383,23 @@ const ReplenishmentHistoryScreen = () => {
         {
             id: 'runNumber',
             header: 'Run',
-            cell: ({ row }) => (
-                <div className="font-medium">{row.original.runNumber || row.original.id.slice(0, 8)}</div>
-            ),
+            cell: ({ row }) => {
+                // The list response has no `runNumber`; the client document id is the run's
+                // human-readable reference. Fall back to the row id only if it is missing.
+                const reference =
+                    row.original.clientDocumentId || row.original.runNumber || row.original.id.slice(0, 8);
+                return (
+                    <div className="space-y-0.5">
+                        <div className="font-medium" title={reference}>
+                            {reference}
+                        </div>
+                        <div className="text-xs text-muted-foreground">{runLocationLabel(row.original)}</div>
+                    </div>
+                );
+            },
         },
-        { id: 'asOfDate', header: 'Calculation Date', cell: ({ row }) => row.original.asOfDate || '—' },
         { id: 'status', header: 'Status', cell: ({ row }) => <RunStatusBadge status={getReplenishmentRunStatus(row.original)} /> },
+        { id: 'asOfDate', header: 'Calculation Date', cell: ({ row }) => row.original.asOfDate || '—' },
         {
             id: 'createdAt',
             header: 'Saved',
@@ -505,7 +535,13 @@ const ReplenishmentHistoryScreen = () => {
                             <span className="text-xs text-muted-foreground">
                                 Calculation date: {run.asOfDate || '—'}
                                 {run.createdAt ? ` · Saved ${moment(run.createdAt).format('DD MMM YY, HH:mm')}` : ''}
-                                {run.createdBy ? ` · by ${run.createdBy}` : ''}
+                                {createdByName ? ` · by ${createdByName}` : ''}
+                                {run.totalItemCount != null
+                                    ? ` · ${run.totalItemCount} line${run.totalItemCount === 1 ? '' : 's'}`
+                                    : ''}
+                                {run.totalRecommendedQuantity != null
+                                    ? ` · total recommended ${num(run.totalRecommendedQuantity)}`
+                                    : ''}
                             </span>
                             {run.notes && <span className="text-xs text-muted-foreground">“{run.notes}”</span>}
                             {status === 'REJECTED' && run.rejectionReason && (
@@ -543,8 +579,8 @@ const ReplenishmentHistoryScreen = () => {
                                     {scopeLabelOf(sourceScope)}
                                     {sourceScope !== 'COMPANY' ? ` · ${sourceLocation}` : ''}
                                 </div>
-                                {run.policy ? (
-                                    <PolicySummary policy={run.policy as ReplenishmentPolicy} />
+                                {runPolicy ? (
+                                    <PolicySummary policy={runPolicy} />
                                 ) : (
                                     <div className="text-muted-foreground">No policy snapshot on this run.</div>
                                 )}
@@ -559,17 +595,17 @@ const ReplenishmentHistoryScreen = () => {
                                 {status === 'REJECTED' && run.rejectionReason && (
                                     <div className="text-red-600">Rejection reason: {run.rejectionReason}</div>
                                 )}
-                                {run.approvedBy && (
+                                {approvedByName && (
                                     <div>
                                         <span className="text-muted-foreground">Approved by: </span>
-                                        {run.approvedBy}
+                                        {approvedByName}
                                         {run.approvedAt ? ` · ${moment(run.approvedAt).format('DD MMM YY, HH:mm')}` : ''}
                                     </div>
                                 )}
-                                {run.convertedBy && (
+                                {convertedByName && (
                                     <div>
                                         <span className="text-muted-foreground">Converted by: </span>
-                                        {run.convertedBy}
+                                        {convertedByName}
                                         {run.convertedAt ? ` · ${moment(run.convertedAt).format('DD MMM YY, HH:mm')}` : ''}
                                     </div>
                                 )}

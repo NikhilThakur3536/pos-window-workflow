@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useEffect } from 'react';
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ListOnlyTable } from '@/components/list-only-table';
@@ -64,6 +64,19 @@ export default function CashRefundScreen() {
     const [showPaymentScreen, setShowPaymentScreen] = useState(false);
 
     const { mutate: createCashRefund, isPending } = useCreateCashRefunds(isOnline);
+
+    // A refund is identified by a stable client-generated UUID so retries and offline
+    // sync stay idempotent (no double refund or double loyalty reversal). It is created
+    // once per refund attempt and cleared when the flow resets, so only a genuinely new
+    // refund gets a new UUID.
+    const refundIdRef = useRef<string | null>(null);
+
+    const getRefundId = useCallback(() => {
+        if (!refundIdRef.current) {
+            refundIdRef.current = generateUUIDForData();
+        }
+        return refundIdRef.current;
+    }, []);
 
     // ----------------- Modals Start -----------------
 
@@ -385,8 +398,11 @@ export default function CashRefundScreen() {
             toast.error('Cart is empty. Please add products before accepting payment.');
             return;
         }
+        // Lock in the refund UUID when the refund attempt starts so a retry of the
+        // same attempt reuses it.
+        getRefundId();
         setShowPaymentScreen(true);
-    }, [cartItems.length]);
+    }, [cartItems.length, getRefundId]);
 
     const handleResetAllSaleState = useCallback(() => {
         setCartItems([]);
@@ -396,6 +412,8 @@ export default function CashRefundScreen() {
         setPrintData(null);
         setCustomerData(null);
         setSelectedCashSale(null);
+        // Starting a fresh refund must get a fresh UUID.
+        refundIdRef.current = null;
     }, []);
 
     const handlePaymentSuccess = useCallback(
@@ -416,6 +434,8 @@ export default function CashRefundScreen() {
                 selectedPaymentMethod?.type === TENDER_TYPES?.DEBIT_CARD;
 
             const payload: CashRefundCreateSchema = {
+                // Stable UUID for this refund; reused on retries and offline sync.
+                id: getRefundId(),
                 // tenderTypeId: selectedPaymentMethod?.id,
                 // tenderType: selectedPaymentMethod?.type,
                 totalPrice: netAmountToPay,
@@ -523,7 +543,9 @@ export default function CashRefundScreen() {
 
                             const offlineCashRefund: CashRefundsDetails = {
                                 ...payload,
-                                id: generateUUIDForData(),
+                                // Reuse the refund UUID so the offline record syncs as the
+                                // same refund rather than creating a duplicate.
+                                id: payload.id,
                                 PosTenderType: selectedPaymentMethod,
                                 PosCashRefundItems: cartItems.map((item) => {
                                     const {
@@ -601,7 +623,7 @@ export default function CashRefundScreen() {
                 },
             });
         },
-        [cartItems, customerData],
+        [cartItems, customerData, getRefundId],
     );
 
     function onCloseInvoice() {

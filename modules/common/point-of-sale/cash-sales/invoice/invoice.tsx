@@ -382,6 +382,12 @@ const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: Invo
                             const paymentSummary = (cashSales as any)?.paymentSummary;
                             const hasSplitPayments = Array.isArray(payments) && payments.length > 0;
 
+                            const isNamedPromotion = Boolean(cashSales?.promotionName);
+                            const unnamedPromotionDiscount = isNamedPromotion
+                                ? 0
+                                : Number(cashSales?.promotionDiscountAmount || 0);
+                            const appliedDiscountValue = (cashSales.manualDiscount || 0) + unnamedPromotionDiscount;
+
                             return (
                                 <>
                                     <div style={{ marginBottom: '5px', fontSize: FS.body }}>
@@ -419,13 +425,13 @@ const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: Invo
                                             </span>
                                             <span>
                                                 -{currencySymbol}{' '}
-                                                {cashSales.manualDiscount
-                                                    ? cashSales.manualDiscount.toFixed(2)
-                                                    : `0.00`}
+                                                {appliedDiscountValue.toFixed(2)}
                                             </span>
                                         </div>
 
-                                        {cashSales.promotionDiscountAmount && +cashSales.promotionDiscountAmount > 0 ? (
+                                        {isNamedPromotion &&
+                                        cashSales.promotionDiscountAmount &&
+                                        +cashSales.promotionDiscountAmount > 0 ? (
                                             <div
                                                 style={{
                                                     display: 'flex',

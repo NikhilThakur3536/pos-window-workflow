@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 // ------------------------------- TYPES -----------------------------
 export type ReportTemplateStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED' | string;
 export type ReportVersionStatus = 'DRAFT' | 'PUBLISHED' | string;
-export type ExportFormat = 'pdf' | 'xlsx';
+export type ExportFormat = 'pdf' | 'xlsx' | 'csv';
 export type FieldType = 'string' | 'number' | 'boolean' | 'date' | string;
 export type SortDirection = 'ASC' | 'DESC';
 
@@ -137,6 +137,13 @@ export interface ReportDefinition {
     [key: string]: any;
 }
 
+export interface ReportAuthorRef {
+    id?: string;
+    name?: string;
+    staffNumber?: number | string;
+    [key: string]: any;
+}
+
 export interface ReportTemplateVersion {
     id: string;
     reportTemplateId?: string;
@@ -145,7 +152,11 @@ export interface ReportTemplateVersion {
     definitionJson: ReportDefinition;
     status: ReportVersionStatus;
     createdBy?: string;
+    createdByName?: string;
+    createdByDetails?: ReportAuthorRef;
     publishedBy?: string;
+    publishedByName?: string;
+    publishedByDetails?: ReportAuthorRef;
     createdAt?: string;
     publishedAt?: string;
     [key: string]: any;
@@ -220,7 +231,7 @@ export const DEFAULT_CAPABILITIES: ReportCapabilities = {
     filterOperators: ['=', '!=', '>', '<', '>=', '<=', 'IN', 'NOT_IN', 'CONTAINS', 'BETWEEN', 'IS_NULL', 'IS_NOT_NULL'],
     controlledFunctions: ['SUM', 'AVG', 'COUNT', 'MIN', 'MAX', 'ROUND', 'IF'],
     coordinateUnits: ['mm', 'pt'],
-    exportFormats: ['pdf', 'xlsx'],
+    exportFormats: ['pdf', 'xlsx', 'csv'],
     safetyLimits: {
         maxDataSources: 8,
         minPreviewRows: 1,
@@ -255,6 +266,10 @@ export interface GetTemplatesResponse {
     success?: boolean;
     data?: {
         rows: ReportTemplate[];
+        /** Total matching rows (BE list contract). */
+        count?: number;
+        limit?: number;
+        offset?: number;
         pagination?: ReportTemplatePagination;
     } | ReportTemplate[];
     message?: string;
@@ -288,6 +303,7 @@ export interface ReportExecutionResult {
     definition?: ReportDefinition;
     rows?: Record<string, any>[];
     rendered?: {
+        page?: any;
         pages?: any[];
         bands?: any[];
         totals?: Record<string, any>;
@@ -400,9 +416,13 @@ export const useGetAvailableDataSources = () => {
 export const listReportTemplatesFn = async (
     props?: ReportTemplateFilterProps
 ): Promise<GetTemplatesResponse> => {
+    // The report templates list endpoint uses limit/offset pagination and returns
+    // `data.rows` with `data.count` for the total.
+    const page = props?.page ?? 1;
+    const pageSize = props?.pageSize ?? 25;
     const params = {
-        page: props?.page ?? 1,
-        pageSize: props?.pageSize ?? 25,
+        limit: pageSize,
+        offset: Math.max(0, (page - 1) * pageSize),
         ...(props?.search ? { search: props.search } : {}),
         ...(props?.status ? { status: props.status } : {}),
     };
@@ -659,6 +679,7 @@ export const useDesignerPreview = () => {
 export interface PreviewReportTemplatePayload {
     templateId: string;
     mode?: 'DRAFT' | 'PUBLISHED';
+    versionId?: string;
     parameters?: Record<string, any>;
     filters?: Record<string, any>;
     limit?: number;
@@ -710,82 +731,174 @@ export const useRunReportTemplate = () => {
     });
 };
 
-// --------------------------------------- EXPORT FILE DOWNLOAD HELPER ---------------------------------------
+// --------------------------------------- EXPORT FILE DOWNLOAD HELPERS ---------------------------------------
 export interface ExportReportOptions {
     templateId: string;
-    format: 'pdf' | 'xlsx';
+    format: ExportFormat;
     parameters?: Record<string, any>;
     filters?: Record<string, any>;
     mode?: 'DRAFT' | 'PUBLISHED';
+    versionId?: string;
     fileName?: string;
 }
 
+export interface DesignerExportOptions {
+    /** The exact unsaved canvas definition. */
+    definitionJson: ReportDefinition;
+    /** Report name used by the backend for the generated file. */
+    name?: string;
+    format: ExportFormat;
+    parameters?: Record<string, any>;
+    filters?: Record<string, any>;
+    fileName?: string;
+}
+
+const EXPORT_MIME_TYPES: Record<string, string> = {
+    pdf: 'application/pdf',
+    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    csv: 'text/csv;charset=utf-8',
+};
+
+const EXPORT_EXTENSIONS: Record<string, string> = {
+    pdf: 'pdf',
+    xlsx: 'xlsx',
+    csv: 'csv',
+};
+
+/** Extracts and decodes the filename from a Content-Disposition header. */
+function resolveExportFileName(disposition: string | undefined, fallback: string): string {
+    if (disposition && /filename\*?=/i.test(disposition)) {
+        const match = disposition.match(/filename\*?=(?:UTF-8'')?((['"]).*?\2|[^;\n]*)/i);
+        if (match && match[1]) {
+            const raw = match[1].replace(/['"]/g, '').trim();
+            if (raw) {
+                try {
+                    return decodeURIComponent(raw);
+                } catch {
+                    return raw;
+                }
+            }
+        }
+    }
+    return fallback;
+}
+
+/** Decodes a JSON error payload that the backend returned inside a blob response. */
+async function readBlobErrorMessage(blob: Blob): Promise<string | undefined> {
+    try {
+        const text = await blob.text();
+        const json = JSON.parse(text);
+        return json?.message || json?.error || undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+function saveBlobToDisk(data: BlobPart, format: ExportFormat, fileName: string) {
+    const blob = new Blob([data], { type: EXPORT_MIME_TYPES[format] || 'application/octet-stream' });
+    const blobUrl = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = blobUrl;
+    link.setAttribute('download', fileName);
+    document.body.appendChild(link);
+    link.click();
+    link.parentNode?.removeChild(link);
+    window.URL.revokeObjectURL(blobUrl);
+}
+
+/**
+ * Shared blob download pipeline for both export endpoints. Reads the filename from
+ * Content-Disposition, decodes JSON error blobs, and surfaces a toast on failure
+ * before rethrowing so callers do not report a false success.
+ */
+async function performBlobExport(
+    request: Promise<any>,
+    format: ExportFormat,
+    fallbackFileName: string,
+): Promise<void> {
+    try {
+        const response = await request;
+        const contentType = String(response.headers?.['content-type'] || '');
+        if (contentType.includes('application/json')) {
+            const text = await (response.data as Blob).text();
+            let parsed: any = { message: 'Export failed' };
+            try {
+                parsed = JSON.parse(text);
+            } catch {}
+            throw new Error(parsed?.message || parsed?.error || 'Export failed');
+        }
+
+        const disposition = response.headers?.['content-disposition'];
+        const resolvedFileName = resolveExportFileName(disposition, fallbackFileName);
+        saveBlobToDisk(response.data, format, resolvedFileName);
+    } catch (error: any) {
+        const blob = error?.response?.data;
+        if (blob instanceof Blob) {
+            const message = await readBlobErrorMessage(blob);
+            toast.error(message || 'Failed to export report');
+        } else {
+            toast.error(error?.message || 'Failed to export report');
+        }
+        throw error;
+    }
+}
+
+/** Exports a saved template revision (draft or published). */
 export const downloadReportExport = async ({
     templateId,
     format,
     parameters,
     filters,
     mode,
+    versionId,
     fileName,
 }: ExportReportOptions): Promise<void> => {
-    try {
-        const response = await axiosInstance({
-            url: `${apiUrls.companyReports.exportTemplate.url}${encodeURIComponent(templateId)}/export`,
-            method: 'POST',
-            data: {
-                format,
-                parameters: parameters ?? {},
-                filters: filters ?? {},
-                ...(mode ? { mode } : {}),
-            },
-            responseType: 'blob',
-        });
+    const request = axiosInstance({
+        url: `${apiUrls.companyReports.exportTemplate.url}${encodeURIComponent(templateId)}/export`,
+        method: 'POST',
+        data: {
+            format,
+            parameters: parameters ?? {},
+            filters: filters ?? {},
+            ...(mode ? { mode } : {}),
+            ...(versionId ? { versionId } : {}),
+        },
+        responseType: 'blob',
+    });
 
-        // If backend returned a JSON error inside the blob
-        const contentType = String(response.headers?.['content-type'] || '');
-        if (contentType.includes('application/json')) {
-            const text = await (response.data as Blob).text();
-            let parsed = { message: 'Export failed' };
-            try {
-                parsed = JSON.parse(text);
-            } catch {}
-            throw new Error(parsed.message || 'Export failed');
-        }
+    const fallback = fileName || `Report-${Date.now()}.${EXPORT_EXTENSIONS[format] || format}`;
+    await performBlobExport(request, format, fallback);
+};
 
-        let resolvedFileName = fileName || `Report-${Date.now()}.${format === 'xlsx' ? 'xlsx' : 'pdf'}`;
-        const disposition = response.headers?.['content-disposition'];
-        if (disposition && disposition.includes('filename=')) {
-            const match = disposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/);
-            if (match && match[1]) {
-                resolvedFileName = match[1].replace(/['"]/g, '');
-            }
-        }
+/**
+ * Exports the exact unsaved canvas via the designer export endpoint. Use this for
+ * in-progress edits so the export matches the canvas rather than the last saved
+ * revision. Includes all matching rows (not just the visible preview page).
+ */
+export const downloadDesignerExport = async ({
+    definitionJson,
+    name,
+    format,
+    parameters,
+    filters,
+    fileName,
+}: DesignerExportOptions): Promise<void> => {
+    const request = axiosInstance({
+        url: apiUrls.companyReports.designerExport.url,
+        method: apiUrls.companyReports.designerExport.method,
+        data: {
+            definitionJson,
+            ...(name ? { name } : {}),
+            format,
+            parameters: parameters ?? {},
+            filters: filters ?? {},
+        },
+        responseType: 'blob',
+    });
 
-        const blob = new Blob([response.data], {
-            type: format === 'xlsx'
-                ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-                : 'application/pdf',
-        });
-        const blobUrl = window.URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = blobUrl;
-        link.setAttribute('download', resolvedFileName);
-        document.body.appendChild(link);
-        link.click();
-        link.parentNode?.removeChild(link);
-        window.URL.revokeObjectURL(blobUrl);
-    } catch (error: any) {
-        if (error?.response?.data instanceof Blob) {
-            try {
-                const text = await error.response.data.text();
-                const json = JSON.parse(text);
-                toast.error(json.message || json.error || 'Failed to export report');
-                return;
-            } catch {}
-        }
-        toast.error(error.message || 'Failed to export report');
-        throw error;
-    }
+    const safeName = name ? name.replace(/[^a-zA-Z0-9_-]/g, '_') : 'Report';
+    const fallback = fileName || `${safeName}-${Date.now()}.${EXPORT_EXTENSIONS[format] || format}`;
+    await performBlobExport(request, format, fallback);
 };
 
 // --------------------------------------- DEFAULT DEFINITION FACTORY ---------------------------------------

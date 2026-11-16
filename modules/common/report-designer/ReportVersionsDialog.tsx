@@ -17,10 +17,35 @@ import {
     usePublishReportTemplate,
     useRollbackReportTemplate,
     type ReportTemplateVersion,
+    type ReportAuthorRef,
 } from '@/api-queries/report-designer';
 import { toast } from 'sonner';
 import { Loader2, History, CheckCircle2, RotateCcw, ShieldAlert } from 'lucide-react';
 import moment from 'moment';
+
+/**
+ * Renders a readable author for a revision. Prefers the resolved `*ByName` /
+ * `*ByDetails` fields the backend provides and only falls back to the raw id when
+ * no readable name is available.
+ */
+function renderAuthor(name?: string, details?: ReportAuthorRef, fallbackId?: string): React.ReactNode {
+    const displayName = name || details?.name;
+    const staffNumber = details?.staffNumber;
+    if (displayName) {
+        return (
+            <div className="flex flex-col leading-tight">
+                <span className="text-xs text-neutral-700 font-medium">{displayName}</span>
+                {staffNumber !== undefined && staffNumber !== null && staffNumber !== '' && (
+                    <span className="text-[10px] text-neutral-400">Staff #{staffNumber}</span>
+                )}
+            </div>
+        );
+    }
+    if (fallbackId) {
+        return <span className="text-xs text-neutral-500 font-mono">{fallbackId}</span>;
+    }
+    return <span className="text-xs text-neutral-400">—</span>;
+}
 
 interface ReportVersionsDialogProps {
     open: boolean;
@@ -132,8 +157,9 @@ export function ReportVersionsDialog({
                                     <TableRow>
                                         <TableHead className="w-20">Revision</TableHead>
                                         <TableHead className="w-28">Status</TableHead>
-                                        <TableHead>Author</TableHead>
+                                        <TableHead>Created By</TableHead>
                                         <TableHead>Created Date</TableHead>
+                                        <TableHead>Published By</TableHead>
                                         <TableHead>Published Date</TableHead>
                                         <TableHead className="text-right">Action</TableHead>
                                     </TableRow>
@@ -164,11 +190,20 @@ export function ReportVersionsDialog({
                                                     )}
                                                 </TableCell>
                                                 <TableCell className="text-xs text-neutral-700">
-                                                    {ver.createdBy || '—'}
+                                                    {renderAuthor(ver.createdByName, ver.createdByDetails, ver.createdBy)}
                                                 </TableCell>
                                                 <TableCell className="text-xs text-neutral-500">
                                                     {ver.createdAt
                                                         ? moment(ver.createdAt).format('YYYY-MM-DD HH:mm')
+                                                        : '—'}
+                                                </TableCell>
+                                                <TableCell className="text-xs text-neutral-700">
+                                                    {isPublished
+                                                        ? renderAuthor(
+                                                              ver.publishedByName,
+                                                              ver.publishedByDetails,
+                                                              ver.publishedBy,
+                                                          )
                                                         : '—'}
                                                 </TableCell>
                                                 <TableCell className="text-xs text-neutral-500">

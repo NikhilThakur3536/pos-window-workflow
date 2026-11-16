@@ -33,6 +33,9 @@ const OrderItemsEditor = ({
     const [isItemDialogOpen, setIsItemDialogOpen] = useState(false);
     const [scannedBarcode, setScannedBarcode] = useState('');
 
+    // Total number of rendered columns, so the empty-state row always spans the full table.
+    const columnCount = 4 + (showRejected ? 1 : 0) + (!readonly ? 1 : 0);
+
     const updateItem = (index: number, updates: Partial<CompanyDebtorOrderItem>) => {
         const next = items.map((item, i) =>
             i === index
@@ -63,21 +66,21 @@ const OrderItemsEditor = ({
                 </Button>
             </div>
 
-            <Table>
+            <Table className="table-fixed">
                 <TableHeader>
                     <TableRow>
                         <TableHead>Product</TableHead>
-                        <TableHead className="text-right">Quantity</TableHead>
-                        <TableHead className="text-right">Unit Price</TableHead>
-                        {showRejected && <TableHead className="text-right">Rejected Qty</TableHead>}
-                        <TableHead className="text-right">Line Total</TableHead>
-                        {!readonly && <TableHead />}
+                        <TableHead className="w-[120px] text-right">Unit Price</TableHead>
+                        <TableHead className="w-[110px] text-right">Quantity</TableHead>
+                        {showRejected && <TableHead className="w-[110px] text-right">Rejected Qty</TableHead>}
+                        <TableHead className="w-[120px] text-right">Line Total</TableHead>
+                        {!readonly && <TableHead className="w-[48px]" />}
                     </TableRow>
                 </TableHeader>
                 <TableBody>
                     {items.length === 0 && (
                         <TableRow>
-                            <TableCell colSpan={showRejected ? 5 : 4} className="py-8 text-center text-sm text-muted-foreground">
+                            <TableCell colSpan={columnCount} className="py-8 text-center text-sm text-muted-foreground">
                                 No items added yet.
                             </TableCell>
                         </TableRow>
@@ -85,58 +88,60 @@ const OrderItemsEditor = ({
                     {items.map((item, index) => (
                         <TableRow key={item.id || `${item.companyStockDetailId}-${index}`}>
                             <TableCell>
-                                <div>{item.description || item.itemCode || '—'}</div>
+                                <div className="break-words">{item.description || item.itemCode || '—'}</div>
                                 <div className="font-mono text-xs text-muted-foreground">
                                     {item.itemCode || item.barcode || '—'}
                                 </div>
                             </TableCell>
-                            <TableCell className="text-right">
+                            <TableCell className="text-right align-middle">
                                 {readonly ? (
-                                    item.quantity
-                                ) : (
-                                    <Input
-                                        type="number"
-                                        min={0}
-                                        className="h-7 w-20 text-right"
-                                        value={item.quantity}
-                                        onChange={(e) => updateItem(index, { quantity: Number(e.target.value) || 0 })}
-                                    />
-                                )}
-                            </TableCell>
-                            <TableCell className="text-right">
-                                {readonly ? (
-                                    Number(item.unitPrice || 0).toFixed(2)
+                                    <span className="font-mono tabular-nums">
+                                        {Number(item.unitPrice || 0).toFixed(2)}
+                                    </span>
                                 ) : (
                                     <Input
                                         type="number"
                                         min={0}
                                         step={0.01}
-                                        className="h-7 w-24 text-right"
+                                        className="ml-auto h-7 w-full text-right font-mono tabular-nums"
                                         value={item.unitPrice}
                                         onChange={(e) => updateItem(index, { unitPrice: Number(e.target.value) || 0 })}
                                     />
                                 )}
                             </TableCell>
+                            <TableCell className="text-right align-middle">
+                                {readonly ? (
+                                    <span className="font-mono tabular-nums">{item.quantity}</span>
+                                ) : (
+                                    <Input
+                                        type="number"
+                                        min={0}
+                                        className="ml-auto h-7 w-full text-right font-mono tabular-nums"
+                                        value={item.quantity}
+                                        onChange={(e) => updateItem(index, { quantity: Number(e.target.value) || 0 })}
+                                    />
+                                )}
+                            </TableCell>
                             {showRejected && (
-                                <TableCell className="text-right">
+                                <TableCell className="text-right align-middle">
                                     {readonly ? (
-                                        item.rejectedQuantity ?? 0
+                                        <span className="font-mono tabular-nums">{item.rejectedQuantity ?? 0}</span>
                                     ) : (
                                         <Input
                                             type="number"
                                             min={0}
-                                            className="h-7 w-20 text-right"
+                                            className="ml-auto h-7 w-full text-right font-mono tabular-nums"
                                             value={item.rejectedQuantity ?? 0}
                                             onChange={(e) => updateItem(index, { rejectedQuantity: Number(e.target.value) || 0 })}
                                         />
                                     )}
                                 </TableCell>
                             )}
-                            <TableCell className="text-right font-mono tabular-nums">
+                            <TableCell className="text-right align-middle font-mono tabular-nums">
                                 {Number(item.lineTotal ?? item.quantity * item.unitPrice).toFixed(2)}
                             </TableCell>
                             {!readonly && (
-                                <TableCell className="text-right">
+                                <TableCell className="text-right align-middle">
                                     <Button
                                         variant="ghost"
                                         size="sm"

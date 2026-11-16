@@ -63,6 +63,32 @@ interface DataTreePanelProps {
     controlledFunctions?: string[];
 }
 
+/** True when a `binding.field` reference points at the given source binding. */
+function fieldBelongsToSource(ref: string | undefined, bindingId: string): boolean {
+    return !!ref && ref.startsWith(`${bindingId}.`);
+}
+
+/**
+ * Recursively removes field references that belong to a removed source from an
+ * expression. Returns null when the whole expression no longer has any valid
+ * argument, so the caller can drop the element.
+ */
+function pruneExpressionForSource(expr: any, bindingId: string): any | null {
+    if (!expr || typeof expr !== 'object') return expr ?? null;
+    if (expr.type === 'field') {
+        return fieldBelongsToSource(expr.field, bindingId) ? null : expr;
+    }
+    if (expr.type === 'function') {
+        const args = Array.isArray(expr.args) ? expr.args : [];
+        const pruned = args
+            .map((arg: any) => pruneExpressionForSource(arg, bindingId))
+            .filter((arg: any) => arg !== null);
+        if (pruned.length === 0) return null;
+        return { ...expr, args: pruned };
+    }
+    return expr;
+}
+
 export function DataTreePanel({
     definition,
     onChangeDefinition,
@@ -142,14 +168,23 @@ export function DataTreePanel({
             .toLowerCase()
             .replace(/[^a-z0-9]/g, '');
 
-        // Fetch fields
+        // Load the approved field metadata for the new source first. When the backend
+        // rejects the relationship, surface its message and do not add the source.
+        let fields: ReportField[] = [];
         try {
             const resp = await getReportDataSourceFn(selectedRelatedId);
+            fields = resp.data?.fields || [];
             setFieldsCache((prev) => ({
                 ...prev,
-                [selectedRelatedId]: resp.data?.fields || [],
+                [selectedRelatedId]: fields,
             }));
-        } catch {}
+        } catch (error: any) {
+            toast.error(
+                error?.response?.data?.message ||
+                    `This relationship is not supported: ${candidate?.name || selectedRelatedId}`,
+            );
+            return;
+        }
 
         onChangeDefinition((prev) => ({
             ...prev,
@@ -169,10 +204,42 @@ export function DataTreePanel({
             toast.error('At least one data source is required.');
             return;
         }
+        // Remove the source and every dependent field, filter, expression, sort and
+        // group reference so the definition never points at a removed binding.
         onChangeDefinition((prev) => ({
             ...prev,
             dataSources: prev.dataSources.filter((d) => d.id !== bindingId),
+            bands: prev.bands
+                .filter((b) => b.dataSourceId !== bindingId)
+                .map((b) => ({
+                    ...b,
+                    elements: b.elements
+                        .map((el) => {
+                            const next: any = { ...el };
+                            if (fieldBelongsToSource(next.field, bindingId)) {
+                                delete next.field;
+                            }
+                            if (next.expression) {
+                                next.expression = pruneExpressionForSource(next.expression, bindingId) ?? undefined;
+                            }
+                            return next;
+                        })
+                        .filter((el) => {
+                            if (el.type === 'field' && !el.field) return false;
+                            if (el.type === 'expression' && !el.expression) return false;
+                            return true;
+                        }),
+                })),
+            filters: prev.filters.filter((f) => !fieldBelongsToSource(f.field, bindingId)),
+            sorting: prev.sorting.filter((s) => !fieldBelongsToSource(s.field, bindingId)),
+            groups: prev.groups.filter((g) => !fieldBelongsToSource(g.field, bindingId)),
         }));
+        setExpandedSources((prev) => {
+            const next = { ...prev };
+            delete next[sourceId];
+            return next;
+        });
+        toast.success('Removed source and its dependent fields, filters and grouping.');
     };
 
     // Parameter Add Form State
@@ -213,21 +280,34 @@ export function DataTreePanel({
     // Filter Add Form State
     const [filterField, setFilterField] = React.useState('');
     const [filterOp, setFilterOp] = React.useState('CONTAINS');
+    const [filterValueMode, setFilterValueMode] = React.useState<'literal' | 'parameter'>('literal');
+    const [filterLiteral, setFilterLiteral] = React.useState('');
+    const [filterLiteralTo, setFilterLiteralTo] = React.useState('');
     const [filterParam, setFilterParam] = React.useState('');
 
+    // Group Add Form State
+    const [groupField, setGroupField] = React.useState('');
+    const [groupDir, setGroupDir] = React.useState<'ASC' | 'DESC'>('ASC');
+
     const allApprovedFields = React.useMemo(() => {
-        const list: { fullId: string; label: string }[] = [];
+        const list: { fullId: string; label: string; type: string }[] = [];
         for (const ds of definition.dataSources) {
             const fields = fieldsCache[ds.sourceId] || [];
             for (const f of fields) {
                 list.push({
                     fullId: `${ds.id}.${f.id}`,
                     label: `${ds.id}.${f.name || f.id}`,
+                    type: String(f.type || 'string'),
                 });
             }
         }
         return list;
     }, [definition.dataSources, fieldsCache]);
+
+    const selectedFilterFieldMeta = React.useMemo(
+        () => allApprovedFields.find((f) => f.fullId === filterField),
+        [allApprovedFields, filterField],
+    );
 
     React.useEffect(() => {
         if (allApprovedFields.length > 0 && !filterField) {
@@ -235,8 +315,66 @@ export function DataTreePanel({
         }
     }, [allApprovedFields, filterField]);
 
+    // Operators that never take a value.
+    const isNullOperator = (op: string) => op === 'IS_NULL' || op === 'IS_NOT_NULL';
+    const isBetweenOperator = (op: string) => op === 'BETWEEN';
+    const isListOperator = (op: string) => op === 'IN' || op === 'NOT_IN';
+
+    // Coerce a raw literal string to the type advertised by the field metadata.
+    const coerceFilterValue = (raw: string): any => {
+        const t = String(selectedFilterFieldMeta?.type || 'string').toLowerCase();
+        if (t === 'number' || t === 'currency') {
+            const n = Number(raw);
+            return Number.isNaN(n) ? raw : n;
+        }
+        if (t === 'boolean') {
+            return raw === 'true' || raw === '1';
+        }
+        return raw;
+    };
+
     const handleAddFilter = () => {
-        if (!filterField) return;
+        if (!filterField) {
+            toast.error('Select a field for the filter.');
+            return;
+        }
+        const op = filterOp.toUpperCase();
+        let value: any;
+
+        if (isNullOperator(op)) {
+            value = { literal: null };
+        } else if (filterValueMode === 'parameter') {
+            if (!filterParam) {
+                toast.error('Select a parameter to bind to this filter.');
+                return;
+            }
+            value = { parameter: filterParam };
+        } else if (isBetweenOperator(op)) {
+            if (filterLiteral === '' || filterLiteralTo === '') {
+                toast.error('BETWEEN requires two values (from and to).');
+                return;
+            }
+            value = { literal: [coerceFilterValue(filterLiteral), coerceFilterValue(filterLiteralTo)] };
+        } else if (isListOperator(op)) {
+            if (!filterLiteral.trim()) {
+                toast.error('IN requires at least one value (comma-separated).');
+                return;
+            }
+            value = {
+                literal: filterLiteral
+                    .split(',')
+                    .map((s) => s.trim())
+                    .filter((s) => s !== '')
+                    .map((s) => coerceFilterValue(s)),
+            };
+        } else {
+            if (filterLiteral === '') {
+                toast.error('Enter a value for the filter.');
+                return;
+            }
+            value = { literal: coerceFilterValue(filterLiteral) };
+        }
+
         const newFilterId = `filter_${Date.now().toString(36)}`;
         onChangeDefinition((prev) => ({
             ...prev,
@@ -245,17 +383,43 @@ export function DataTreePanel({
                 {
                     id: newFilterId,
                     field: filterField,
-                    operator: filterOp,
-                    value: filterParam ? { parameter: filterParam } : '',
+                    operator: op,
+                    value,
                 },
             ],
         }));
+        setFilterLiteral('');
+        setFilterLiteralTo('');
     };
 
     const handleRemoveFilter = (id: string) => {
         onChangeDefinition((prev) => ({
             ...prev,
             filters: prev.filters.filter((f) => f.id !== id),
+        }));
+    };
+
+    React.useEffect(() => {
+        if (allApprovedFields.length > 0 && !groupField) {
+            setGroupField(allApprovedFields[0].fullId);
+        }
+    }, [allApprovedFields, groupField]);
+
+    const handleAddGroup = () => {
+        if (!groupField) return;
+        onChangeDefinition((prev) => ({
+            ...prev,
+            groups: [
+                ...prev.groups.filter((g) => g.field !== groupField),
+                { field: groupField, direction: groupDir },
+            ],
+        }));
+    };
+
+    const handleRemoveGroup = (field: string) => {
+        onChangeDefinition((prev) => ({
+            ...prev,
+            groups: prev.groups.filter((g) => g.field !== field),
         }));
     };
 
@@ -287,6 +451,48 @@ export function DataTreePanel({
         }));
     };
 
+    const formatFilterLiteral = (literal: any): string => {
+        if (literal === null || literal === undefined || literal === '') return '(empty)';
+        if (Array.isArray(literal)) return `[${literal.map((v) => String(v)).join(', ')}]`;
+        if (typeof literal === 'object') return JSON.stringify(literal);
+        return String(literal);
+    };
+
+    // Renders the value control matching the selected field's metadata type.
+    const renderFilterLiteralInput = (which: 'single' | 'from' | 'to') => {
+        const t = String(selectedFilterFieldMeta?.type || 'string').toLowerCase();
+        const value = which === 'to' ? filterLiteralTo : filterLiteral;
+        const setValue = which === 'to' ? setFilterLiteralTo : setFilterLiteral;
+        const placeholder = isListOperator(filterOp.toUpperCase()) ? 'A,B,C' : '';
+
+        if (t === 'boolean') {
+            return (
+                <Select value={value} onValueChange={setValue}>
+                    <SelectTrigger className="h-7 text-xs bg-white">
+                        <SelectValue placeholder="Select" />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="true">true</SelectItem>
+                        <SelectItem value="false">false</SelectItem>
+                    </SelectContent>
+                </Select>
+            );
+        }
+
+        const inputType =
+            t === 'date' ? 'date' : t === 'number' || t === 'currency' ? 'number' : 'text';
+
+        return (
+            <Input
+                type={inputType}
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+                placeholder={placeholder}
+                className="h-7 text-xs bg-white"
+            />
+        );
+    };
+
     return (
         <div className="flex h-full flex-col bg-white border-r border-neutral-200">
             {/* Header */}
@@ -309,7 +515,7 @@ export function DataTreePanel({
 
             {/* Navigation Tabs */}
             <Tabs value={tab} onValueChange={setTab} className="flex-1 flex flex-col">
-                <TabsList className="grid grid-cols-4 h-8 bg-neutral-100 rounded-none border-b p-0.5 text-xs">
+                <TabsList className="grid grid-cols-5 h-8 bg-neutral-100 rounded-none border-b p-0.5 text-xs">
                     <TabsTrigger value="fields" className="text-[11px] py-1 px-1">
                         Fields
                     </TabsTrigger>
@@ -318,6 +524,9 @@ export function DataTreePanel({
                     </TabsTrigger>
                     <TabsTrigger value="filters" className="text-[11px] py-1 px-1">
                         Filters
+                    </TabsTrigger>
+                    <TabsTrigger value="groups" className="text-[11px] py-1 px-1">
+                        Groups
                     </TabsTrigger>
                     <TabsTrigger value="sort" className="text-[11px] py-1 px-1">
                         Sort
@@ -548,22 +757,69 @@ export function DataTreePanel({
                                 </Select>
                             </div>
                             <div className="space-y-1">
-                                <Label className="text-[11px] text-neutral-600">Parameter Binding</Label>
-                                <Select value={filterParam} onValueChange={setFilterParam}>
+                                <Label className="text-[11px] text-neutral-600">Value Source</Label>
+                                <Select
+                                    value={filterValueMode}
+                                    onValueChange={(v: any) => setFilterValueMode(v)}
+                                    disabled={isNullOperator(filterOp.toUpperCase())}
+                                >
                                     <SelectTrigger className="h-7 text-xs bg-white">
-                                        <SelectValue placeholder="(None)" />
+                                        <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        <SelectItem value="">(Literal)</SelectItem>
-                                        {definition.parameters.map((p) => (
-                                            <SelectItem key={p.id} value={p.id}>
-                                                {p.id}
-                                            </SelectItem>
-                                        ))}
+                                        <SelectItem value="literal">Literal Value</SelectItem>
+                                        <SelectItem value="parameter">Parameter Binding</SelectItem>
                                     </SelectContent>
                                 </Select>
                             </div>
                         </div>
+
+                        {isNullOperator(filterOp.toUpperCase()) ? (
+                            <p className="text-[10px] text-neutral-500">
+                                This operator does not require a value.
+                            </p>
+                        ) : filterValueMode === 'parameter' ? (
+                            <div className="space-y-1">
+                                <Label className="text-[11px] text-neutral-600">Parameter</Label>
+                                <Select value={filterParam} onValueChange={setFilterParam}>
+                                    <SelectTrigger className="h-7 text-xs bg-white">
+                                        <SelectValue placeholder="Select parameter" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {definition.parameters.length === 0 ? (
+                                            <div className="px-2 py-1.5 text-[11px] text-neutral-400">
+                                                No parameters declared
+                                            </div>
+                                        ) : (
+                                            definition.parameters.map((p) => (
+                                                <SelectItem key={p.id} value={p.id}>
+                                                    {p.id}
+                                                </SelectItem>
+                                            ))
+                                        )}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                        ) : isBetweenOperator(filterOp.toUpperCase()) ? (
+                            <div className="grid grid-cols-2 gap-2">
+                                <div className="space-y-1">
+                                    <Label className="text-[11px] text-neutral-600">From</Label>
+                                    {renderFilterLiteralInput('from')}
+                                </div>
+                                <div className="space-y-1">
+                                    <Label className="text-[11px] text-neutral-600">To</Label>
+                                    {renderFilterLiteralInput('to')}
+                                </div>
+                            </div>
+                        ) : (
+                            <div className="space-y-1">
+                                <Label className="text-[11px] text-neutral-600">
+                                    {isListOperator(filterOp.toUpperCase()) ? 'Values (comma separated)' : 'Value'}
+                                </Label>
+                                {renderFilterLiteralInput('single')}
+                            </div>
+                        )}
+
                         <Button
                             size="sm"
                             className="w-full h-7 text-xs bg-blue-600 hover:bg-blue-700 text-white mt-1"
@@ -589,9 +845,13 @@ export function DataTreePanel({
                                             <span className="text-neutral-500 ml-1 font-mono text-[11px]">
                                                 {f.operator}
                                             </span>
-                                            {f.value?.parameter && (
+                                            {f.value?.parameter ? (
                                                 <span className="ml-1 text-[10px] text-blue-600 font-mono">
                                                     :{f.value.parameter}
+                                                </span>
+                                            ) : (
+                                                <span className="ml-1 text-[10px] text-neutral-600 font-mono">
+                                                    {formatFilterLiteral(f.value?.literal)}
                                                 </span>
                                             )}
                                         </div>
@@ -600,6 +860,78 @@ export function DataTreePanel({
                                             variant="ghost"
                                             className="h-5 w-5 p-0 text-neutral-400 hover:text-red-600"
                                             onClick={() => handleRemoveFilter(f.id)}
+                                        >
+                                            <Trash2 className="h-3 w-3" />
+                                        </Button>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </ScrollArea>
+                </TabsContent>
+
+                {/* Tab: Grouping */}
+                <TabsContent value="groups" className="flex-1 overflow-hidden m-0 p-3 flex flex-col space-y-3">
+                    <div className="space-y-2 p-2 bg-neutral-50 border rounded-md">
+                        <span className="text-xs font-semibold text-neutral-700 block">Add Grouping</span>
+                        <div className="space-y-1">
+                            <Label className="text-[11px] text-neutral-600">Grouping Field</Label>
+                            <Select value={groupField} onValueChange={setGroupField}>
+                                <SelectTrigger className="h-7 text-xs bg-white">
+                                    <SelectValue placeholder="Select Field" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {allApprovedFields.map((f) => (
+                                        <SelectItem key={f.fullId} value={f.fullId}>
+                                            {f.label}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        </div>
+                        <div className="space-y-1">
+                            <Label className="text-[11px] text-neutral-600">Direction</Label>
+                            <Select value={groupDir} onValueChange={(v: any) => setGroupDir(v)}>
+                                <SelectTrigger className="h-7 text-xs bg-white">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="ASC">Ascending (ASC)</SelectItem>
+                                    <SelectItem value="DESC">Descending (DESC)</SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
+                        <Button
+                            size="sm"
+                            className="w-full h-7 text-xs bg-blue-600 hover:bg-blue-700 text-white mt-1"
+                            onClick={handleAddGroup}
+                        >
+                            <Plus className="h-3 w-3 mr-1" />
+                            Add Group
+                        </Button>
+                    </div>
+
+                    <ScrollArea className="flex-1 border rounded-md bg-white p-2">
+                        {definition.groups.length === 0 ? (
+                            <div className="text-center text-xs text-neutral-400 py-4">No grouping declared.</div>
+                        ) : (
+                            <div className="space-y-1.5">
+                                {definition.groups.map((g) => (
+                                    <div
+                                        key={g.field}
+                                        className="flex items-center justify-between p-1.5 border rounded bg-neutral-50/60 text-xs"
+                                    >
+                                        <div>
+                                            <span className="font-semibold text-neutral-800">{g.field}</span>
+                                            <Badge variant="outline" className="ml-1.5 text-[9px]">
+                                                {g.direction || 'ASC'}
+                                            </Badge>
+                                        </div>
+                                        <Button
+                                            size="sm"
+                                            variant="ghost"
+                                            className="h-5 w-5 p-0 text-neutral-400 hover:text-red-600"
+                                            onClick={() => handleRemoveGroup(g.field)}
                                         >
                                             <Trash2 className="h-3 w-3" />
                                         </Button>

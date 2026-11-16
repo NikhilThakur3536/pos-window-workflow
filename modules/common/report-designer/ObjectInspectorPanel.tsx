@@ -17,6 +17,7 @@ import {
     Bold,
     Italic,
     Calculator,
+    Plus,
 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -99,6 +100,58 @@ export function ObjectInspectorPanel({
     );
 
     const allFieldOptions = React.useMemo(() => fieldGroups.flatMap((group) => group.options), [fieldGroups]);
+
+    // Grouping options for group header/footer bands: prefer the declared groups so the
+    // band binds to a real grouping, otherwise fall back to all bindable fields.
+    const groupingOptions = React.useMemo(() => {
+        if (definition.groups.length > 0) {
+            return definition.groups.map((g) => {
+                const option = allFieldOptions.find((o) => o.value === g.field);
+                return { value: g.field, label: option?.label || g.field };
+            });
+        }
+        return allFieldOptions;
+    }, [definition.groups, allFieldOptions]);
+
+    // ---- Table column helpers ----
+    const handleAddTableColumn = () => {
+        if (!selectedInfo) return;
+        const columns = selectedInfo.element.columns || [];
+        if (columns.length >= 50) {
+            toast.error('A table can have at most 50 columns.');
+            return;
+        }
+        onUpdateElement(selectedInfo.band.id, selectedInfo.element.id, {
+            columns: [
+                ...columns,
+                {
+                    id: `col_${Date.now().toString(36)}`,
+                    header: `Heading ${columns.length + 1}`,
+                    field: allFieldOptions[0]?.value || '',
+                    width: 30,
+                },
+            ],
+        });
+    };
+
+    const handleUpdateTableColumn = (
+        colId: string,
+        updates: Partial<{ id: string; header: string; field: string; width: number }>,
+    ) => {
+        if (!selectedInfo) return;
+        onUpdateElement(selectedInfo.band.id, selectedInfo.element.id, {
+            columns: (selectedInfo.element.columns || []).map((c) =>
+                c.id === colId ? { ...c, ...updates } : c,
+            ),
+        });
+    };
+
+    const handleRemoveTableColumn = (colId: string) => {
+        if (!selectedInfo) return;
+        onUpdateElement(selectedInfo.band.id, selectedInfo.element.id, {
+            columns: (selectedInfo.element.columns || []).filter((c) => c.id !== colId),
+        });
+    };
 
     // Renders a dropdown of backend fields. A value that is not in the metadata (for
     // example from an older template) is still shown so it is never silently dropped.
@@ -294,6 +347,82 @@ export function ObjectInspectorPanel({
                                         'h-7 text-xs bg-white font-mono',
                                     )}
                                 </div>
+                                {!(selectedInfo.element.expression?.name && selectedInfo.element.expression?.args?.[0]?.field) && (
+                                    <p className="text-[10px] text-rose-600">
+                                        Select a function and an argument field before saving.
+                                    </p>
+                                )}
+                            </div>
+                        )}
+
+                        {selectedInfo.element.type === 'table' && (
+                            <div className="space-y-2 p-2 bg-neutral-50 border rounded-md">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-[11px] font-semibold text-neutral-700 flex items-center gap-1">
+                                        <Table2 className="h-3.5 w-3.5 text-emerald-600" />
+                                        Table Columns
+                                    </span>
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        className="h-6 text-[10px] px-2"
+                                        onClick={handleAddTableColumn}
+                                    >
+                                        <Plus className="h-3 w-3 mr-1" />
+                                        Add
+                                    </Button>
+                                </div>
+                                {(selectedInfo.element.columns || []).length === 0 ? (
+                                    <p className="text-[10px] text-neutral-400">
+                                        No columns configured. Add a column, set a heading and bind a field.
+                                    </p>
+                                ) : (
+                                    <div className="space-y-2">
+                                        {(selectedInfo.element.columns || []).map((col, idx) => (
+                                            <div key={col.id} className="space-y-1 border rounded p-1.5 bg-white">
+                                                <div className="flex items-center justify-between">
+                                                    <span className="text-[10px] font-semibold text-neutral-500">
+                                                        Column {idx + 1}
+                                                    </span>
+                                                    <Button
+                                                        size="sm"
+                                                        variant="ghost"
+                                                        className="h-5 w-5 p-0 text-neutral-400 hover:text-red-600"
+                                                        onClick={() => handleRemoveTableColumn(col.id)}
+                                                    >
+                                                        <Trash2 className="h-3 w-3" />
+                                                    </Button>
+                                                </div>
+                                                <Input
+                                                    value={col.header || ''}
+                                                    placeholder="Column heading"
+                                                    onChange={(e) =>
+                                                        handleUpdateTableColumn(col.id, { header: e.target.value })
+                                                    }
+                                                    className="h-7 text-xs"
+                                                />
+                                                {renderFieldSelect(
+                                                    col.field,
+                                                    (next) => handleUpdateTableColumn(col.id, { field: next }),
+                                                    'h-7 text-xs bg-white font-mono',
+                                                )}
+                                                <div className="flex items-center gap-2">
+                                                    <Label className="text-[10px] text-neutral-500 w-12">Width</Label>
+                                                    <Input
+                                                        type="number"
+                                                        value={col.width ?? 30}
+                                                        onChange={(e) =>
+                                                            handleUpdateTableColumn(col.id, {
+                                                                width: Math.max(5, Number(e.target.value)),
+                                                            })
+                                                        }
+                                                        className="h-7 text-xs"
+                                                    />
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
                             </div>
                         )}
 
@@ -542,6 +671,40 @@ export function ObjectInspectorPanel({
                                         ))}
                                     </SelectContent>
                                 </Select>
+                            </div>
+                        )}
+
+                        {(selectedBand.type === 'groupHeader' || selectedBand.type === 'groupFooter') && (
+                            <div className="space-y-1">
+                                <Label className="text-xs font-semibold text-neutral-700">
+                                    Grouping Field
+                                </Label>
+                                <Select
+                                    value={selectedBand.groupField || ''}
+                                    onValueChange={(field) =>
+                                        onUpdateBand(selectedBand.id, { groupField: field })
+                                    }
+                                >
+                                    <SelectTrigger className="h-8 text-xs">
+                                        <SelectValue placeholder="Select grouping field" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {groupingOptions.length === 0 ? (
+                                            <SelectItem value="__none__" disabled>
+                                                No grouping fields available
+                                            </SelectItem>
+                                        ) : (
+                                            groupingOptions.map((option) => (
+                                                <SelectItem key={option.value} value={option.value}>
+                                                    {option.label}
+                                                </SelectItem>
+                                            ))
+                                        )}
+                                    </SelectContent>
+                                </Select>
+                                <span className="text-[10px] text-neutral-400 block">
+                                    Declare the grouping under the Groups tab, then bind this band to it.
+                                </span>
                             </div>
                         )}
 

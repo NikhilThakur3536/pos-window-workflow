@@ -174,6 +174,10 @@ export const cartItemSchema = z.object({
 });
 
 export const cashRefundBaseSchema = z.object({
+    // Stable client-generated UUID for this refund. It makes retries and offline
+    // sync idempotent so a refund (and any loyalty reversal) can never be applied twice.
+    id: z.uuid('Invalid refund ID'),
+
     // Totals
     representativeId: z.string().optional(),
     posCashSaleOrderId: z.string().optional(),

@@ -2999,6 +2999,11 @@ export const apiUrls = {
             url: '/api/company/reports/designer/preview',
             method: 'POST',
         },
+        // Designer Export (exact unsaved canvas; all matching rows)
+        designerExport: {
+            url: '/api/company/reports/designer/export',
+            method: 'POST',
+        },
         // Preview / Run / Export
         previewTemplate: {
             url: '/api/company/reports/templates/',

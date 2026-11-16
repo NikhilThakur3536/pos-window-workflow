@@ -1,7 +1,6 @@
 'use client';
 
 import * as React from 'react';
-import { useRouter } from 'next/router';
 import {
     ArrowLeft,
     Save,
@@ -51,12 +50,14 @@ interface DesignerToolbarProps {
     currentRevision?: number;
     publishedRevision?: number;
     isSaving: boolean;
+    hasUnsavedChanges?: boolean;
+    onBack: () => void;
     onSaveDraft: () => void;
     onOpenPreview: () => void;
     onOpenPublish: () => void;
     onOpenVersions: () => void;
     onOpenRun: () => void;
-    onExport: (format: 'pdf' | 'xlsx') => void;
+    onExport: (format: 'pdf' | 'xlsx' | 'csv') => void;
     zoomPercent: number;
     onChangeZoom: (zoom: number) => void;
     canUndo: boolean;
@@ -78,6 +79,8 @@ export function DesignerToolbar({
     currentRevision = 1,
     publishedRevision,
     isSaving,
+    hasUnsavedChanges = false,
+    onBack,
     onSaveDraft,
     onOpenPreview,
     onOpenPublish,
@@ -96,8 +99,6 @@ export function DesignerToolbar({
     canPublish = true,
     canExport = true,
 }: DesignerToolbarProps) {
-    const router = useRouter();
-
     return (
         <div className="flex flex-col border-b border-neutral-200 bg-white shadow-xs">
             {/* Top Row: Navigation, Report Title & Main Actions */}
@@ -108,7 +109,7 @@ export function DesignerToolbar({
                         variant="ghost"
                         size="sm"
                         className="h-8 px-2 text-neutral-600 hover:bg-neutral-100"
-                        onClick={() => router.push('/report-designer')}
+                        onClick={onBack}
                         title="Back to Reports List"
                     >
                         <ArrowLeft className="h-4 w-4 mr-1" />
@@ -139,6 +140,15 @@ export function DesignerToolbar({
                         >
                             {isPublished ? `PUBLISHED (v${publishedRevision ?? 1})` : `DRAFT (v${currentRevision})`}
                         </Badge>
+                        {hasUnsavedChanges && (
+                            <Badge
+                                variant="outline"
+                                className="text-amber-700 border-amber-300 bg-amber-50 text-[10px] py-0"
+                                title="You have unsaved changes"
+                            >
+                                Unsaved
+                            </Badge>
+                        )}
                     </div>
                 </div>
 
@@ -262,6 +272,10 @@ export function DesignerToolbar({
                                 <DropdownMenuItem onClick={() => onExport('xlsx')} className="cursor-pointer">
                                     <FileSpreadsheet className="h-3.5 w-3.5 mr-2 text-emerald-600" />
                                     Export Excel
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onClick={() => onExport('csv')} className="cursor-pointer">
+                                    <FileSpreadsheet className="h-3.5 w-3.5 mr-2 text-teal-600" />
+                                    Export CSV
                                 </DropdownMenuItem>
                             </DropdownMenuContent>
                         </DropdownMenu>

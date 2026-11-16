@@ -300,32 +300,6 @@ const QuantityWiseDiscountForm = ({
                                                         <td className="p-1">
                                                             <FormField
                                                                 control={control}
-                                                                name={`discounts.${index}.discountPercent`}
-                                                                render={({ field }) => (
-                                                                    <FormItem>
-                                                                        <FormControl>
-                                                                            <Input
-                                                                                type="number"
-                                                                                step={0.01}
-                                                                                className="h-6 text-[11px]"
-                                                                                {...field}
-                                                                                value={field.value || ''}
-                                                                                onChange={(e) =>
-                                                                                    field.onChange(
-                                                                                        e.target.valueAsNumber || '',
-                                                                                    )
-                                                                                }
-                                                                            />
-                                                                        </FormControl>
-                                                                        <FormMessage className="text-[10px]" />
-                                                                    </FormItem>
-                                                                )}
-                                                            />
-                                                        </td>
-
-                                                        <td className="p-1">
-                                                            <FormField
-                                                                control={control}
                                                                 name={`discounts.${index}.maximumQuantity`}
                                                                 render={({ field }) => (
                                                                     <FormItem>
@@ -339,6 +313,32 @@ const QuantityWiseDiscountForm = ({
                                                                                 onChange={(e) =>
                                                                                     field.onChange(
                                                                                         e.target.valueAsNumber || null,
+                                                                                    )
+                                                                                }
+                                                                            />
+                                                                        </FormControl>
+                                                                        <FormMessage className="text-[10px]" />
+                                                                    </FormItem>
+                                                                )}
+                                                            />
+                                                        </td>
+
+                                                        <td className="p-1">
+                                                            <FormField
+                                                                control={control}
+                                                                name={`discounts.${index}.discountPercent`}
+                                                                render={({ field }) => (
+                                                                    <FormItem>
+                                                                        <FormControl>
+                                                                            <Input
+                                                                                type="number"
+                                                                                step={0.01}
+                                                                                className="h-6 text-[11px]"
+                                                                                {...field}
+                                                                                value={field.value || ''}
+                                                                                onChange={(e) =>
+                                                                                    field.onChange(
+                                                                                        e.target.valueAsNumber || '',
                                                                                     )
                                                                                 }
                                                                             />

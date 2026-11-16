@@ -415,7 +415,7 @@ const LocationDialog = ({ scope, parent, node, onClose }: LocationDialogProps) =
                             <Input className="h-8 text-xs" value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g. A01" />
                         </div>
                         <div className="space-y-1">
-                            <Label className="text-xs">Name</Label>
+                            <Label className="text-xs">Name <span className="text-red-500">*</span></Label>
                             <Input className="h-8 text-xs" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Rack A01" />
                         </div>
                     </div>

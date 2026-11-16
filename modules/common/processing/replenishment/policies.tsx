@@ -448,12 +448,12 @@ const PoliciesScreen = () => {
     const fixedStoreId = loginScope.fixed?.type === 'STORE' ? loginScope.fixed.companyDebtorId : undefined;
     const fixedWarehouseId = loginScope.fixed?.type === 'WAREHOUSE' ? loginScope.fixed.warehouseId : undefined;
     const allowedTypes: PolicyScopeType[] = fixedStoreId
-        ? ['STORE']
-        : fixedWarehouseId
-          ? ['WAREHOUSE']
-          : loginScope.allowedTypes.length === 1 && loginScope.allowedTypes[0] === 'WAREHOUSE'
-            ? ['WAREHOUSE']
-            : ['COMPANY', 'STORE', 'WAREHOUSE'];
+    ? ['STORE']
+    : fixedWarehouseId
+      ? ['WAREHOUSE']
+      : loginScope.allowedTypes.length === 1 && loginScope.allowedTypes[0] === 'WAREHOUSE'
+        ? ['WAREHOUSE']
+        : ['COMPANY', 'STORE_GROUP', 'STORE', 'WAREHOUSE'];
 
     const stores = useDebtorList({ limit: 500 })?.data?.data?.rows;
     const groups = useGetDebtorGroups({ limit: 500 })?.data?.data?.rows;

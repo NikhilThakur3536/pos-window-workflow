@@ -41,7 +41,7 @@ export const REPLENISHMENT_ACTION_CODES = {
 
 // Scope types supported by the policy create API (COMPANY / STORE / WAREHOUSE).
 // Store Group policies are shown by the list + resolve chain but are not created here.
-export const POLICY_SCOPE_TYPES = ['COMPANY', 'STORE', 'WAREHOUSE'] as const;
+export const POLICY_SCOPE_TYPES = ['COMPANY', 'STORE_GROUP', 'STORE', 'WAREHOUSE'] as const;
 export type PolicyScopeType = (typeof POLICY_SCOPE_TYPES)[number];
 
 export const REPLENISHMENT_RUN_STATUSES = ['PROPOSED', 'APPROVED', 'REJECTED', 'CONVERTED'] as const;
@@ -478,6 +478,10 @@ export interface ReplenishmentRunItem {
     companyStockDetailId?: string;
     skuCode?: string;
     description?: string;
+    isConsolidated?: boolean;
+    soldQuantity?: number | string;
+    refundedQuantity?: number | string;
+    netSalesQuantity?: number | string;
     dailySalesRate?: number;
     weeklySalesRate?: number;
     monthlySalesRate?: number;
@@ -487,15 +491,23 @@ export interface ReplenishmentRunItem {
     reservedDemand?: number;
     incomingStock?: number;
     stockPosition?: number;
+    reorderLevel?: number;
     baseTargetQuantity?: number;
+    seasonalUpliftPercent?: number;
     seasonalTargetQuantity?: number;
     targetQuantity?: number;
+    rawRecommendedQuantity?: number;
     recommendedQuantity?: number;
     approvedQuantity?: number;
     adjustmentReason?: string;
     reorderTriggered?: boolean;
     minimumOrderQuantity?: number;
     orderMultiple?: number;
+    standardOrderQuantity?: number;
+    maximumOrderQuantity?: number;
+    safetyStockQuantity?: number;
+    companyCreditorId?: string | null;
+    calculationDetails?: Record<string, unknown>;
     [key: string]: unknown;
 }
 
@@ -504,6 +516,14 @@ export interface ReplenishmentRunAdjustment {
     recommendationItemId?: string;
     approvedQuantity?: number;
     reason?: string;
+    [key: string]: unknown;
+}
+
+// Actor block the saved-run GET returns for the created / approved / converted columns.
+export interface ReplenishmentActor {
+    id?: string;
+    name?: string;
+    staffNumber?: number;
     [key: string]: unknown;
 }
 
@@ -531,6 +551,29 @@ export interface ReplenishmentRun {
     policy?: ReplenishmentPolicy | unknown;
     items?: ReplenishmentRunItem[];
     adjustments?: ReplenishmentRunAdjustment[];
+    // --- Fields returned by the saved-run GET (see getReplenishmentRun) ---
+    // The effective policy the calculation used. Preferred over the legacy `policy` key.
+    policySnapshot?: ReplenishmentPolicy | null;
+    // Item-level lines. The GET returns them under `rows`; the other keys are kept for
+    // backward compatibility with older payloads.
+    rows?: ReplenishmentRunItem[];
+    count?: number;
+    totalItemCount?: number;
+    totalRecommendedQuantity?: number | string;
+    createdByName?: string;
+    updatedByName?: string;
+    approvedByName?: string;
+    convertedByName?: string;
+    createdByDetails?: ReplenishmentActor;
+    updatedByDetails?: ReplenishmentActor;
+    approvedByDetails?: ReplenishmentActor | null;
+    convertedByDetails?: ReplenishmentActor | null;
+    companyDebtorName?: string;
+    companyDebtorGroupName?: string;
+    warehouseName?: string;
+    companyDebtorDetails?: ReplenishmentActor | null;
+    companyDebtorGroupDetails?: ReplenishmentActor | null;
+    warehouseDetails?: ReplenishmentActor | null;
     [key: string]: unknown;
 }
 
@@ -545,12 +588,121 @@ export const getReplenishmentRunStatus = (run?: ReplenishmentRun | null): string
     return run.runStatus || run.status || 'PROPOSED';
 };
 
+// The effective policy the calculation used. The saved-run GET returns it as
+// `policySnapshot`; `policy` is the legacy key kept for older payloads.
+export const getReplenishmentRunPolicy = (run?: ReplenishmentRun | null): ReplenishmentPolicy | null => {
+    if (!run) return null;
+    const snapshot = run.policySnapshot || run.policy;
+    return (snapshot as ReplenishmentPolicy) || null;
+};
+
+// Display name for the created / approved / converted actor. The GET returns both a
+// flat `<kind>ByName` and a `<kind>ByDetails` block; the raw id is only a last resort so
+// the UI never shows a bare UUID.
+export const getReplenishmentActorName = (
+    run: ReplenishmentRun | null | undefined,
+    kind: 'created' | 'updated' | 'approved' | 'converted',
+): string | undefined => {
+    if (!run) return undefined;
+    const byName = {
+        created: run.createdByName,
+        updated: run.updatedByName,
+        approved: run.approvedByName,
+        converted: run.convertedByName,
+    }[kind];
+    const details = {
+        created: run.createdByDetails,
+        updated: run.updatedByDetails,
+        approved: run.approvedByDetails,
+        converted: run.convertedByDetails,
+    }[kind];
+    const byId = {
+        created: run.createdBy,
+        updated: undefined,
+        approved: run.approvedBy,
+        converted: run.convertedBy,
+    }[kind];
+    return byName || details?.name || byId || undefined;
+};
+
+// Human-readable location for the run. Prefers the resolved names the GET now returns and
+// only falls back to the raw ids when a name is missing.
+export const getReplenishmentRunLocationName = (run?: ReplenishmentRun | null): string => {
+    if (!run) return 'Company-wide';
+    return (
+        run.warehouseName ||
+        run.companyDebtorGroupName ||
+        run.companyDebtorName ||
+        run.warehouseDetails?.name ||
+        run.companyDebtorGroupDetails?.name ||
+        run.companyDebtorDetails?.name ||
+        run.warehouseId ||
+        run.companyDebtorGroupId ||
+        run.companyDebtorId ||
+        'Company-wide'
+    );
+};
+
+// Quantities in the saved-run GET come back as decimal strings (e.g. "9.0000") and null for
+// empty values. Normalise them to numbers so the UI and the approve payload get the types
+// they declare. Fields absent from the payload are left untouched.
+const RUN_ITEM_NUMBER_FIELDS = [
+    'dailySalesRate',
+    'weeklySalesRate',
+    'monthlySalesRate',
+    'soldQuantity',
+    'soldQuantityLast7Days',
+    'soldQuantityLast30Days',
+    'refundedQuantity',
+    'netSalesQuantity',
+    'availableStock',
+    'reservedDemand',
+    'incomingStock',
+    'stockPosition',
+    'reorderLevel',
+    'baseTargetQuantity',
+    'seasonalUpliftPercent',
+    'seasonalTargetQuantity',
+    'targetQuantity',
+    'rawRecommendedQuantity',
+    'recommendedQuantity',
+    'approvedQuantity',
+    'minimumOrderQuantity',
+    'orderMultiple',
+    'standardOrderQuantity',
+    'maximumOrderQuantity',
+    'safetyStockQuantity',
+] as const;
+
+const toNumberOrUndefined = (value: unknown): number | undefined => {
+    if (value === null || value === undefined || value === '') return undefined;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : undefined;
+};
+
+const normalizeRunItem = (item: ReplenishmentRunItem): ReplenishmentRunItem => {
+    const next: ReplenishmentRunItem = { ...item };
+    for (const field of RUN_ITEM_NUMBER_FIELDS) {
+        const parsed = toNumberOrUndefined(item[field]);
+        if (parsed !== undefined) next[field] = parsed;
+    }
+    return next;
+};
+
+// Item lines for a saved run. The GET returns them under `rows`; `items` / `lines` /
+// `recommendationItems` are kept for backward compatibility with older payloads.
 export const getReplenishmentRunItems = (run?: ReplenishmentRun | null): ReplenishmentRunItem[] => {
     if (!run) return [];
-    if (Array.isArray(run.items)) return run.items;
-    if (Array.isArray(run.lines)) return run.lines as ReplenishmentRunItem[];
-    if (Array.isArray(run.recommendationItems)) return run.recommendationItems as ReplenishmentRunItem[];
-    return [];
+    const source = Array.isArray(run.rows)
+        ? run.rows
+        : Array.isArray(run.items)
+          ? run.items
+          : Array.isArray(run.lines)
+            ? (run.lines as ReplenishmentRunItem[])
+            : Array.isArray(run.recommendationItems)
+              ? (run.recommendationItems as ReplenishmentRunItem[])
+              : [];
+    return source.map(normalizeRunItem);
 };
 
 export const useGetReplenishmentRun = (id: string | null) => {
