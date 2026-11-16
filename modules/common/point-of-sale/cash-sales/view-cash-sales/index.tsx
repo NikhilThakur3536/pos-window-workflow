@@ -156,62 +156,48 @@ const ViewCashSales = () => {
                           ),
                   },
               ]),
-        {
+                {
             accessorKey: 'totals',
             header: 'Sale Amount',
             cell: ({ row }) => {
-                const manualDiscount = row.original?.manualDiscount || 0;
-                const couponAmount = row.original?.couponAmount;
-                const coupon = row?.original?.Coupon?.description;
-                const voucherAmount = row.original?.voucherAmount;
-                const totalPrice = row.original.totalPrice;
-                const voucher = row?.original?.Voucher?.description;
-                const loyaltyDiscount = row.original.loyaltyDiscountAmount || 0;
-                const promotionalDiscount = row.original?.promotionDiscountAmount || 0;
+                const sale = row.original;
+                const snapshot = sale?.promotionEvaluationSnapshot;
+
+                const subTotal = Number(snapshot?.subtotal ?? 0);
+                const promotionalDiscount = Number(snapshot?.totalDiscount ?? 0);
+                const loyaltyDiscount = Number(sale?.loyaltyDiscountAmount ?? 0);
+                // Already net of all discounts, so it is displayed as-is and never reduced again
+                const finalAmount = Number(sale?.finalPayableAmount ?? 0);
+
+                // ASSUMPTION: adjust this path to wherever the applied rule type lives in your response
+                const isQuantityDiscount = snapshot?.appliedRules?.some(
+                    (rule: { type?: string }) => rule?.type === 'QUANTITY_DISCOUNT'
+                );
+                const promotionLabel = isQuantityDiscount
+                    ? 'Quantity Discount'
+                    : sale?.promotionName || 'Promotion Discount';
 
                 return (
                     <div className="space-y-1">
                         <div className="flex w-full items-center justify-between gap-2">
                             <div>Sub Total:</div>
                             <div>
-                                {currencySymbol} {(+totalPrice).toFixed(2)}
+                                {currencySymbol} {subTotal.toFixed(2)}
                             </div>
                         </div>
-                        <div className="flex w-full items-center justify-between gap-2">
-                            <div>Discount:</div>
-                            <div>
-                                - {currencySymbol} {manualDiscount?.toFixed(2)}
-                            </div>
-                        </div>
-                        {promotionalDiscount ? (
+                        {promotionalDiscount > 0 ? (
                             <div className="flex w-full items-center justify-between gap-2">
-                                <div className="max-w-[160px] whitespace-normal">{row.original.promotionName}:</div>
+                                <div className="max-w-[160px] whitespace-normal">{promotionLabel}:</div>
                                 <div>
-                                    - {currencySymbol} {promotionalDiscount?.toFixed(2)}
+                                    - {currencySymbol} {promotionalDiscount.toFixed(2)}
                                 </div>
                             </div>
                         ) : null}
-                        {couponAmount ? (
-                            <div className="flex w-full items-center justify-between gap-2">
-                                <div>{coupon || 'Coupon Discount'}:</div>
-                                <div>
-                                    - {currencySymbol} {couponAmount?.toFixed(2)}
-                                </div>
-                            </div>
-                        ) : null}
-                        {voucherAmount ? (
-                            <div className="flex w-full items-center justify-between gap-2">
-                                <div>{voucher || 'Voucher Discount'}:</div>
-                                <div>
-                                    - {currencySymbol} {voucherAmount?.toFixed(2)}
-                                </div>
-                            </div>
-                        ) : null}
-                        {loyaltyDiscount ? (
+                        {loyaltyDiscount > 0 ? (
                             <div className="flex w-full items-center justify-between gap-2">
                                 <div>Loyalty Discount:</div>
                                 <div>
-                                    - {currencySymbol} {loyaltyDiscount?.toFixed(2)}
+                                    - {currencySymbol} {loyaltyDiscount.toFixed(2)}
                                 </div>
                             </div>
                         ) : null}
@@ -219,15 +205,7 @@ const ViewCashSales = () => {
                         <div className="flex w-full items-center justify-between text-[13px] font-bold">
                             <div>Total:</div>{' '}
                             <div>
-                                {currencySymbol}{' '}
-                                {(
-                                    +totalPrice -
-                                    manualDiscount -
-                                    (promotionalDiscount || 0) -
-                                    (couponAmount || 0) -
-                                    (voucherAmount || 0) -
-                                    (loyaltyDiscount || 0)
-                                ).toFixed(2)}
+                                {currencySymbol} {finalAmount.toFixed(2)}
                             </div>
                         </div>
                     </div>
