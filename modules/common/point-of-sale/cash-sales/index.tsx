@@ -2583,28 +2583,45 @@ export default function POSScreen() {
                 key: 'discount',
                 label: 'Disc.',
                 className: 'w-[92px] text-right',
-                render: (item: CashSaleCartItem) => (
-                    <>
-                        <ManualDiscountInput
-                            mode={item.manualDiscountType ?? 'AMOUNT'}
-                            amount={item.manualDiscountAmount ?? 0}
-                            percentage={item.discountPercentage ?? 0}
-                            grossAmount={(item.unitPrice || 0) * item.quantity}
-                            currencySymbol={currencySymbol}
-                            disabled={!!item.stockDispositionId || showPaymentScreen}
-                            onChange={(value) =>
-                                handleUpdateLineManualDiscount(item.id, value, item.selectedSerialNumber, item.lineKey)
-                            }
-                        />
+                render: (item: CashSaleCartItem) => {
+                    // The applicable (quantity-wise) discount is calculated when the line is
+                    // added and stored on `item.discount` together with any manual discount.
+                    // Only the manual part has an input, so surface the automatic part as a
+                    // read-only note; otherwise a backend-applied discount would be invisible.
+                    const grossAmount = (item.unitPrice || 0) * item.quantity;
+                    const automaticDiscount = item.stockDispositionId
+                        ? 0
+                        : getAutomaticDiscountAmount(item, grossAmount);
 
-                        {isDiscountPercent(item.id) ? (
-                            <div className="text-[9px] font-semibold text-green-800">
-                                <div>+{discountPercent * 100}% off</div>
-                                <div>extra</div>
-                            </div>
-                        ) : null}
-                    </>
-                ),
+                    return (
+                        <>
+                            <ManualDiscountInput
+                                mode={item.manualDiscountType ?? 'AMOUNT'}
+                                amount={item.manualDiscountAmount ?? 0}
+                                percentage={item.discountPercentage ?? 0}
+                                grossAmount={grossAmount}
+                                currencySymbol={currencySymbol}
+                                disabled={!!item.stockDispositionId || showPaymentScreen}
+                                onChange={(value) =>
+                                    handleUpdateLineManualDiscount(item.id, value, item.selectedSerialNumber, item.lineKey)
+                                }
+                            />
+
+                            {automaticDiscount > 0 ? (
+                                <div className="w-full text-left text-[9px] font-semibold text-green-800">
+                                    Auto -{currencySymbol} {automaticDiscount.toFixed(2)}
+                                </div>
+                            ) : null}
+
+                            {isDiscountPercent(item.id) ? (
+                                <div className="text-[9px] font-semibold text-green-800">
+                                    <div>+{discountPercent * 100}% off</div>
+                                    <div>extra</div>
+                                </div>
+                            ) : null}
+                        </>
+                    );
+                },
             },
             {
                 key: 'lineTotal',
