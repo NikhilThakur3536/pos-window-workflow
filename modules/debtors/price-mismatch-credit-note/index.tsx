@@ -242,9 +242,18 @@ const PriceMismatchCreditNoteModule = ({ moduleCode }: PriceMismatchModuleProps)
 
     const originalDocumentId = selectedInvoiceId || '';
 
+    // Only a price REDUCTION is a price-mismatch correction. An item whose expected price
+    // equals (or is above) the invoiced charged price has no variance, so sending it makes
+    // the backend reject the request. Free reward lines stay visible in the table at R0 but
+    // never carry a credit, so they are omitted from the correction payload too.
     const previewItems = useMemo(
         () =>
             editableLines
+                .filter(
+                    (line) =>
+                        !line.isFree &&
+                        Number(line.expectedUnitPrice || 0) < Number(line.chargedUnitPrice || 0),
+                )
                 .map((line) => ({
                     originalInvoiceItemId: line.originalInvoiceItemId,
                     expectedUnitPrice: Number(line.expectedUnitPrice || 0),
@@ -253,6 +262,11 @@ const PriceMismatchCreditNoteModule = ({ moduleCode }: PriceMismatchModuleProps)
                 .filter((item) => item.originalInvoiceItemId && item.quantity > 0),
         [editableLines],
     );
+
+    // Nothing to correct yet: Preview/Create stay disabled and the operator is told exactly
+    // what is missing instead of being allowed to send a request the backend rejects.
+    const hasEligibleItems = previewItems.length > 0;
+    const noEligibleItemsMessage = 'Enter a lower expected price for at least one paid item.';
 
     const previewMut = usePriceMismatchPreview();
     const previewResult = previewMut.data?.data;
@@ -263,7 +277,7 @@ const PriceMismatchCreditNoteModule = ({ moduleCode }: PriceMismatchModuleProps)
             return;
         }
         if (!previewItems.length) {
-            toast.error('Add at least one item with a positive quantity');
+            toast.error(noEligibleItemsMessage);
             return;
         }
         previewMut.mutate(
@@ -313,7 +327,7 @@ const PriceMismatchCreditNoteModule = ({ moduleCode }: PriceMismatchModuleProps)
             return;
         }
         if (!previewItems.length) {
-            toast.error('Add at least one item with a positive quantity');
+            toast.error(noEligibleItemsMessage);
             return;
         }
         const mut = isMultiTax ? createdMtMut : createdMut;
@@ -834,6 +848,12 @@ const PriceMismatchCreditNoteModule = ({ moduleCode }: PriceMismatchModuleProps)
                         )}
                     </div>
 
+                    {editableLines.length > 0 && !hasEligibleItems ? (
+                        <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                            {noEligibleItemsMessage}
+                        </div>
+                    ) : null}
+
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                         <div>
                             <Label className="text-xs">Credit Note Date</Label>
@@ -876,7 +896,11 @@ const PriceMismatchCreditNoteModule = ({ moduleCode }: PriceMismatchModuleProps)
                     </div>
 
                     <div className="flex flex-wrap justify-between gap-2">
-                        <Button variant="outline" onClick={handlePreview} disabled={previewMut.isPending}>
+                        <Button
+                            variant="outline"
+                            onClick={handlePreview}
+                            disabled={previewMut.isPending || !hasEligibleItems}
+                        >
                             <RefreshCcw className="mr-1 h-4 w-4" />
                             {previewMut.isPending ? 'Previewing...' : 'Preview Calculation'}
                         </Button>
@@ -907,7 +931,7 @@ const PriceMismatchCreditNoteModule = ({ moduleCode }: PriceMismatchModuleProps)
                         </Button>
                         <Button
                             className="bg-blue-600 hover:bg-blue-700"
-                            disabled={!previewItems.length || (createdMut.isPending || createdMtMut.isPending)}
+                            disabled={!hasEligibleItems || (createdMut.isPending || createdMtMut.isPending)}
                             onClick={handleCreate}
                         >
                             <CheckCircle2 className="mr-1 h-4 w-4" />

@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
 import CreditNoteDetailsForm from './credit-note-details-form';
-import { useForm, UseFormReturn } from 'react-hook-form';
+import { useForm, UseFormReturn, type SubmitErrorHandler } from 'react-hook-form';
 import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { ListOnlyTable } from '@/components/list-only-table';
 import { Button } from '@/components/ui/button';
@@ -51,6 +51,32 @@ import { COLOR_CODES_FOR_INVOICE_FORMS } from '@/lib/constant';
 // stock id for manually added rows.
 const getCartRowKey = (item: { originalInvoiceItemId?: string; id?: string }): string =>
     item?.originalInvoiceItemId || item?.id || '';
+
+// react-hook-form nests field errors (an `items` error is an array of per-row errors).
+// Walk the tree to surface the first real message with its path, so a blocked submit is
+// never silent and the offending field is obvious.
+const findFirstError = (errors: unknown, prefix = ''): { path: string; message: string } | undefined => {
+    if (!errors) return undefined;
+    if (Array.isArray(errors)) {
+        for (let index = 0; index < errors.length; index += 1) {
+            const found = findFirstError(errors[index], prefix ? `${prefix}.${index}` : String(index));
+            if (found) return found;
+        }
+        return undefined;
+    }
+    if (typeof errors === 'object') {
+        const record = errors as Record<string, unknown>;
+        if (typeof record.message === 'string' && record.message) {
+            return { path: prefix, message: record.message };
+        }
+        for (const key of Object.keys(record)) {
+            if (key === 'type' || key === 'ref') continue;
+            const found = findFirstError(record[key], prefix ? `${prefix}.${key}` : key);
+            if (found) return found;
+        }
+    }
+    return undefined;
+};
 
 const CreditNoteForm = ({ onClose }: { onClose: () => void }) => {
     const queryClient = useQueryClient();
@@ -143,15 +169,20 @@ const CreditNoteForm = ({ onClose }: { onClose: () => void }) => {
             .filter((item) => item.quantity > 0)
             .map((item) => ({
                 companyStockDetailId: item.id,
-                companyStockPricingId: item?.companyStockPricingId || '',
+                // Omit an empty pricing id (free reward returns have none) so the payload
+                // never sends an empty string the backend would reject.
+                ...(item?.companyStockPricingId ? { companyStockPricingId: item.companyStockPricingId } : {}),
                 companyTaxRateId: item?.companyTaxRateId ?? null,
                 quantity: item.quantity,
                 discount: item.isFree ? 0 : item.discount,
                 unitPrice: item.isFree ? 0 : item.unitPrice,
                 lineTotal: item.isFree ? 0 : item.lineTotal,
                 ...(item.originalInvoiceItemId ? { originalInvoiceItemId: item.originalInvoiceItemId } : {}),
-                stockDispositionId: item.stockDispositionId,
-                stockDispositionVersion: item.stockDispositionVersion,
+                // Only controlled disposition lines carry these; the API echoes null otherwise.
+                ...(item.stockDispositionId ? { stockDispositionId: item.stockDispositionId } : {}),
+                ...(typeof item.stockDispositionVersion === 'number'
+                    ? { stockDispositionVersion: item.stockDispositionVersion }
+                    : {}),
             }));
 
         setValue('items', formattedCartItems);
@@ -438,12 +469,48 @@ function QuantityCell({
     const taxAmount = useMemo(() => 0, [cartItems]);
     const totalQuantity = useMemo(() => cartItems.reduce((sum, item) => sum + item.quantity, 0), [cartItems]);
 
+    // Loyalty redemption on the source invoice reduced what the customer actually paid for
+    // the goods. A credit note is a financial document, so its amount must reflect that net
+    // value: the backend rejects a credit note whose amount ignores the original loyalty
+    // discount. The gross value of the invoice lines (paid units only, free reward units are
+    // always zero) is used to work out the share that belongs to the returned units.
+    const invoiceLoyaltyDiscount = useMemo(
+        () => Math.max(0, Number(selectedAccountSale?.loyaltyDiscountAmount || 0) || 0),
+        [selectedAccountSale],
+    );
+    const invoiceGrossTotal = useMemo(
+        () =>
+            (selectedAccountSale?.DebtorInvoicingOrderItems ?? []).reduce((sum, line) => {
+                if (isFreeInvoiceLine(line)) return sum;
+                const paidQuantity =
+                    typeof line.paidQuantity === 'number' ? line.paidQuantity : Number(line.quantity || 0);
+                return sum + Number(line.unitPrice || 0) * paidQuantity;
+            }, 0),
+        [selectedAccountSale],
+    );
+
     useEffect(() => {
-        setValue('goodsTotal', +(goodsTotal - discountAmount).toFixed(2));
+        // Share of the original loyalty discount that applies to the returned units: a full
+        // return takes the whole discount, a partial return takes the matching proportion of
+        // the returned gross value. Only the credit amount is netted; the line values stay
+        // gross, exactly like a cash refund returns a net total over gross lines.
+        const loyaltyShare =
+            invoiceLoyaltyDiscount > 0 && invoiceGrossTotal > 0
+                ? invoiceLoyaltyDiscount * Math.min(1, goodsTotal / invoiceGrossTotal)
+                : 0;
+        setValue('goodsTotal', +(goodsTotal - discountAmount - loyaltyShare).toFixed(2));
         setValue('discountAmount', discountAmount);
         setValue('taxAmount', taxAmount);
         setValue('totalQuantity', totalQuantity);
-    }, [goodsTotal, discountAmount, taxAmount, totalQuantity, setValue]);
+    }, [
+        goodsTotal,
+        discountAmount,
+        taxAmount,
+        totalQuantity,
+        invoiceLoyaltyDiscount,
+        invoiceGrossTotal,
+        setValue,
+    ]);
 
     const cartColumns = useMemo(
         () => [
@@ -856,8 +923,21 @@ function QuantityCell({
         console.log('Show Hints clicked for account sales');
     };
 
+    // Show the first validation error instead of failing silently, so the Accept button
+    // always either calls the create API or tells the user exactly what is missing.
+    const onInvalid: SubmitErrorHandler<CreditNoteCreateSchema> = (formErrors) => {
+        const firstError = findFirstError(formErrors);
+        toast.error(
+            firstError
+                ? `${firstError.path ? `${firstError.path}: ` : ''}${firstError.message}`
+                : 'Please complete the required fields before saving.',
+        );
+    };
+
+    const submitCreditNote = handleSubmit(onSubmit, onInvalid);
+
     const handleAccept = () => {
-        handleSubmit(onSubmit)();
+        submitCreditNote();
     };
 
     useEffect(() => {
@@ -909,7 +989,7 @@ function QuantityCell({
             <div className={`flex flex-col ${COLOR_CODES_FOR_INVOICE_FORMS?.CREDIT_NOTE}`}>
                 <h1 className="px-4 py-2 text-2xl font-bold">Credit Note</h1>
                 <Form {...form}>
-                    <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col">
+                    <form onSubmit={submitCreditNote} className="flex flex-col">
                         <CreditNoteDetailsForm
                             control={control}
                             setValue={setValue}
@@ -935,8 +1015,8 @@ function QuantityCell({
                             )}
                         </div>
 
-                        <AcceptHintActions onShowHints={handleShowHints} onAccept={handleAccept}>
-                            <Button variant="secondary" onClick={() => onClose()}>
+                        <AcceptHintActions onShowHints={handleShowHints} onAccept={handleAccept} type="button">
+                            <Button type="button" variant="secondary" onClick={() => onClose()}>
                                 <ArrowLeft /> Back
                             </Button>
                         </AcceptHintActions>

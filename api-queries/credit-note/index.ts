@@ -27,7 +27,11 @@ export type FilterProps = {
 
 export interface CartItemReponse {
     companyStockDetailId: string;
-    companyStockPricingId: string;
+    /**
+     * Pricing row used for the returned units. Optional: a free reward return is located
+     * by `originalInvoiceItemId` and carries no pricing (it is always zero value).
+     */
+    companyStockPricingId?: string;
     companyTaxRateId:string | null,
     quantity: number;
     unitPrice: number;
@@ -173,47 +177,55 @@ export const useGetCreditNoteById = (id: string) => {
 
 // Credit Note Create
 
-export const cartItemSchema = z.object({
-    companyStockDetailId: z.string().min(1, 'Product is required'),
-    companyStockPricingId: z.string().min(1, 'Pricing type is required'),
-    companyTaxRateId:z.string().nullable().optional(),
-    quantity: z.number().min(1, 'Quantity must be at least 1'),
-    unitPrice: z.number().nonnegative(),
-    discount: z.number().optional(),
-    lineTotal: z.number().nonnegative(),
-    // Original invoice line id for free reward returns; omitted for manually added rows.
-    originalInvoiceItemId: z.string().optional(),
-    stockDispositionId: z.string().optional(),
-    stockDispositionVersion: z.number().optional(),
-});
+export const cartItemSchema = z
+    .object({
+        companyStockDetailId: z.string().min(1, 'Product is required'),
+        // A free reward return has no pricing row: it is located by originalInvoiceItemId
+        // and is always zero value. Priced lines must still identify their pricing.
+        companyStockPricingId: z.string().nullable().optional(),
+        companyTaxRateId: z.string().nullable().optional(),
+        quantity: z.number().min(1, 'Quantity must be at least 1'),
+        unitPrice: z.number().nonnegative(),
+        discount: z.number().optional(),
+        lineTotal: z.number().nonnegative(),
+        // Original invoice line id for free reward returns; omitted for manually added rows.
+        originalInvoiceItemId: z.string().nullable().optional(),
+        // The API echoes these as null for lines that are not controlled dispositions.
+        stockDispositionId: z.string().nullable().optional(),
+        stockDispositionVersion: z.number().nullable().optional(),
+    })
+    .refine((item) => item.unitPrice === 0 || !!item.companyStockPricingId, {
+        path: ['companyStockPricingId'],
+        message: 'Pricing type is required',
+    });
 
 export const creditNoteBaseSchema = z.object({
     // Document Details
     companyDebtorId: z.string().min(1, 'Account selection is required'),
     name: z.string().min(1, 'Name is required'),
-    address: z.string().optional(),
-    telephone: z.string().optional(),
-    email: z.email('Invalid email format').optional().or(z.literal('')),
-    taxNumber: z.number().optional(),
+    address: z.string().nullable().optional(),
+    telephone: z.string().nullable().optional(),
+    email: z.email('Invalid email format').nullable().optional().or(z.literal('')),
+    taxNumber: z.number().nullable().optional(),
 
     // Credit Note Details
     creditNoteDate: z.string().min(1, 'Credit Note date is required'),
     creditNoteNumber: z.string().min(1, 'Credit Note number is required'),
-    creditNoteMemo: z.string().optional(),
+    creditNoteMemo: z.string().nullable().optional(),
     creditNoteInclusive: z.enum(['Yes', 'No']),
 
-    deliveryMethod: z.string().optional(),
-    orderNumber: z.string().optional(),
-    originalDocumentId: z.string().optional(),
+    deliveryMethod: z.string().nullable().optional(),
+    orderNumber: z.string().nullable().optional(),
+    originalDocumentId: z.string().nullable().optional(),
     // Idempotency: the same clientDocumentId must be resent on a retry so the backend
     // returns the original result instead of posting a duplicate credit note.
-    clientDocumentId: z.string().optional(),
-    representativeId: z.string().optional(),
-    deliveryNoteNumber: z.string().optional(),
+    clientDocumentId: z.string().nullable().optional(),
+    representativeId: z.string().nullable().optional(),
+    deliveryNoteNumber: z.string().nullable().optional(),
 
     // Additional Details
-    storeDepartmentId: z.string().optional(),
-    warehouseId: z.string().optional(),
+    storeDepartmentId: z.string().nullable().optional(),
+    warehouseId: z.string().nullable().optional(),
     documentGpPercentage: z.number().min(0, 'Document GP cannot be negative'),
 
     // Cart Details

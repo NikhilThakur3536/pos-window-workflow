@@ -10,6 +10,12 @@ interface AcceptHintActionsProps {
     saveButtonTitle?: string;
     SaveButtonIcon?: LucideIcon;
     disabled?: boolean;
+    /**
+     * Native button type for the Accept action. Defaults to `submit` so existing forms that
+     * rely on the surrounding `<form onSubmit>` keep working. Pass `button` when the accept
+     * handler already submits the form, to avoid submitting it twice.
+     */
+    type?: 'submit' | 'button';
     children?: ReactNode;
 }
 
@@ -20,6 +26,7 @@ const AcceptHintActions: React.FC<AcceptHintActionsProps> = ({
     saveButtonTitle,
     SaveButtonIcon,
     disabled = false,
+    type = 'submit',
     children,
 }) => {
     return (
@@ -35,7 +42,7 @@ const AcceptHintActions: React.FC<AcceptHintActionsProps> = ({
                 Show Hints
             </Button> */}
             <Button
-                type="submit"
+                type={type}
                 onClick={onAccept}
                 disabled={disabled}
                 className="cursor-pointer bg-green-500 text-white hover:bg-green-600"
