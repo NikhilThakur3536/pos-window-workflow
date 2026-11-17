@@ -39,8 +39,19 @@ import type {
     ReportBand,
     ReportPageConfig,
     ReportField,
+    ReportTableColumn,
 } from '@/api-queries/report-designer';
 import { toast } from 'sonner';
+import { getPageMargins } from './report-designer';
+
+/** Display-only numeric formats offered for field/expression/table cells. */
+const DISPLAY_FORMAT_OPTIONS: Array<{ value: string; label: string }> = [
+    { value: 'default', label: 'Default' },
+    { value: 'number', label: 'number' },
+    { value: 'currency', label: 'currency' },
+    { value: '0.00', label: '0.00' },
+    { value: '0.000', label: '0.000' },
+];
 
 interface ObjectInspectorPanelProps {
     definition: ReportDefinition;
@@ -84,6 +95,9 @@ export function ObjectInspectorPanel({
         if (!selectedBandId) return null;
         return definition.bands.find((b) => b.id === selectedBandId) || null;
     }, [definition.bands, selectedBandId, selectedInfo]);
+
+    // Normalised page margins (supports both `margin` and legacy `margins`).
+    const pageMargins = React.useMemo(() => getPageMargins(definition.page), [definition.page]);
 
     // Bindable field options grouped by data source binding, built from backend metadata.
     // Values use the logical binding id so the backend resolves <bindingId>.<fieldId>.
@@ -136,7 +150,7 @@ export function ObjectInspectorPanel({
 
     const handleUpdateTableColumn = (
         colId: string,
-        updates: Partial<{ id: string; header: string; field: string; width: number }>,
+        updates: Partial<ReportTableColumn>,
     ) => {
         if (!selectedInfo) return;
         onUpdateElement(selectedInfo.band.id, selectedInfo.element.id, {
@@ -216,8 +230,9 @@ export function ObjectInspectorPanel({
         reader.onload = (event) => {
             const base64 = event.target?.result as string;
             if (base64) {
+                // Use `src` consistently for new embedded images.
                 onUpdateElement(selectedInfo.band.id, selectedInfo.element.id, {
-                    imageData: base64,
+                    src: base64,
                 });
                 toast.success('Embedded image updated');
             }
@@ -419,6 +434,64 @@ export function ObjectInspectorPanel({
                                                         className="h-7 text-xs"
                                                     />
                                                 </div>
+                                                <div className="grid grid-cols-2 gap-2">
+                                                    <div className="space-y-1">
+                                                        <Label className="text-[10px] text-neutral-500">
+                                                            Format
+                                                        </Label>
+                                                        <Select
+                                                            value={col.displayFormat || 'default'}
+                                                            onValueChange={(v) =>
+                                                                handleUpdateTableColumn(col.id, {
+                                                                    displayFormat:
+                                                                        v === 'default' ? undefined : v,
+                                                                })
+                                                            }
+                                                        >
+                                                            <SelectTrigger className="h-7 text-xs bg-white">
+                                                                <SelectValue />
+                                                            </SelectTrigger>
+                                                            <SelectContent>
+                                                                {DISPLAY_FORMAT_OPTIONS.map((opt) => (
+                                                                    <SelectItem
+                                                                        key={opt.value}
+                                                                        value={opt.value}
+                                                                    >
+                                                                        {opt.label}
+                                                                    </SelectItem>
+                                                                ))}
+                                                            </SelectContent>
+                                                        </Select>
+                                                    </div>
+                                                    <div className="space-y-1">
+                                                        <Label className="text-[10px] text-neutral-500">
+                                                            Align
+                                                        </Label>
+                                                        <Select
+                                                            value={col.style?.alignment || 'left'}
+                                                            onValueChange={(v) =>
+                                                                handleUpdateTableColumn(col.id, {
+                                                                    style: {
+                                                                        ...(col.style || {}),
+                                                                        alignment: v as
+                                                                            | 'left'
+                                                                            | 'center'
+                                                                            | 'right',
+                                                                    },
+                                                                })
+                                                            }
+                                                        >
+                                                            <SelectTrigger className="h-7 text-xs bg-white">
+                                                                <SelectValue />
+                                                            </SelectTrigger>
+                                                            <SelectContent>
+                                                                <SelectItem value="left">Left</SelectItem>
+                                                                <SelectItem value="center">Center</SelectItem>
+                                                                <SelectItem value="right">Right</SelectItem>
+                                                            </SelectContent>
+                                                        </Select>
+                                                    </div>
+                                                </div>
                                             </div>
                                         ))}
                                     </div>
@@ -432,6 +505,13 @@ export function ObjectInspectorPanel({
                                     <ImageIcon className="h-3.5 w-3.5 text-blue-600" />
                                     Embedded Image Data
                                 </Label>
+                                {(selectedInfo.element.src || selectedInfo.element.imageData) && (
+                                    <img
+                                        src={selectedInfo.element.src || selectedInfo.element.imageData}
+                                        alt="Embedded report image preview"
+                                        className="max-h-24 w-auto border rounded bg-white object-contain"
+                                    />
+                                )}
                                 <input
                                     type="file"
                                     accept="image/png,image/jpeg,image/webp"
@@ -439,7 +519,7 @@ export function ObjectInspectorPanel({
                                     className="text-xs w-full file:mr-2 file:py-1 file:px-2 file:rounded file:border file:text-xs"
                                 />
                                 <span className="text-[10px] text-neutral-400 block">
-                                    Embedded PNG/JPEG/WebP under 750KB.
+                                    Embedded PNG/JPEG/WebP under 750KB. External URLs are not supported.
                                 </span>
                             </div>
                         )}
@@ -584,6 +664,38 @@ export function ObjectInspectorPanel({
                                 </div>
                             </div>
                         </div>
+
+                        {/* Numeric Format (display-only) */}
+                        {(selectedInfo.element.type === 'field' ||
+                            selectedInfo.element.type === 'expression') && (
+                            <div className="space-y-1">
+                                <Label className="text-[11px] font-semibold text-neutral-700">
+                                    Numeric Format
+                                </Label>
+                                <Select
+                                    value={selectedInfo.element.displayFormat || 'default'}
+                                    onValueChange={(v) =>
+                                        onUpdateElement(selectedInfo.band.id, selectedInfo.element.id, {
+                                            displayFormat: v === 'default' ? undefined : v,
+                                        })
+                                    }
+                                >
+                                    <SelectTrigger className="h-8 text-xs bg-white">
+                                        <SelectValue placeholder="Default" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {DISPLAY_FORMAT_OPTIONS.map((opt) => (
+                                            <SelectItem key={opt.value} value={opt.value}>
+                                                {opt.label}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                                <span className="text-[10px] text-neutral-400 block">
+                                    Display only — values stay numeric in the definition.
+                                </span>
+                            </div>
+                        )}
 
                         {/* Formatting & Behavior */}
                         <div className="space-y-2 pt-2 border-t">
@@ -763,82 +875,24 @@ export function ObjectInspectorPanel({
                         <div className="space-y-2">
                             <Label className="text-xs font-semibold text-neutral-700">Margins (mm)</Label>
                             <div className="grid grid-cols-2 gap-2">
-                                <div className="space-y-1">
-                                    <Label className="text-[10px] text-neutral-500">Top</Label>
-                                    <Input
-                                        type="number"
-                                        value={definition.page?.margins?.top ?? 10}
-                                        onChange={(e) =>
-                                            onUpdatePage({
-                                                margins: {
-                                                    ...definition.page?.margins,
-                                                    top: Number(e.target.value),
-                                                    right: definition.page?.margins?.right ?? 10,
-                                                    bottom: definition.page?.margins?.bottom ?? 10,
-                                                    left: definition.page?.margins?.left ?? 10,
-                                                },
-                                            })
-                                        }
-                                        className="h-7 text-xs"
-                                    />
-                                </div>
-                                <div className="space-y-1">
-                                    <Label className="text-[10px] text-neutral-500">Right</Label>
-                                    <Input
-                                        type="number"
-                                        value={definition.page?.margins?.right ?? 10}
-                                        onChange={(e) =>
-                                            onUpdatePage({
-                                                margins: {
-                                                    ...definition.page?.margins,
-                                                    top: definition.page?.margins?.top ?? 10,
-                                                    right: Number(e.target.value),
-                                                    bottom: definition.page?.margins?.bottom ?? 10,
-                                                    left: definition.page?.margins?.left ?? 10,
-                                                },
-                                            })
-                                        }
-                                        className="h-7 text-xs"
-                                    />
-                                </div>
-                                <div className="space-y-1">
-                                    <Label className="text-[10px] text-neutral-500">Bottom</Label>
-                                    <Input
-                                        type="number"
-                                        value={definition.page?.margins?.bottom ?? 10}
-                                        onChange={(e) =>
-                                            onUpdatePage({
-                                                margins: {
-                                                    ...definition.page?.margins,
-                                                    top: definition.page?.margins?.top ?? 10,
-                                                    right: definition.page?.margins?.right ?? 10,
-                                                    bottom: Number(e.target.value),
-                                                    left: definition.page?.margins?.left ?? 10,
-                                                },
-                                            })
-                                        }
-                                        className="h-7 text-xs"
-                                    />
-                                </div>
-                                <div className="space-y-1">
-                                    <Label className="text-[10px] text-neutral-500">Left</Label>
-                                    <Input
-                                        type="number"
-                                        value={definition.page?.margins?.left ?? 10}
-                                        onChange={(e) =>
-                                            onUpdatePage({
-                                                margins: {
-                                                    ...definition.page?.margins,
-                                                    top: definition.page?.margins?.top ?? 10,
-                                                    right: definition.page?.margins?.right ?? 10,
-                                                    bottom: definition.page?.margins?.bottom ?? 10,
-                                                    left: Number(e.target.value),
-                                                },
-                                            })
-                                        }
-                                        className="h-7 text-xs"
-                                    />
-                                </div>
+                                {(['top', 'right', 'bottom', 'left'] as const).map((side) => (
+                                    <div key={side} className="space-y-1">
+                                        <Label className="text-[10px] text-neutral-500 capitalize">{side}</Label>
+                                        <Input
+                                            type="number"
+                                            value={pageMargins[side]}
+                                            onChange={(e) =>
+                                                onUpdatePage({
+                                                    margin: {
+                                                        ...pageMargins,
+                                                        [side]: Number(e.target.value),
+                                                    },
+                                                })
+                                            }
+                                            className="h-7 text-xs"
+                                        />
+                                    </div>
+                                ))}
                             </div>
                         </div>
 

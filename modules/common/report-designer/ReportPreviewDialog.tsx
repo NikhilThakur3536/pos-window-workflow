@@ -7,13 +7,19 @@ import {
     DialogHeader,
     DialogTitle,
     DialogDescription,
-    DialogFooter,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import {
     useDesignerPreview,
@@ -23,7 +29,9 @@ import {
     downloadDesignerExport,
     type ReportDefinition,
     type ReportParameter,
+    type ReportField,
     type ReportExecutionResult,
+    type ReportPreviewColumn,
     type ExportFormat,
 } from '@/api-queries/report-designer';
 import { toast } from 'sonner';
@@ -39,8 +47,9 @@ import {
     Printer,
     AlertCircle,
     FileDown,
+    RefreshCw,
 } from 'lucide-react';
-import { mmToPx, getPageDimensionsMm } from './report-designer';
+import { mmToPx, getPageDimensionsMm, getPageMargins } from './report-designer';
 
 export type PreviewDialogMode = 'DESIGNER_PREVIEW' | 'DRAFT_PREVIEW' | 'PUBLISHED_RUN';
 
@@ -52,6 +61,92 @@ interface ReportPreviewDialogProps {
     mode: PreviewDialogMode;
     definitionJson?: ReportDefinition;
     canExport?: boolean;
+    /** Field metadata (sourceId -> fields) used to type filter inputs. */
+    dataSourceFields?: Record<string, ReportField[]>;
+}
+
+type SimpleFieldType = 'string' | 'number' | 'boolean' | 'date';
+
+/** Reduces a backend field type to the input control we should render. */
+function normalizeFieldType(type?: string): SimpleFieldType {
+    const t = String(type || '').toLowerCase();
+    if (t.includes('bool')) return 'boolean';
+    if (t.includes('date') || t.includes('time')) return 'date';
+    if (
+        t.includes('int') ||
+        t.includes('num') ||
+        t.includes('double') ||
+        t.includes('float') ||
+        t.includes('decimal') ||
+        t.includes('curren') ||
+        t.includes('money') ||
+        t.includes('real')
+    ) {
+        return 'number';
+    }
+    return 'string';
+}
+
+/** Formats a preview cell for display without turning falsy values into blanks. */
+function formatPreviewValue(value: any): string {
+    if (value === null || value === undefined) return '';
+    if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+    if (typeof value === 'object') {
+        try {
+            return JSON.stringify(value);
+        } catch {
+            return String(value);
+        }
+    }
+    return String(value);
+}
+
+/** Typed value control that never loses `false`, `0` or empty values. */
+function TypedValueInput({
+    type,
+    value,
+    onChange,
+    placeholder,
+    className = 'h-8 text-xs bg-white',
+}: {
+    type: SimpleFieldType;
+    value: any;
+    onChange: (next: any) => void;
+    placeholder?: string;
+    className?: string;
+}) {
+    if (type === 'boolean') {
+        const current = value === true || value === 'true' ? 'true' : value === false || value === 'false' ? 'false' : '';
+        return (
+            <Select value={current} onValueChange={(v) => onChange(v === 'true')}>
+                <SelectTrigger className={className}>
+                    <SelectValue placeholder="Select" />
+                </SelectTrigger>
+                <SelectContent>
+                    <SelectItem value="true">True</SelectItem>
+                    <SelectItem value="false">False</SelectItem>
+                </SelectContent>
+            </Select>
+        );
+    }
+
+    const inputType = type === 'date' ? 'date' : type === 'number' ? 'number' : 'text';
+    return (
+        <Input
+            type={inputType}
+            value={value ?? ''}
+            placeholder={placeholder}
+            onChange={(e) => {
+                const raw = e.target.value;
+                if (type === 'number') {
+                    onChange(raw === '' ? '' : Number(raw));
+                } else {
+                    onChange(raw);
+                }
+            }}
+            className={className}
+        />
+    );
 }
 
 /** Normalises the BE `rendered` payload into a list of printable pages. */
@@ -77,8 +172,73 @@ function resolveRenderedElementText(el: any): string {
             : `[${el.expression?.name || 'EXPR'}(${el.expression?.args?.[0]?.field || ''})]`;
     }
     if (el.type === 'text') return el.text || '';
-    if (el.type === 'table') return el.value != null ? String(el.value) : 'Table Data';
+    // Tables and images are rendered as real content, not as text placeholders.
+    if (el.type === 'table' || el.type === 'image') return '';
     return el.text || '';
+}
+
+/**
+ * Renders a table element from the backend's resolved columns/rows. Removes the
+ * generic "Table Data" placeholder and shows the real headings and cell values,
+ * respecting returned column order, widths and alignment.
+ */
+function RenderedTable({ el }: { el: any }) {
+    const columns: any[] = Array.isArray(el?.columns) ? el.columns : [];
+    const rows: any[] = Array.isArray(el?.rows)
+        ? el.rows
+        : Array.isArray(el?.data)
+          ? el.data
+          : Array.isArray(el?.value)
+            ? el.value
+            : [];
+    if (columns.length === 0) return null;
+
+    const readCell = (row: any, col: any): any => {
+        if (!row || typeof row !== 'object') return row;
+        const key = col.field || col.key || col.id;
+        if (key && key in row) return row[key];
+        if (col.key && row[col.key] !== undefined) return row[col.key];
+        return undefined;
+    };
+
+    // Relative column widths so the returned order/widths are respected within the table.
+    const totalWeight = columns.reduce((sum, c) => sum + (Number(c?.width) || 1), 0) || 1;
+
+    return (
+        <table className="w-full border-collapse text-[10px] table-fixed">
+            <thead>
+                <tr>
+                    {columns.map((col, idx) => (
+                        <th
+                            key={col.id || col.key || idx}
+                            className="border border-neutral-400 px-1 py-0.5 font-semibold text-left"
+                            style={{
+                                textAlign: col.style?.alignment || col.alignment || 'left',
+                                width: `${((Number(col.width) || 1) / totalWeight) * 100}%`,
+                            }}
+                        >
+                            {col.header ?? col.label ?? col.id}
+                        </th>
+                    ))}
+                </tr>
+            </thead>
+            <tbody>
+                {rows.map((row, rIdx) => (
+                    <tr key={rIdx}>
+                        {columns.map((col, cIdx) => (
+                            <td
+                                key={col.id || col.key || cIdx}
+                                className="border border-neutral-300 px-1 py-0.5"
+                                style={{ textAlign: col.style?.alignment || col.alignment || 'left' }}
+                            >
+                                {formatPreviewValue(readCell(row, col))}
+                            </td>
+                        ))}
+                    </tr>
+                ))}
+            </tbody>
+        </table>
+    );
 }
 
 const PRINT_ZOOM = 80;
@@ -92,6 +252,7 @@ function PrintPreviewPane({ result }: { result: ReportExecutionResult | null }) 
     const pages = React.useMemo(() => normalizeRenderedPages(result), [result]);
     const pageConfig = result?.definition?.page;
     const dims = React.useMemo(() => getPageDimensionsMm(pageConfig), [pageConfig]);
+    const margins = React.useMemo(() => getPageMargins(pageConfig), [pageConfig]);
 
     if (pages.length === 0) {
         return (
@@ -108,10 +269,10 @@ function PrintPreviewPane({ result }: { result: ReportExecutionResult | null }) 
     const pageWidthPx = mmToPx(dims.width, PRINT_ZOOM);
     const pageHeightPx = mmToPx(dims.height, PRINT_ZOOM);
     const marginPx = {
-        top: mmToPx(pageConfig?.margins?.top ?? 10, PRINT_ZOOM),
-        right: mmToPx(pageConfig?.margins?.right ?? 10, PRINT_ZOOM),
-        bottom: mmToPx(pageConfig?.margins?.bottom ?? 10, PRINT_ZOOM),
-        left: mmToPx(pageConfig?.margins?.left ?? 10, PRINT_ZOOM),
+        top: mmToPx(margins.top, PRINT_ZOOM),
+        right: mmToPx(margins.right, PRINT_ZOOM),
+        bottom: mmToPx(margins.bottom, PRINT_ZOOM),
+        left: mmToPx(margins.left, PRINT_ZOOM),
     };
 
     return (
@@ -149,29 +310,61 @@ function PrintPreviewPane({ result }: { result: ReportExecutionResult | null }) 
                                         style={{ height: bandHeightPx }}
                                     >
                                         {elements.map((el, elIdx) => {
+                                            const commonStyle: React.CSSProperties = {
+                                                left: mmToPx(el?.x ?? 0, PRINT_ZOOM),
+                                                top: mmToPx(el?.y ?? 0, PRINT_ZOOM),
+                                                width: mmToPx(el?.width ?? 60, PRINT_ZOOM),
+                                                height: mmToPx(el?.height ?? 7, PRINT_ZOOM),
+                                                fontSize: ((el?.fontSize || 10) * PRINT_ZOOM) / 100,
+                                                fontWeight: el?.bold ? 'bold' : 'normal',
+                                                fontStyle: el?.italic ? 'italic' : 'normal',
+                                                justifyContent:
+                                                    el?.alignment === 'center'
+                                                        ? 'center'
+                                                        : el?.alignment === 'right'
+                                                          ? 'flex-end'
+                                                          : 'flex-start',
+                                                textAlign: el?.alignment || 'left',
+                                                border: el?.border ? '1px solid #171717' : undefined,
+                                            };
+
+                                            if (el?.type === 'image') {
+                                                const src = el?.src || el?.imageData;
+                                                if (!src) return null;
+                                                return (
+                                                    <div
+                                                        key={el?.id || elIdx}
+                                                        className="absolute overflow-hidden"
+                                                        style={commonStyle}
+                                                    >
+                                                        <img
+                                                            src={src}
+                                                            alt="Report image"
+                                                            className="w-full h-full object-contain"
+                                                        />
+                                                    </div>
+                                                );
+                                            }
+
+                                            if (el?.type === 'table') {
+                                                return (
+                                                    <div
+                                                        key={el?.id || elIdx}
+                                                        className="absolute overflow-hidden"
+                                                        style={commonStyle}
+                                                    >
+                                                        <RenderedTable el={el} />
+                                                    </div>
+                                                );
+                                            }
+
                                             const text = resolveRenderedElementText(el);
                                             if (!text) return null;
                                             return (
                                                 <div
                                                     key={el?.id || elIdx}
                                                     className="absolute flex items-center overflow-hidden"
-                                                    style={{
-                                                        left: mmToPx(el?.x ?? 0, PRINT_ZOOM),
-                                                        top: mmToPx(el?.y ?? 0, PRINT_ZOOM),
-                                                        width: mmToPx(el?.width ?? 60, PRINT_ZOOM),
-                                                        height: mmToPx(el?.height ?? 7, PRINT_ZOOM),
-                                                        fontSize: ((el?.fontSize || 10) * PRINT_ZOOM) / 100,
-                                                        fontWeight: el?.bold ? 'bold' : 'normal',
-                                                        fontStyle: el?.italic ? 'italic' : 'normal',
-                                                        justifyContent:
-                                                            el?.alignment === 'center'
-                                                                ? 'center'
-                                                                : el?.alignment === 'right'
-                                                                  ? 'flex-end'
-                                                                  : 'flex-start',
-                                                        textAlign: el?.alignment || 'left',
-                                                        border: el?.border ? '1px solid #171717' : undefined,
-                                                    }}
+                                                    style={commonStyle}
                                                 >
                                                     <span className="px-1 truncate w-full">{text}</span>
                                                 </div>
@@ -196,6 +389,7 @@ export function ReportPreviewDialog({
     mode,
     definitionJson,
     canExport = true,
+    dataSourceFields,
 }: ReportPreviewDialogProps) {
     const designerPreviewMutation = useDesignerPreview();
     const draftPreviewMutation = usePreviewReportTemplate();
@@ -210,6 +404,9 @@ export function ReportPreviewDialog({
     const [result, setResult] = React.useState<ReportExecutionResult | null>(null);
     const [error, setError] = React.useState<string | null>(null);
     const [isExporting, setIsExporting] = React.useState(false);
+    // Signature of the definition that produced the current result, so edits can be
+    // flagged as stale instead of being presented as the current preview.
+    const [previewSignature, setPreviewSignature] = React.useState<string | null>(null);
 
     // Declared parameters / filters for the runtime inputs. Prefer the live canvas
     // definition, then fall back to the definition returned with the last execution.
@@ -221,13 +418,31 @@ export function ReportPreviewDialog({
         return definitionJson?.filters ?? result?.definition?.filters ?? [];
     }, [definitionJson, result]);
 
+    const activeDefinition = definitionJson ?? result?.definition;
+
+    // Resolve a `binding.fieldId` reference to its backend field metadata so filter
+    // inputs use the correct control (number/boolean/date/text).
+    const resolveFilterField = React.useCallback(
+        (fieldRef: string): ReportField | undefined => {
+            if (!fieldRef) return undefined;
+            const dotIndex = fieldRef.indexOf('.');
+            const bindingId = dotIndex === -1 ? fieldRef : fieldRef.slice(0, dotIndex);
+            const fieldId = dotIndex === -1 ? '' : fieldRef.slice(dotIndex + 1);
+            const ds = activeDefinition?.dataSources?.find((d) => d.id === bindingId);
+            const sourceId = ds?.sourceId;
+            if (!sourceId) return undefined;
+            return (dataSourceFields?.[sourceId] || []).find((f) => f.id === fieldId);
+        },
+        [activeDefinition, dataSourceFields],
+    );
+
     const buildInitialParams = React.useCallback((params: ReportParameter[]): Record<string, any> => {
         const initial: Record<string, any> = {};
         for (const param of params) {
             if (param.defaultValue !== undefined && param.defaultValue !== null) {
                 initial[param.id] = param.defaultValue;
             } else if (param.type === 'number') {
-                initial[param.id] = 0;
+                initial[param.id] = '';
             } else if (param.type === 'boolean') {
                 initial[param.id] = false;
             } else {
@@ -258,6 +473,7 @@ export function ReportPreviewDialog({
                     offset: currentOffset,
                 });
                 setResult(res.data ?? (res as any));
+                setPreviewSignature(JSON.stringify(definitionJson));
             } else if (mode === 'DRAFT_PREVIEW') {
                 if (!templateId) return;
                 const res = await draftPreviewMutation.mutateAsync({
@@ -269,6 +485,7 @@ export function ReportPreviewDialog({
                     offset: currentOffset,
                 });
                 setResult(res.data ?? (res as any));
+                setPreviewSignature(null);
             } else {
                 if (!templateId) return;
                 const res = await publishedRunMutation.mutateAsync({
@@ -279,19 +496,30 @@ export function ReportPreviewDialog({
                     offset: currentOffset,
                 });
                 setResult(res.data ?? (res as any));
+                setPreviewSignature(null);
             }
         } catch (error: any) {
             const status = error?.response?.status;
+            const serverMessage = error?.response?.data?.message || error?.response?.data?.error;
             let message: string;
-            if (status === 409) {
-                message = 'Publish required: No published version exists for this report yet.';
+            if (status === 400) {
+                message = serverMessage || 'The report definition or filter values are invalid.';
+            } else if (status === 403) {
+                message = serverMessage || 'You do not have permission to run this report.';
+            } else if (status === 409) {
+                message =
+                    serverMessage ||
+                    'Publish required: no published revision exists for this report yet.';
             } else if (status === 422) {
-                message = error?.response?.data?.message || 'Report query or relationship exceeds limits.';
+                message =
+                    serverMessage ||
+                    'The layout or relationship exceeds the supported limits. Adjust the design and try again.';
             } else {
-                message = error?.response?.data?.message || error.message || 'Failed to execute report.';
+                message = serverMessage || error.message || 'Failed to execute report.';
             }
             // A failed request must never render as "No data returned".
             setError(message);
+            setResult(null);
             toast.error(message);
         }
     };
@@ -308,11 +536,11 @@ export function ReportPreviewDialog({
             setFilterOverrides({});
             setResult(null);
             setError(null);
+            setPreviewSignature(null);
             setViewMode('data');
             executeRun(0, limit, { parameters: initialParams, filters: {} });
         }
         prevOpenRef.current = open;
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open]);
 
     // Seed any parameter inputs the backend declares once the first execution returns
@@ -339,42 +567,51 @@ export function ReportPreviewDialog({
         draftPreviewMutation.isPending ||
         publishedRunMutation.isPending;
 
-    const rows = React.useMemo(() => {
+    // ---- Data Preview projection ----
+    // Build the grid strictly from the backend's explicit `dataPreview.columns`/`rows`.
+    // Never derive columns from source metadata, and never merge an older preview.
+    const previewColumns = React.useMemo<ReportPreviewColumn[]>(() => {
+        const explicit = result?.dataPreview?.columns;
+        if (Array.isArray(explicit)) {
+            return explicit.map((col) => {
+                const key = col?.key ?? String(col);
+                return {
+                    ...(col && typeof col === 'object' ? col : {}),
+                    key,
+                    label: col?.label ?? key,
+                    field: col?.field,
+                };
+            });
+        }
+        // Legacy fallback: derive columns from the returned rows only (never metadata).
+        const first = result?.rows?.[0];
+        if (first && typeof first === 'object') {
+            return Object.keys(first).map((key) => ({ key, label: key, field: key }));
+        }
+        return [];
+    }, [result]);
+
+    const previewRows = React.useMemo<Record<string, any>[]>(() => {
+        if (Array.isArray(result?.dataPreview?.rows)) return result!.dataPreview!.rows;
         return result?.rows ?? [];
     }, [result]);
 
-    const columns = React.useMemo(() => {
-        if (!rows.length) return [];
-        // Flatten nested keys if any, or use top level keys
-        const first = rows[0];
-        const cols: string[] = [];
-        for (const [key, val] of Object.entries(first)) {
-            if (val && typeof val === 'object' && !Array.isArray(val)) {
-                for (const subKey of Object.keys(val)) {
-                    cols.push(`${key}.${subKey}`);
-                }
-            } else {
-                cols.push(key);
-            }
-        }
-        return cols;
-    }, [rows]);
-
-    const getCellValue = (row: any, colPath: string) => {
-        if (!row) return '—';
-        if (colPath.includes('.')) {
-            const [parent, child] = colPath.split('.');
-            return row[parent]?.[child] ?? '—';
-        }
-        const val = row[colPath];
-        if (val === null || val === undefined) return '—';
-        if (typeof val === 'boolean') return val ? 'Yes' : 'No';
-        if (typeof val === 'object') return JSON.stringify(val);
-        return String(val);
+    // Read the value with the exact binding key. Calculated keys (e.g.
+    // `expression:amount`, `table:pricingTable:total`) are treated as flat keys, not
+    // nested paths, so we must not split on "." for them.
+    const getCellValue = (row: Record<string, any>, key: string): string => {
+        if (!row) return '';
+        return formatPreviewValue(row[key]);
     };
 
-    const totalRows = result?.pagination?.totalRows ?? rows.length;
-    const hasMore = result?.pagination?.hasMore ?? (offset + limit < totalRows);
+    const totalRows = result?.pagination?.totalRows ?? previewRows.length;
+    const hasMore = result?.pagination?.hasMore ?? offset + limit < totalRows;
+    const isStale =
+        mode === 'DESIGNER_PREVIEW' &&
+        !!result &&
+        !!definitionJson &&
+        previewSignature !== null &&
+        previewSignature !== JSON.stringify(definitionJson);
 
     // Any parameter / filter change invalidates the current page window, so reset to page 1.
     const handleParameterChange = (id: string, value: any) => {
@@ -473,7 +710,7 @@ export function ReportPreviewDialog({
                     </div>
                     <DialogDescription>
                         {mode === 'PUBLISHED_RUN'
-                            ? 'Running against published report definition with runtime parameters.'
+                            ? 'Running against the published report definition with runtime parameters.'
                             : 'Previewing layout, expressions, totals and pagination.'}
                     </DialogDescription>
                 </DialogHeader>
@@ -492,37 +729,110 @@ export function ReportPreviewDialog({
                                         {param.id}
                                         {param.required && <span className="text-red-500 ml-0.5">*</span>}
                                     </Label>
-                                    <Input
-                                        className="h-8 text-xs bg-white"
+                                    <TypedValueInput
+                                        type={normalizeFieldType(param.type)}
+                                        value={parameterValues[param.id]}
+                                        onChange={(next) => handleParameterChange(param.id, next)}
                                         placeholder={`Enter ${param.id}`}
-                                        value={parameterValues[param.id] ?? ''}
-                                        onChange={(e) => handleParameterChange(param.id, e.target.value)}
                                     />
                                 </div>
                             ))}
-                            {declaredFilters.map((filt) => (
-                                <div key={filt.id} className="space-y-1">
-                                    <Label className="text-xs text-neutral-600 truncate block" title={filt.field}>
-                                        {filt.field} ({filt.operator})
-                                    </Label>
-                                    <Input
-                                        className="h-8 text-xs bg-white"
-                                        placeholder="Filter value"
-                                        value={filterOverrides[filt.id] ?? ''}
-                                        onChange={(e) => handleFilterChange(filt.id, e.target.value)}
-                                    />
-                                </div>
-                            ))}
+                            {declaredFilters.map((filt) => {
+                                const op = String(filt.operator || '').toUpperCase();
+                                const isNullOp = op === 'IS_NULL' || op === 'IS_NOT_NULL';
+                                const isListOp = op === 'IN' || op === 'NOT_IN';
+                                const isBetweenOp = op === 'BETWEEN';
+                                const meta = resolveFilterField(filt.field);
+                                const fieldType = normalizeFieldType(meta?.type);
+                                const currentValue = filterOverrides[filt.id];
+
+                                return (
+                                    <div key={filt.id} className="space-y-1">
+                                        <Label
+                                            className="text-xs text-neutral-600 truncate block"
+                                            title={`${filt.field} ${op}`}
+                                        >
+                                            {filt.field} ({op})
+                                        </Label>
+                                        {isNullOp ? (
+                                            <p className="text-[10px] text-neutral-400 pt-1.5">
+                                                No value required
+                                            </p>
+                                        ) : isBetweenOp ? (
+                                            <div className="flex items-center gap-1">
+                                                <TypedValueInput
+                                                    type={fieldType}
+                                                    value={Array.isArray(currentValue) ? currentValue[0] : ''}
+                                                    onChange={(next) =>
+                                                        handleFilterChange(filt.id, [
+                                                            next,
+                                                            Array.isArray(currentValue) ? currentValue[1] : '',
+                                                        ])
+                                                    }
+                                                />
+                                                <span className="text-[10px] text-neutral-400">to</span>
+                                                <TypedValueInput
+                                                    type={fieldType}
+                                                    value={Array.isArray(currentValue) ? currentValue[1] : ''}
+                                                    onChange={(next) =>
+                                                        handleFilterChange(filt.id, [
+                                                            Array.isArray(currentValue) ? currentValue[0] : '',
+                                                            next,
+                                                        ])
+                                                    }
+                                                />
+                                            </div>
+                                        ) : isListOp ? (
+                                            <TypedValueInput
+                                                type={fieldType}
+                                                value={Array.isArray(currentValue) ? currentValue.join(',') : ''}
+                                                onChange={(next) =>
+                                                    handleFilterChange(
+                                                        filt.id,
+                                                        String(next)
+                                                            .split(',')
+                                                            .map((s) => s.trim())
+                                                            .filter((s) => s !== '')
+                                                            .map((s) =>
+                                                                fieldType === 'number' ? Number(s) : s,
+                                                            ),
+                                                    )
+                                                }
+                                                placeholder="A,B,C"
+                                            />
+                                        ) : (
+                                            <TypedValueInput
+                                                type={fieldType}
+                                                value={currentValue}
+                                                onChange={(next) => handleFilterChange(filt.id, next)}
+                                                placeholder="Filter value"
+                                            />
+                                        )}
+                                    </div>
+                                );
+                            })}
                         </div>
-                        <div className="flex justify-end pt-1">
+                        <div className="flex items-center justify-end gap-2 pt-1">
+                            {isStale && (
+                                <span className="text-[11px] text-amber-700 flex items-center gap-1">
+                                    <AlertCircle className="h-3 w-3" />
+                                    Design changed since this preview
+                                </span>
+                            )}
                             <Button
                                 size="sm"
                                 className="h-7 text-xs bg-blue-600 hover:bg-blue-700 text-white"
                                 onClick={() => executeRun(0, limit)}
                                 disabled={isRunning}
                             >
-                                <Play className="h-3 w-3 mr-1" />
-                                {isRunning ? 'Executing…' : 'Apply & Run'}
+                                {isRunning ? (
+                                    <Loader2 className="h-3 w-3 mr-1 animate-spin" />
+                                ) : isStale ? (
+                                    <RefreshCw className="h-3 w-3 mr-1" />
+                                ) : (
+                                    <Play className="h-3 w-3 mr-1" />
+                                )}
+                                {isRunning ? 'Executing…' : isStale ? 'Refresh Preview' : 'Apply & Run'}
                             </Button>
                         </div>
                     </div>
@@ -567,12 +877,11 @@ export function ReportPreviewDialog({
                                         Retry
                                     </Button>
                                 </div>
-                            ) : rows.length === 0 ? (
+                            ) : previewColumns.length === 0 ? (
                                 <div className="flex flex-col items-center justify-center h-full p-8 text-center text-neutral-500 text-sm">
-                                    <p className="font-medium text-neutral-700">No matching records</p>
+                                    <p className="font-medium text-neutral-700">No data columns selected</p>
                                     <p className="text-xs text-neutral-400 mt-1">
-                                        Check parameters or filters, or verify that the selected data source contains
-                                        records.
+                                        Add fields to the report design, then run the preview again.
                                     </p>
                                 </div>
                             ) : (
@@ -580,32 +889,44 @@ export function ReportPreviewDialog({
                                     <TableHeader className="bg-neutral-100 sticky top-0 z-10">
                                         <TableRow>
                                             <TableHead className="w-12 text-center text-xs">#</TableHead>
-                                            {columns.map((col) => (
+                                            {previewColumns.map((col) => (
                                                 <TableHead
-                                                    key={col}
+                                                    key={col.key}
                                                     className="text-xs font-semibold whitespace-nowrap"
+                                                    title={col.field || col.key}
                                                 >
-                                                    {col}
+                                                    {col.label || col.key}
                                                 </TableHead>
                                             ))}
                                         </TableRow>
                                     </TableHeader>
                                     <TableBody>
-                                        {rows.map((row, idx) => (
-                                            <TableRow key={idx} className="hover:bg-neutral-50">
-                                                <TableCell className="text-center text-xs text-neutral-400">
-                                                    {offset + idx + 1}
+                                        {previewRows.length === 0 ? (
+                                            <TableRow>
+                                                <TableCell
+                                                    colSpan={previewColumns.length + 1}
+                                                    className="text-center text-xs text-neutral-500 py-6"
+                                                >
+                                                    No matching rows
                                                 </TableCell>
-                                                {columns.map((col) => (
-                                                    <TableCell
-                                                        key={col}
-                                                        className="text-xs text-neutral-800 whitespace-nowrap"
-                                                    >
-                                                        {getCellValue(row, col)}
-                                                    </TableCell>
-                                                ))}
                                             </TableRow>
-                                        ))}
+                                        ) : (
+                                            previewRows.map((row, idx) => (
+                                                <TableRow key={idx} className="hover:bg-neutral-50">
+                                                    <TableCell className="text-center text-xs text-neutral-400">
+                                                        {offset + idx + 1}
+                                                    </TableCell>
+                                                    {previewColumns.map((col) => (
+                                                        <TableCell
+                                                            key={col.key}
+                                                            className="text-xs text-neutral-800 whitespace-nowrap"
+                                                        >
+                                                            {getCellValue(row, col.key)}
+                                                        </TableCell>
+                                                    ))}
+                                                </TableRow>
+                                            ))
+                                        )}
                                     </TableBody>
                                 </Table>
                             )}
@@ -646,35 +967,43 @@ export function ReportPreviewDialog({
 
                 {/* Pagination & Export Bar */}
                 <div className="flex items-center justify-between mt-2 pt-2 border-t">
-                    <div className="flex items-center gap-3 text-xs text-neutral-500">
-                        <span>
-                            Total: <strong className="text-neutral-800">{totalRows}</strong> rows
-                        </span>
-                        {totalRows > 0 && (
+                    <div className="flex flex-col gap-1 text-xs text-neutral-500">
+                        <div className="flex items-center gap-3">
                             <span>
-                                Showing {offset + 1} – {Math.min(offset + limit, totalRows)}
+                                Total: <strong className="text-neutral-800">{totalRows}</strong> rows
+                            </span>
+                            {totalRows > 0 && (
+                                <span>
+                                    Showing {offset + 1} – {Math.min(offset + limit, totalRows)}
+                                </span>
+                            )}
+                            <div className="flex items-center gap-1 ml-2">
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="h-7 w-7 p-0"
+                                    onClick={handlePrevPage}
+                                    disabled={offset === 0 || isRunning}
+                                >
+                                    <ChevronLeft className="h-4 w-4" />
+                                </Button>
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="h-7 w-7 p-0"
+                                    onClick={handleNextPage}
+                                    disabled={!hasMore || isRunning}
+                                >
+                                    <ChevronRight className="h-4 w-4" />
+                                </Button>
+                            </div>
+                        </div>
+                        {totalRows > 0 && (
+                            <span className="text-[11px] text-neutral-400">
+                                Previewing rows {offset + 1}–{Math.min(offset + limit, totalRows)} of {totalRows}.
+                                Export includes all {totalRows} matching rows.
                             </span>
                         )}
-                        <div className="flex items-center gap-1 ml-2">
-                            <Button
-                                size="sm"
-                                variant="outline"
-                                className="h-7 w-7 p-0"
-                                onClick={handlePrevPage}
-                                disabled={offset === 0 || isRunning}
-                            >
-                                <ChevronLeft className="h-4 w-4" />
-                            </Button>
-                            <Button
-                                size="sm"
-                                variant="outline"
-                                className="h-7 w-7 p-0"
-                                onClick={handleNextPage}
-                                disabled={!hasMore || isRunning}
-                            >
-                                <ChevronRight className="h-4 w-4" />
-                            </Button>
-                        </div>
                     </div>
 
                     <div className="flex items-center gap-2">

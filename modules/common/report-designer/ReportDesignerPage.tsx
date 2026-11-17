@@ -49,6 +49,10 @@ interface ReportDesignerPageProps {
  */
 function validateDefinitionForSave(definition: ReportDefinition): string | null {
     for (const band of definition.bands) {
+        // Group header/footer bands must identify which declared group they render.
+        if ((band.type === 'groupHeader' || band.type === 'groupFooter') && !band.groupField) {
+            return `Band "${band.id}" is a ${band.type} but has no group field selected.`;
+        }
         for (const el of band.elements) {
             if (el.type !== 'expression') continue;
             const expr = el.expression;
@@ -76,14 +80,27 @@ function validateDefinitionForSave(definition: ReportDefinition): string | null 
         }
         if (isNullOp) continue;
         const value: any = filter.value;
-        const isBound = !!value && (!!value.parameter || (value.literal !== undefined && value.literal !== null && value.literal !== ''));
-        if (!isBound) {
+        // A parameter reference `{ parameter: 'id' }` is always valid.
+        const isParameterRef =
+            !!value &&
+            typeof value === 'object' &&
+            !Array.isArray(value) &&
+            typeof value.parameter === 'string';
+        if (isParameterRef) continue;
+        // Otherwise the value is a direct literal. Only a missing value is invalid, so
+        // `false`, `0` and empty arrays are all preserved rather than rejected.
+        if (value === undefined || value === null || value === '') {
             return `Filter on "${filter.field}" requires a value.`;
         }
-        if (op === 'BETWEEN' && (!Array.isArray(value.literal) || value.literal.length < 2)) {
+        if (
+            op === 'BETWEEN' &&
+            (!Array.isArray(value) ||
+                value.length < 2 ||
+                value.some((v) => v === undefined || v === null || v === ''))
+        ) {
             return `Filter on "${filter.field}" with BETWEEN requires two values.`;
         }
-        if ((op === 'IN' || op === 'NOT_IN') && (!Array.isArray(value.literal) || value.literal.length === 0)) {
+        if ((op === 'IN' || op === 'NOT_IN') && (!Array.isArray(value) || value.length === 0)) {
             return `Filter on "${filter.field}" with ${op} requires at least one value.`;
         }
     }
@@ -142,6 +159,14 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
     const [versionsOpen, setVersionsOpen] = React.useState(false);
     const [publishConfirmOpen, setPublishConfirmOpen] = React.useState(false);
     const [conflictModalOpen, setConflictModalOpen] = React.useState(false);
+
+    // Pending-state flags so duplicate Save/Publish/Export requests are blocked.
+    const [isExporting, setIsExporting] = React.useState(false);
+
+    // Collapsible side panels. Toggling only hides the panels; the definition, selection
+    // and unsaved changes are preserved (and a window resize never resets them).
+    const [leftPanelOpen, setLeftPanelOpen] = React.useState(true);
+    const [rightPanelOpen, setRightPanelOpen] = React.useState(true);
 
     // Unsaved-change tracking. `isDirtyRef` mirrors `isDirty` for use inside event
     // listeners that must not re-subscribe on every keystroke.
@@ -227,20 +252,35 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
         [definition?.dataSources],
     );
 
-    React.useEffect(() => {
-        const sources = definition?.dataSources || [];
-        sources.forEach((ds) => {
-            if (!ds.sourceId) return;
-            getReportDataSourceFn(ds.sourceId)
-                .then((resp) => {
-                    setDataSourceFields((prev) => ({
-                        ...prev,
-                        [ds.sourceId]: resp.data?.fields || [],
-                    }));
-                })
-                .catch(() => {});
+    // Keep the latest definition reachable from the (stable) metadata loader without
+    // re-creating the callback on every keystroke.
+    const definitionRef = React.useRef(definition);
+    definitionRef.current = definition;
+
+    const loadDataSourceFields = React.useCallback(async () => {
+        const sources = definitionRef.current?.dataSources || [];
+        const results = await Promise.allSettled(
+            sources
+                .filter((ds) => !!ds.sourceId)
+                .map(async (ds) => {
+                    const resp = await getReportDataSourceFn(ds.sourceId);
+                    return { sourceId: ds.sourceId, fields: resp.data?.fields || [] };
+                }),
+        );
+        setDataSourceFields((prev) => {
+            const next = { ...prev };
+            for (const result of results) {
+                if (result.status === 'fulfilled') {
+                    next[result.value.sourceId] = result.value.fields;
+                }
+            }
+            return next;
         });
-    }, [dataSourceSignature]);
+    }, []);
+
+    React.useEffect(() => {
+        loadDataSourceFields();
+    }, [dataSourceSignature, loadDataSourceFields]);
 
     // Definition updater with history record
     const updateDefinitionWithHistory = React.useCallback(
@@ -346,17 +386,26 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
             setPublishConfirmOpen(false);
             refetch();
         } catch (error: any) {
-            if (error?.response?.status === 409) {
+            const status = error?.response?.status;
+            const serverMessage = error?.response?.data?.message || error?.response?.data?.error;
+            if (status === 409) {
                 setConflictModalOpen(true);
+            } else if (status === 403) {
+                toast.error(serverMessage || 'You do not have permission to publish this report.');
+            } else if (status === 422) {
+                toast.error(serverMessage || 'This revision cannot be published (invalid layout or limits exceeded).');
+            } else if (status === 400) {
+                toast.error(serverMessage || 'The revision is not valid and cannot be published.');
             } else {
-                toast.error(error?.response?.data?.message || error.message || 'Failed to publish.');
+                toast.error(serverMessage || error.message || 'Failed to publish.');
             }
         }
     };
 
     // Export the exact unsaved canvas so the file always matches what is on screen.
     const handleExport = async (format: ExportFormat) => {
-        if (!definition) return;
+        if (!definition || isExporting) return;
+        setIsExporting(true);
         try {
             await downloadDesignerExport({
                 definitionJson: definition,
@@ -366,6 +415,8 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
             toast.success(`Exported current design as ${format.toUpperCase()}`);
         } catch {
             // Handled inside downloadDesignerExport
+        } finally {
+            setIsExporting(false);
         }
     };
 
@@ -617,14 +668,27 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
         );
     }
 
+    // Prefer the explicit revision summaries the backend returns. A null
+    // `publishedVersionSummary` means nothing has been published yet.
+    const currentSummary = templateData?.currentVersionSummary;
+    const publishedSummary = templateData?.publishedVersionSummary;
+
     const isPublished =
-        Boolean(templateData?.publishedVersionId || templateData?.publishedVersion) &&
-        templateData?.status !== 'ARCHIVED';
+        Boolean(
+            publishedSummary ||
+                templateData?.publishedVersionId ||
+                templateData?.publishedVersion,
+        ) && templateData?.status !== 'ARCHIVED';
 
     const currentRevision =
-        templateData?.currentVersion?.version ?? templateData?.currentRevision ?? 1;
+        currentSummary?.version ??
+        templateData?.currentVersion?.version ??
+        templateData?.currentRevision ??
+        1;
     const publishedRevision =
-        templateData?.publishedVersion?.version ?? templateData?.publishedRevision;
+        publishedSummary?.version ??
+        templateData?.publishedVersion?.version ??
+        templateData?.publishedRevision;
 
     return (
         <div className="flex flex-col h-screen w-full overflow-hidden bg-neutral-100">
@@ -637,6 +701,8 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
                 currentRevision={currentRevision}
                 publishedRevision={publishedRevision}
                 isSaving={updateMutation.isPending}
+                isPublishing={publishMutation.isPending}
+                isExporting={isExporting}
                 hasUnsavedChanges={isDirty}
                 onBack={() => requestLeave('/report-designer')}
                 onSaveDraft={handleSaveDraft}
@@ -656,33 +722,41 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
                 canUpdate={permissions.canUpdate}
                 canPublish={permissions.canPublish}
                 canExport={permissions.canExport}
+                leftPanelOpen={leftPanelOpen}
+                rightPanelOpen={rightPanelOpen}
+                onToggleLeftPanel={() => setLeftPanelOpen((v) => !v)}
+                onToggleRightPanel={() => setRightPanelOpen((v) => !v)}
             />
 
             {/* Three-Panel Body */}
             <div className="flex flex-1 overflow-hidden">
                 {/* Left Panel: Data & Fields Explorer */}
-                <div className="w-72 shrink-0 h-full overflow-hidden">
-                    <DataTreePanel
-                        definition={definition}
-                        onChangeDefinition={updateDefinitionWithHistory}
-                        filterOperators={capabilitiesQuery.data?.filterOperators}
-                        controlledFunctions={capabilitiesQuery.data?.controlledFunctions}
-                        onAddFieldToCanvas={(fullFieldId, label) => {
-                            const targetBand =
-                                definition.bands.find((b) => b.id === selectedBandId) ||
-                                definition.bands.find((b) => b.type === 'masterData') ||
-                                definition.bands[0];
-                            if (targetBand) {
-                                handleAddElementToBand(targetBand.id, 'field', {
-                                    field: fullFieldId,
-                                    width: 70,
-                                    height: 7,
-                                    wordWrap: true,
-                                });
-                            }
-                        }}
-                    />
-                </div>
+                {leftPanelOpen && (
+                    <div className="w-72 shrink-0 h-full overflow-hidden border-r border-neutral-200">
+                        <DataTreePanel
+                            definition={definition}
+                            onChangeDefinition={updateDefinitionWithHistory}
+                            filterOperators={capabilitiesQuery.data?.filterOperators}
+                            controlledFunctions={capabilitiesQuery.data?.controlledFunctions}
+                            dataSourceFields={dataSourceFields}
+                            onRefreshMetadata={loadDataSourceFields}
+                            onAddFieldToCanvas={(fullFieldId, label) => {
+                                const targetBand =
+                                    definition.bands.find((b) => b.id === selectedBandId) ||
+                                    definition.bands.find((b) => b.type === 'masterData') ||
+                                    definition.bands[0];
+                                if (targetBand) {
+                                    handleAddElementToBand(targetBand.id, 'field', {
+                                        field: fullFieldId,
+                                        width: 70,
+                                        height: 7,
+                                        wordWrap: true,
+                                    });
+                                }
+                            }}
+                        />
+                    </div>
+                )}
 
                 {/* Centre Canvas */}
                 <ReportCanvas
@@ -709,20 +783,22 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
                 />
 
                 {/* Right Panel: Properties Inspector */}
-                <div className="w-80 shrink-0 h-full overflow-hidden">
-                    <ObjectInspectorPanel
-                        definition={definition}
-                        selectedBandId={selectedBandId}
-                        selectedElementId={selectedElementId}
-                        onUpdateElement={handleUpdateElement}
-                        onDeleteElement={handleDeleteElement}
-                        onUpdateBand={handleUpdateBand}
-                        onDeleteBand={handleDeleteBand}
-                        onUpdatePage={handleUpdatePage}
-                        controlledFunctions={capabilitiesQuery.data?.controlledFunctions}
-                        dataSourceFields={dataSourceFields}
-                    />
-                </div>
+                {rightPanelOpen && (
+                    <div className="w-80 shrink-0 h-full overflow-hidden border-l border-neutral-200">
+                        <ObjectInspectorPanel
+                            definition={definition}
+                            selectedBandId={selectedBandId}
+                            selectedElementId={selectedElementId}
+                            onUpdateElement={handleUpdateElement}
+                            onDeleteElement={handleDeleteElement}
+                            onUpdateBand={handleUpdateBand}
+                            onDeleteBand={handleDeleteBand}
+                            onUpdatePage={handleUpdatePage}
+                            controlledFunctions={capabilitiesQuery.data?.controlledFunctions}
+                            dataSourceFields={dataSourceFields}
+                        />
+                    </div>
+                )}
             </div>
 
             {/* Modal: Live Designer Preview */}
@@ -735,6 +811,7 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
                     mode="DESIGNER_PREVIEW"
                     definitionJson={definition}
                     canExport={permissions.canExport}
+                    dataSourceFields={dataSourceFields}
                 />
             )}
 
@@ -747,6 +824,7 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
                     reportName={reportName}
                     mode="PUBLISHED_RUN"
                     canExport={permissions.canExport}
+                    dataSourceFields={dataSourceFields}
                 />
             )}
 
@@ -757,8 +835,8 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
                     onOpenChange={setVersionsOpen}
                     templateId={reportId}
                     reportName={reportName}
-                    currentVersionId={lastLoadedVersionId}
-                    publishedVersionId={templateData?.publishedVersionId}
+                    currentVersionId={currentSummary?.id ?? lastLoadedVersionId}
+                    publishedVersionId={publishedSummary?.id ?? templateData?.publishedVersionId}
                     canPublish={permissions.canPublish}
                     onVersionPublishedOrRolledBack={refetch}
                 />

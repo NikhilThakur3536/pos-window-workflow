@@ -22,6 +22,8 @@ import {
     Calculator,
     Layers,
     Loader2,
+    PanelLeft,
+    PanelRight,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -41,6 +43,7 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import type { ReportElement, ReportBand } from '@/api-queries/report-designer';
+import { cn } from '@/lib/utils';
 
 interface DesignerToolbarProps {
     reportName: string;
@@ -50,6 +53,8 @@ interface DesignerToolbarProps {
     currentRevision?: number;
     publishedRevision?: number;
     isSaving: boolean;
+    isPublishing?: boolean;
+    isExporting?: boolean;
     hasUnsavedChanges?: boolean;
     onBack: () => void;
     onSaveDraft: () => void;
@@ -69,6 +74,11 @@ interface DesignerToolbarProps {
     canUpdate?: boolean;
     canPublish?: boolean;
     canExport?: boolean;
+    /** Collapsible side-panel visibility + toggles (keeps the canvas usable when narrow). */
+    leftPanelOpen?: boolean;
+    rightPanelOpen?: boolean;
+    onToggleLeftPanel?: () => void;
+    onToggleRightPanel?: () => void;
 }
 
 export function DesignerToolbar({
@@ -79,6 +89,8 @@ export function DesignerToolbar({
     currentRevision = 1,
     publishedRevision,
     isSaving,
+    isPublishing = false,
+    isExporting = false,
     hasUnsavedChanges = false,
     onBack,
     onSaveDraft,
@@ -98,6 +110,10 @@ export function DesignerToolbar({
     canUpdate = true,
     canPublish = true,
     canExport = true,
+    leftPanelOpen = true,
+    rightPanelOpen = true,
+    onToggleLeftPanel,
+    onToggleRightPanel,
 }: DesignerToolbarProps) {
     return (
         <div className="flex flex-col border-b border-neutral-200 bg-white shadow-xs">
@@ -221,8 +237,13 @@ export function DesignerToolbar({
                             variant="outline"
                             className="h-7 text-xs text-emerald-700 border-emerald-300 hover:bg-emerald-50"
                             onClick={onOpenPublish}
+                            disabled={isPublishing}
                         >
-                            <CheckCircle2 className="h-3.5 w-3.5 mr-1" />
+                            {isPublishing ? (
+                                <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
+                            ) : (
+                                <CheckCircle2 className="h-3.5 w-3.5 mr-1" />
+                            )}
                             Publish
                         </Button>
                     )}
@@ -260,20 +281,40 @@ export function DesignerToolbar({
                     {canExport && (
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                                <Button variant="outline" size="sm" className="h-7 text-xs text-neutral-700">
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="h-7 text-xs text-neutral-700"
+                                    disabled={isExporting}
+                                >
+                                    {isExporting && (
+                                        <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
+                                    )}
                                     Export
                                 </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end" className="w-36 text-xs">
-                                <DropdownMenuItem onClick={() => onExport('pdf')} className="cursor-pointer">
+                                <DropdownMenuItem
+                                    onClick={() => onExport('pdf')}
+                                    disabled={isExporting}
+                                    className="cursor-pointer"
+                                >
                                     <FileText className="h-3.5 w-3.5 mr-2 text-rose-500" />
                                     Export PDF
                                 </DropdownMenuItem>
-                                <DropdownMenuItem onClick={() => onExport('xlsx')} className="cursor-pointer">
+                                <DropdownMenuItem
+                                    onClick={() => onExport('xlsx')}
+                                    disabled={isExporting}
+                                    className="cursor-pointer"
+                                >
                                     <FileSpreadsheet className="h-3.5 w-3.5 mr-2 text-emerald-600" />
                                     Export Excel
                                 </DropdownMenuItem>
-                                <DropdownMenuItem onClick={() => onExport('csv')} className="cursor-pointer">
+                                <DropdownMenuItem
+                                    onClick={() => onExport('csv')}
+                                    disabled={isExporting}
+                                    className="cursor-pointer"
+                                >
                                     <FileSpreadsheet className="h-3.5 w-3.5 mr-2 text-teal-600" />
                                     Export CSV
                                 </DropdownMenuItem>
@@ -401,8 +442,37 @@ export function DesignerToolbar({
                     </DropdownMenu>
                 </div>
 
-                {/* Zoom Controls */}
+                {/* Zoom & Panel Controls */}
                 <div className="flex items-center gap-1.5">
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        className={cn(
+                            'h-6 text-[11px] px-2 bg-white',
+                            leftPanelOpen && 'text-blue-700 border-blue-300 bg-blue-50',
+                        )}
+                        onClick={onToggleLeftPanel}
+                        title={leftPanelOpen ? 'Hide data panel' : 'Show data panel'}
+                    >
+                        <PanelLeft className="h-3 w-3 mr-1" />
+                        Data
+                    </Button>
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        className={cn(
+                            'h-6 text-[11px] px-2 bg-white',
+                            rightPanelOpen && 'text-blue-700 border-blue-300 bg-blue-50',
+                        )}
+                        onClick={onToggleRightPanel}
+                        title={rightPanelOpen ? 'Hide properties panel' : 'Show properties panel'}
+                    >
+                        <PanelRight className="h-3 w-3 mr-1" />
+                        Properties
+                    </Button>
+
+                    <div className="h-3 w-px bg-neutral-300 mx-1" />
+
                     <ZoomIn className="h-3.5 w-3.5 text-neutral-400" />
                     <Select
                         value={String(zoomPercent)}

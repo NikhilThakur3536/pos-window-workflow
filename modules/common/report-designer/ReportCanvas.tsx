@@ -24,6 +24,7 @@ import {
     pxToMm,
     ptToPx,
     getPageDimensionsMm,
+    getPageMargins,
 } from './report-designer';
 import { cn } from '@/lib/utils';
 
@@ -57,6 +58,8 @@ export function ReportCanvas({
     const pageDims = React.useMemo(() => {
         return getPageDimensionsMm(definition.page);
     }, [definition.page]);
+
+    const pageMargins = React.useMemo(() => getPageMargins(definition.page), [definition.page]);
 
     const printableWidthPx = mmToPx(pageDims.printableWidth, zoomPercent);
     const canvasWidthPx = mmToPx(pageDims.width, zoomPercent);
@@ -139,10 +142,10 @@ export function ReportCanvas({
                 style={{
                     width: canvasWidthPx,
                     minHeight: mmToPx(pageDims.height, zoomPercent),
-                    paddingLeft: mmToPx(definition.page?.margins?.left ?? 10, zoomPercent),
-                    paddingRight: mmToPx(definition.page?.margins?.right ?? 10, zoomPercent),
-                    paddingTop: mmToPx(definition.page?.margins?.top ?? 10, zoomPercent),
-                    paddingBottom: mmToPx(definition.page?.margins?.bottom ?? 10, zoomPercent),
+                    paddingLeft: mmToPx(pageMargins.left, zoomPercent),
+                    paddingRight: mmToPx(pageMargins.right, zoomPercent),
+                    paddingTop: mmToPx(pageMargins.top, zoomPercent),
+                    paddingBottom: mmToPx(pageMargins.bottom, zoomPercent),
                 }}
                 onClick={(e) => {
                     e.stopPropagation();
@@ -414,10 +417,12 @@ function ElementRenderer({ element }: { element: ReportElement }) {
                 </span>
             );
 
-        case 'image':
-            return element.imageData ? (
+        case 'image': {
+            // Prefer the current `src` key; still read legacy `imageData`.
+            const imageSrc = element.src || element.imageData;
+            return imageSrc ? (
                 <img
-                    src={element.imageData}
+                    src={imageSrc}
                     alt="Embedded Report Image"
                     className="w-full h-full object-contain pointer-events-none"
                 />
@@ -426,6 +431,7 @@ function ElementRenderer({ element }: { element: ReportElement }) {
                     <ImageIcon className="h-4 w-4" />
                 </div>
             );
+        }
 
         case 'line':
             return <div className="w-full border-b-2 border-neutral-800 my-auto" />;
@@ -433,13 +439,61 @@ function ElementRenderer({ element }: { element: ReportElement }) {
         case 'rectangle':
             return <div className="w-full h-full border-2 border-neutral-800 bg-neutral-50/30" />;
 
-        case 'table':
+        case 'table': {
+            // Show the real column headings/cells configured on the element instead of a
+            // generic "Table Data" placeholder, respecting order, widths and alignment.
+            const columns = element.columns || [];
+            if (columns.length === 0) {
+                return (
+                    <div className="w-full h-full flex items-center justify-center border border-dashed border-neutral-400 bg-neutral-50 text-neutral-500 text-xs">
+                        <Table2 className="h-4 w-4 mr-1" />
+                        No columns configured
+                    </div>
+                );
+            }
+            // Respect column order and relative widths (weights), so the table always fits
+            // the element box regardless of the unit the widths were authored in.
+            const totalWeight = columns.reduce((sum, c) => sum + (c.width || 1), 0) || 1;
             return (
-                <div className="w-full h-full flex items-center justify-center border border-dashed border-neutral-400 bg-neutral-50 text-neutral-500 text-xs">
-                    <Table2 className="h-4 w-4 mr-1" />
-                    Table Data
+                <div className="w-full h-full overflow-hidden border border-neutral-400 bg-white">
+                    <table className="w-full border-collapse text-[9px] table-fixed">
+                        <thead>
+                            <tr className="bg-neutral-100">
+                                {columns.map((col) => (
+                                    <th
+                                        key={col.id}
+                                        className="border border-neutral-300 px-1 py-0.5 font-semibold truncate"
+                                        style={{
+                                            width: `${((col.width || 1) / totalWeight) * 100}%`,
+                                            textAlign: col.style?.alignment || 'left',
+                                            fontWeight: col.style?.bold ? 'bold' : undefined,
+                                            fontStyle: col.style?.italic ? 'italic' : undefined,
+                                        }}
+                                    >
+                                        {col.header || col.field || col.id}
+                                    </th>
+                                ))}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr className="text-neutral-500">
+                                {columns.map((col) => (
+                                    <td
+                                        key={col.id}
+                                        className="border border-neutral-200 px-1 py-0.5 truncate"
+                                        style={{
+                                            textAlign: col.style?.alignment || 'left',
+                                        }}
+                                    >
+                                        [{col.field}]
+                                    </td>
+                                ))}
+                            </tr>
+                        </tbody>
+                    </table>
                 </div>
             );
+        }
 
         default:
             return <span className="px-1">{element.id}</span>;

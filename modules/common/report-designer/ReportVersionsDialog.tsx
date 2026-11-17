@@ -47,6 +47,28 @@ function renderAuthor(name?: string, details?: ReportAuthorRef, fallbackId?: str
     return <span className="text-xs text-neutral-400">—</span>;
 }
 
+/**
+ * Maps a revision action failure to a readable message without collapsing the distinct
+ * backend outcomes into one generic error.
+ */
+function mapVersionActionError(error: any, action: 'publish' | 'rollback'): string {
+    const status = error?.response?.status;
+    const serverMessage = error?.response?.data?.message || error?.response?.data?.error;
+    if (status === 400) {
+        return serverMessage || `The revision is not valid and cannot be ${action === 'publish' ? 'published' : 'restored'}.`;
+    }
+    if (status === 403) {
+        return serverMessage || `You do not have permission to ${action} revisions.`;
+    }
+    if (status === 409) {
+        return serverMessage || 'This report changed. Reload and review your changes.';
+    }
+    if (status === 422) {
+        return serverMessage || 'The revision exceeds the supported limits and cannot be applied.';
+    }
+    return serverMessage || error?.message || `Failed to ${action} revision.`;
+}
+
 interface ReportVersionsDialogProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
@@ -98,11 +120,7 @@ export function ReportVersionsDialog({
             refetch();
             onVersionPublishedOrRolledBack?.();
         } catch (error: any) {
-            if (error?.response?.status === 409) {
-                toast.error('This report changed. Reload and review your changes.');
-            } else {
-                toast.error(error?.response?.data?.message || error.message || 'Failed to publish revision');
-            }
+            toast.error(mapVersionActionError(error, 'publish'));
         }
     };
 
@@ -119,11 +137,7 @@ export function ReportVersionsDialog({
             refetch();
             onVersionPublishedOrRolledBack?.();
         } catch (error: any) {
-            if (error?.response?.status === 409) {
-                toast.error('This report changed. Reload and review your changes.');
-            } else {
-                toast.error(error?.response?.data?.message || error.message || 'Failed to rollback revision');
-            }
+            toast.error(mapVersionActionError(error, 'rollback'));
         }
     };
 
@@ -167,7 +181,22 @@ export function ReportVersionsDialog({
                                 <TableBody>
                                     {versions.map((ver) => {
                                         const isCurrent = ver.id === currentVersionId;
-                                        const isPublished = ver.id === publishedVersionId || ver.status === 'PUBLISHED';
+                                        const status = String(
+                                            ver.status || '',
+                                        ).toUpperCase();
+                                        // Prefer the explicit published id; fall back to status.
+                                        const isCurrentlyPublished = publishedVersionId
+                                            ? ver.id === publishedVersionId
+                                            : status === 'PUBLISHED';
+                                        const isSuperseded = status === 'SUPERSEDED';
+                                        // A revision that is (or was) the published one carries
+                                        // publication details, including superseded revisions.
+                                        const wasPublished =
+                                            isCurrentlyPublished ||
+                                            isSuperseded ||
+                                            status === 'PUBLISHED';
+                                        const statusLabel =
+                                            status || (isCurrentlyPublished ? 'PUBLISHED' : 'DRAFT');
                                         return (
                                             <TableRow key={ver.id}>
                                                 <TableCell className="font-semibold">
@@ -179,13 +208,20 @@ export function ReportVersionsDialog({
                                                     )}
                                                 </TableCell>
                                                 <TableCell>
-                                                    {isPublished ? (
+                                                    {statusLabel === 'PUBLISHED' ? (
                                                         <Badge className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs">
                                                             PUBLISHED
                                                         </Badge>
+                                                    ) : statusLabel === 'SUPERSEDED' ? (
+                                                        <Badge className="bg-amber-500 hover:bg-amber-600 text-white text-xs">
+                                                            SUPERSEDED
+                                                        </Badge>
                                                     ) : (
-                                                        <Badge variant="outline" className="text-neutral-600 text-xs">
-                                                            DRAFT
+                                                        <Badge
+                                                            variant="outline"
+                                                            className="text-neutral-600 text-xs"
+                                                        >
+                                                            {statusLabel}
                                                         </Badge>
                                                     )}
                                                 </TableCell>
@@ -198,7 +234,7 @@ export function ReportVersionsDialog({
                                                         : '—'}
                                                 </TableCell>
                                                 <TableCell className="text-xs text-neutral-700">
-                                                    {isPublished
+                                                    {wasPublished
                                                         ? renderAuthor(
                                                               ver.publishedByName,
                                                               ver.publishedByDetails,
@@ -213,7 +249,8 @@ export function ReportVersionsDialog({
                                                 </TableCell>
                                                 <TableCell className="text-right">
                                                     <div className="flex items-center justify-end gap-1">
-                                                        {!isPublished && canPublish && (
+                                                        {/* Publish a draft that was never published. */}
+                                                        {!wasPublished && canPublish && (
                                                             <Button
                                                                 size="sm"
                                                                 variant="outline"
@@ -224,7 +261,9 @@ export function ReportVersionsDialog({
                                                                 Publish
                                                             </Button>
                                                         )}
-                                                        {isPublished && ver.id !== publishedVersionId && canPublish && (
+                                                        {/* Roll back to any previously published revision
+                                                            (PUBLISHED or SUPERSEDED) that is not current. */}
+                                                        {wasPublished && !isCurrentlyPublished && canPublish && (
                                                             <Button
                                                                 size="sm"
                                                                 variant="outline"

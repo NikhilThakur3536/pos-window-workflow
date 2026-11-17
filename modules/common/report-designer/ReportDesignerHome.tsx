@@ -109,6 +109,8 @@ export function ReportDesignerHome() {
     const [runTarget, setRunTarget] = React.useState<ReportTemplate | null>(null);
     const [deleteTarget, setDeleteTarget] = React.useState<ReportTemplate | null>(null);
     const [publishConfirm, setPublishConfirm] = React.useState<ReportTemplate | null>(null);
+    // Template id whose export is currently downloading, so duplicate exports are blocked.
+    const [exportingId, setExportingId] = React.useState<string | null>(null);
 
     const availableSources = React.useMemo(() => {
         return sourcesResp?.data ?? [];
@@ -211,7 +213,9 @@ export function ReportDesignerHome() {
     const handlePublishDirect = async () => {
         if (!publishConfirm) return;
         try {
+            // Prefer the explicit current revision summary the backend returns.
             const versionId =
+                publishConfirm.currentVersionSummary?.id ||
                 publishConfirm.currentVersionId ||
                 publishConfirm.currentVersion?.id ||
                 publishConfirm.id;
@@ -225,19 +229,29 @@ export function ReportDesignerHome() {
             setPublishConfirm(null);
             refetch();
         } catch (error: any) {
-            if (error?.response?.status === 409) {
-                toast.error('This report changed. Reload and review your changes.');
+            const status = error?.response?.status;
+            const serverMessage = error?.response?.data?.message || error?.response?.data?.error;
+            if (status === 409) {
+                toast.error(serverMessage || 'This report changed. Reload and review your changes.');
+            } else if (status === 403) {
+                toast.error(serverMessage || 'You do not have permission to publish this report.');
+            } else if (status === 422) {
+                toast.error(serverMessage || 'This revision cannot be published (invalid layout or limits exceeded).');
+            } else if (status === 400) {
+                toast.error(serverMessage || 'The revision is not valid and cannot be published.');
             } else {
-                toast.error(error?.response?.data?.message || error.message || 'Failed to publish report.');
+                toast.error(serverMessage || error.message || 'Failed to publish report.');
             }
         }
     };
 
     const handleExportDirect = async (template: ReportTemplate, format: 'pdf' | 'xlsx' | 'csv') => {
-        if (!template.publishedVersionId && !template.publishedVersion) {
+        if (!template.publishedVersionId && !template.publishedVersionSummary && !template.publishedVersion) {
             toast.error('Not published yet: Run and export are available for published reports only.');
             return;
         }
+        if (exportingId) return;
+        setExportingId(template.id);
         try {
             await downloadReportExport({
                 templateId: template.id,
@@ -247,6 +261,8 @@ export function ReportDesignerHome() {
             toast.success(`Exported ${format.toUpperCase()}`);
         } catch {
             // Handled in downloadReportExport
+        } finally {
+            setExportingId(null);
         }
     };
 
@@ -349,11 +365,24 @@ export function ReportDesignerHome() {
                         </TableHeader>
                         <TableBody>
                             {templates.map((tpl) => {
+                                const currentSummary = tpl.currentVersionSummary;
+                                const publishedSummary = tpl.publishedVersionSummary;
+                                // A null published summary means nothing is published yet.
                                 const isPublished =
-                                    Boolean(tpl.publishedVersionId || tpl.publishedVersion) &&
-                                    tpl.status !== 'ARCHIVED';
-                                const currentRev = tpl.currentVersion?.version ?? tpl.currentRevision ?? 1;
-                                const publishedRev = tpl.publishedVersion?.version ?? tpl.publishedRevision;
+                                    Boolean(
+                                        publishedSummary ||
+                                            tpl.publishedVersionId ||
+                                            tpl.publishedVersion,
+                                    ) && tpl.status !== 'ARCHIVED';
+                                const currentRev =
+                                    currentSummary?.version ??
+                                    tpl.currentVersion?.version ??
+                                    tpl.currentRevision ??
+                                    1;
+                                const publishedRev =
+                                    publishedSummary?.version ??
+                                    tpl.publishedVersion?.version ??
+                                    tpl.publishedRevision;
 
                                 return (
                                     <TableRow
@@ -489,6 +518,7 @@ export function ReportDesignerHome() {
                                                             <>
                                                                 <DropdownMenuItem
                                                                     onClick={() => handleExportDirect(tpl, 'pdf')}
+                                                                    disabled={exportingId === tpl.id}
                                                                     className="cursor-pointer"
                                                                 >
                                                                     <FileText className="h-3.5 w-3.5 mr-2 text-rose-500" />
@@ -496,6 +526,7 @@ export function ReportDesignerHome() {
                                                                 </DropdownMenuItem>
                                                                 <DropdownMenuItem
                                                                     onClick={() => handleExportDirect(tpl, 'xlsx')}
+                                                                    disabled={exportingId === tpl.id}
                                                                     className="cursor-pointer"
                                                                 >
                                                                     <FileSpreadsheet className="h-3.5 w-3.5 mr-2 text-emerald-600" />
@@ -503,6 +534,7 @@ export function ReportDesignerHome() {
                                                                 </DropdownMenuItem>
                                                                 <DropdownMenuItem
                                                                     onClick={() => handleExportDirect(tpl, 'csv')}
+                                                                    disabled={exportingId === tpl.id}
                                                                     className="cursor-pointer"
                                                                 >
                                                                     <FileSpreadsheet className="h-3.5 w-3.5 mr-2 text-teal-600" />
@@ -654,8 +686,14 @@ export function ReportDesignerHome() {
                     onOpenChange={(open) => !open && setVersionsTarget(null)}
                     templateId={versionsTarget.id}
                     reportName={versionsTarget.name}
-                    currentVersionId={versionsTarget.currentVersionId}
-                    publishedVersionId={versionsTarget.publishedVersionId}
+                    currentVersionId={
+                        versionsTarget.currentVersionSummary?.id ||
+                        versionsTarget.currentVersionId
+                    }
+                    publishedVersionId={
+                        versionsTarget.publishedVersionSummary?.id ||
+                        versionsTarget.publishedVersionId
+                    }
                     canPublish={permissions.canPublish}
                     onVersionPublishedOrRolledBack={refetch}
                 />

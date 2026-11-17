@@ -1,4 +1,4 @@
-import type { ReportDefinition, ReportPageConfig } from '@/api-queries/report-designer';
+import type { ReportPageConfig, ReportPageMargins } from '@/api-queries/report-designer';
 import type { DataFieldType } from './report-designer.types';
 
 export const MM_TO_PX = 3.78;
@@ -26,6 +26,22 @@ export const PAGE_SIZES_MM: Record<string, { width: number; height: number }> = 
     A5: { width: 148, height: 210 },
 };
 
+const DEFAULT_MARGINS: ReportPageMargins = { top: 10, right: 10, bottom: 10, left: 10 };
+
+/**
+ * Reads the page margins from either the current `margin` key or the legacy `margins`
+ * key so definitions saved by older revisions still lay out correctly.
+ */
+export function getPageMargins(pageConfig?: ReportPageConfig): ReportPageMargins {
+    const raw = pageConfig?.margin ?? pageConfig?.margins;
+    return {
+        top: raw?.top ?? DEFAULT_MARGINS.top,
+        right: raw?.right ?? DEFAULT_MARGINS.right,
+        bottom: raw?.bottom ?? DEFAULT_MARGINS.bottom,
+        left: raw?.left ?? DEFAULT_MARGINS.left,
+    };
+}
+
 export function getPageDimensionsMm(pageConfig?: ReportPageConfig): {
     width: number;
     height: number;
@@ -39,9 +55,9 @@ export function getPageDimensionsMm(pageConfig?: ReportPageConfig): {
     const width = isLandscape ? base.height : base.width;
     const height = isLandscape ? base.width : base.height;
 
-    const margins = pageConfig?.margins || { top: 10, right: 10, bottom: 10, left: 10 };
-    const printableWidth = Math.max(10, width - (margins.left ?? 10) - (margins.right ?? 10));
-    const printableHeight = Math.max(10, height - (margins.top ?? 10) - (margins.bottom ?? 10));
+    const margins = getPageMargins(pageConfig);
+    const printableWidth = Math.max(10, width - margins.left - margins.right);
+    const printableHeight = Math.max(10, height - margins.top - margins.bottom);
 
     return { width, height, printableWidth, printableHeight };
 }

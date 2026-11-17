@@ -17,6 +17,8 @@ import {
     Layers,
     ChevronDown,
     ChevronRight,
+    RefreshCw,
+    AlertCircle,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -61,11 +63,67 @@ interface DataTreePanelProps {
     onAddFieldToCanvas?: (fieldId: string, label: string) => void;
     filterOperators?: string[];
     controlledFunctions?: string[];
+    /** Approved field metadata per source (sourceId -> fields) from the backend. */
+    dataSourceFields?: Record<string, ReportField[]>;
+    /** Forces a metadata refetch (for example after a backend deploy). */
+    onRefreshMetadata?: () => void;
 }
 
 /** True when a `binding.field` reference points at the given source binding. */
 function fieldBelongsToSource(ref: string | undefined, bindingId: string): boolean {
     return !!ref && ref.startsWith(`${bindingId}.`);
+}
+
+/** True when an expression (including binary operands) references the removed source. */
+function expressionReferencesSource(expr: any, bindingId: string): boolean {
+    if (!expr || typeof expr !== 'object') return false;
+    if (expr.type === 'field') return fieldBelongsToSource(expr.field, bindingId);
+    if (expr.type === 'binary') {
+        return (
+            expressionReferencesSource(expr.left, bindingId) ||
+            expressionReferencesSource(expr.right, bindingId)
+        );
+    }
+    if (Array.isArray(expr.args)) {
+        return expr.args.some((arg: any) => expressionReferencesSource(arg, bindingId));
+    }
+    return false;
+}
+
+/**
+ * Lists every definition location that references the given source binding so the user
+ * can be shown exactly what will be removed before confirming.
+ */
+function collectSourceReferences(definition: ReportDefinition, bindingId: string): string[] {
+    const refs: string[] = [];
+    for (const band of definition.bands) {
+        if (band.dataSourceId === bindingId) {
+            refs.push(`Band "${band.id}" uses this source as its master data`);
+        }
+        for (const el of band.elements) {
+            if (fieldBelongsToSource(el.field, bindingId)) {
+                refs.push(`Element "${el.id}" binds ${el.field}`);
+            }
+            if (el.expression && expressionReferencesSource(el.expression, bindingId)) {
+                refs.push(`Element "${el.id}" expression`);
+            }
+            for (const col of el.columns || []) {
+                if (fieldBelongsToSource(col.field, bindingId)) {
+                    refs.push(`Table "${el.id}" column "${col.header || col.id}"`);
+                }
+            }
+        }
+    }
+    for (const f of definition.filters) {
+        if (fieldBelongsToSource(f.field, bindingId)) refs.push(`Filter on ${f.field}`);
+    }
+    for (const s of definition.sorting) {
+        if (fieldBelongsToSource(s.field, bindingId)) refs.push(`Sort on ${s.field}`);
+    }
+    for (const g of definition.groups) {
+        if (fieldBelongsToSource(g.field, bindingId)) refs.push(`Group on ${g.field}`);
+    }
+    return refs;
 }
 
 /**
@@ -77,6 +135,12 @@ function pruneExpressionForSource(expr: any, bindingId: string): any | null {
     if (!expr || typeof expr !== 'object') return expr ?? null;
     if (expr.type === 'field') {
         return fieldBelongsToSource(expr.field, bindingId) ? null : expr;
+    }
+    if (expr.type === 'binary') {
+        const left = pruneExpressionForSource(expr.left, bindingId);
+        const right = pruneExpressionForSource(expr.right, bindingId);
+        if (!left || !right) return null;
+        return { ...expr, left, right };
     }
     if (expr.type === 'function') {
         const args = Array.isArray(expr.args) ? expr.args : [];
@@ -94,6 +158,8 @@ export function DataTreePanel({
     onChangeDefinition,
     onAddFieldToCanvas,
     filterOperators = ['=', '!=', '>', '<', '>=', '<=', 'CONTAINS', 'BETWEEN', 'IN'],
+    dataSourceFields,
+    onRefreshMetadata,
 }: DataTreePanelProps) {
     const [tab, setTab] = React.useState('fields');
 
@@ -107,27 +173,24 @@ export function DataTreePanel({
     const [selectedRelatedId, setSelectedRelatedId] = React.useState('');
     const [loadingRelated, setLoadingRelated] = React.useState(false);
 
-    // Fields cache: sourceId -> ReportField[]
-    const [fieldsCache, setFieldsCache] = React.useState<Record<string, ReportField[]>>({});
+    // Fields come from the parent-provided metadata so a single fetch feeds the field
+    // pickers, filter typing and this panel. Refreshing is explicit (see header button).
+    const getFields = React.useCallback(
+        (sourceId: string): ReportField[] => dataSourceFields?.[sourceId] || [],
+        [dataSourceFields],
+    );
+
     const [expandedSources, setExpandedSources] = React.useState<Record<string, boolean>>({
         [definition.dataSources[0]?.sourceId || 'STOCK']: true,
     });
 
-    // Load fields for all definition dataSources
-    React.useEffect(() => {
-        definition.dataSources.forEach((ds) => {
-            if (!fieldsCache[ds.sourceId]) {
-                getReportDataSourceFn(ds.sourceId)
-                    .then((resp) => {
-                        setFieldsCache((prev) => ({
-                            ...prev,
-                            [ds.sourceId]: resp.data?.fields || [],
-                        }));
-                    })
-                    .catch(() => {});
-            }
-        });
-    }, [definition.dataSources, fieldsCache]);
+    // Source removal confirmation. Holds the affected references so the user can see
+    // exactly what will be removed before confirming.
+    const [pendingRemoval, setPendingRemoval] = React.useState<{
+        bindingId: string;
+        sourceId: string;
+        references: string[];
+    } | null>(null);
 
     const handleOpenRelatedModal = async () => {
         setRelatedModalOpen(true);
@@ -168,16 +231,10 @@ export function DataTreePanel({
             .toLowerCase()
             .replace(/[^a-z0-9]/g, '');
 
-        // Load the approved field metadata for the new source first. When the backend
-        // rejects the relationship, surface its message and do not add the source.
-        let fields: ReportField[] = [];
+        // Validate the approved field metadata for the new source first. When the
+        // backend rejects the relationship, surface its message and do not add the source.
         try {
-            const resp = await getReportDataSourceFn(selectedRelatedId);
-            fields = resp.data?.fields || [];
-            setFieldsCache((prev) => ({
-                ...prev,
-                [selectedRelatedId]: fields,
-            }));
+            await getReportDataSourceFn(selectedRelatedId);
         } catch (error: any) {
             toast.error(
                 error?.response?.data?.message ||
@@ -199,11 +256,7 @@ export function DataTreePanel({
         toast.success(`Added related source ${candidate?.name || selectedRelatedId}`);
     };
 
-    const handleRemoveSource = (bindingId: string, sourceId: string) => {
-        if (definition.dataSources.length <= 1) {
-            toast.error('At least one data source is required.');
-            return;
-        }
+    const applySourceRemoval = (bindingId: string, sourceId: string) => {
         // Remove the source and every dependent field, filter, expression, sort and
         // group reference so the definition never points at a removed binding.
         onChangeDefinition((prev) => ({
@@ -222,11 +275,19 @@ export function DataTreePanel({
                             if (next.expression) {
                                 next.expression = pruneExpressionForSource(next.expression, bindingId) ?? undefined;
                             }
+                            if (Array.isArray(next.columns)) {
+                                next.columns = next.columns.filter(
+                                    (c: any) => !fieldBelongsToSource(c.field, bindingId),
+                                );
+                            }
                             return next;
                         })
                         .filter((el) => {
                             if (el.type === 'field' && !el.field) return false;
                             if (el.type === 'expression' && !el.expression) return false;
+                            if (el.type === 'table' && Array.isArray(el.columns) && el.columns.length === 0) {
+                                return false;
+                            }
                             return true;
                         }),
                 })),
@@ -239,7 +300,29 @@ export function DataTreePanel({
             delete next[sourceId];
             return next;
         });
-        toast.success('Removed source and its dependent fields, filters and grouping.');
+    };
+
+    const handleRemoveSource = (bindingId: string, sourceId: string) => {
+        if (definition.dataSources.length <= 1) {
+            toast.error('At least one data source is required.');
+            return;
+        }
+        const references = collectSourceReferences(definition, bindingId);
+        if (references.length > 0) {
+            // Show the affected references and require the user to resolve them before
+            // the source is removed, so no broken bindings are left behind.
+            setPendingRemoval({ bindingId, sourceId, references });
+            return;
+        }
+        applySourceRemoval(bindingId, sourceId);
+        toast.success('Removed source.');
+    };
+
+    const confirmRemoveSource = () => {
+        if (!pendingRemoval) return;
+        applySourceRemoval(pendingRemoval.bindingId, pendingRemoval.sourceId);
+        setPendingRemoval(null);
+        toast.success('Removed source and its dependent references.');
     };
 
     // Parameter Add Form State
@@ -292,7 +375,7 @@ export function DataTreePanel({
     const allApprovedFields = React.useMemo(() => {
         const list: { fullId: string; label: string; type: string }[] = [];
         for (const ds of definition.dataSources) {
-            const fields = fieldsCache[ds.sourceId] || [];
+            const fields = getFields(ds.sourceId);
             for (const f of fields) {
                 list.push({
                     fullId: `${ds.id}.${f.id}`,
@@ -302,7 +385,7 @@ export function DataTreePanel({
             }
         }
         return list;
-    }, [definition.dataSources, fieldsCache]);
+    }, [definition.dataSources, getFields]);
 
     const selectedFilterFieldMeta = React.useMemo(
         () => allApprovedFields.find((f) => f.fullId === filterField),
@@ -342,7 +425,8 @@ export function DataTreePanel({
         let value: any;
 
         if (isNullOperator(op)) {
-            value = { literal: null };
+            // IS_NULL / IS_NOT_NULL take no value. Send null directly (never wrapped).
+            value = null;
         } else if (filterValueMode === 'parameter') {
             if (!filterParam) {
                 toast.error('Select a parameter to bind to this filter.');
@@ -354,25 +438,23 @@ export function DataTreePanel({
                 toast.error('BETWEEN requires two values (from and to).');
                 return;
             }
-            value = { literal: [coerceFilterValue(filterLiteral), coerceFilterValue(filterLiteralTo)] };
+            value = [coerceFilterValue(filterLiteral), coerceFilterValue(filterLiteralTo)];
         } else if (isListOperator(op)) {
             if (!filterLiteral.trim()) {
                 toast.error('IN requires at least one value (comma-separated).');
                 return;
             }
-            value = {
-                literal: filterLiteral
-                    .split(',')
-                    .map((s) => s.trim())
-                    .filter((s) => s !== '')
-                    .map((s) => coerceFilterValue(s)),
-            };
+            value = filterLiteral
+                .split(',')
+                .map((s) => s.trim())
+                .filter((s) => s !== '')
+                .map((s) => coerceFilterValue(s));
         } else {
             if (filterLiteral === '') {
                 toast.error('Enter a value for the filter.');
                 return;
             }
-            value = { literal: coerceFilterValue(filterLiteral) };
+            value = coerceFilterValue(filterLiteral);
         }
 
         const newFilterId = `filter_${Date.now().toString(36)}`;
@@ -458,6 +540,10 @@ export function DataTreePanel({
         return String(literal);
     };
 
+    /** True when a filter value is a parameter reference `{ parameter: 'id' }`. */
+    const isParameterRef = (value: any): value is { parameter: string } =>
+        !!value && typeof value === 'object' && !Array.isArray(value) && typeof value.parameter === 'string';
+
     // Renders the value control matching the selected field's metadata type.
     const renderFilterLiteralInput = (which: 'single' | 'from' | 'to') => {
         const t = String(selectedFilterFieldMeta?.type || 'string').toLowerCase();
@@ -501,16 +587,27 @@ export function DataTreePanel({
                     <FolderTree className="h-4 w-4 text-blue-600" />
                     Data & Schema Explorer
                 </span>
-                <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-6 text-[11px] px-1.5 text-blue-600 border-blue-200 hover:bg-blue-50"
-                    onClick={handleOpenRelatedModal}
-                    title="Discover approved related tables via foreign keys"
-                >
-                    <Plus className="h-3 w-3 mr-1" />
-                    Related Source
-                </Button>
+                <div className="flex items-center gap-1">
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-6 text-[11px] px-1.5 text-neutral-600 border-neutral-200 hover:bg-neutral-50"
+                        onClick={() => onRefreshMetadata?.()}
+                        title="Refresh field metadata from the backend"
+                    >
+                        <RefreshCw className="h-3 w-3" />
+                    </Button>
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-6 text-[11px] px-1.5 text-blue-600 border-blue-200 hover:bg-blue-50"
+                        onClick={handleOpenRelatedModal}
+                        title="Discover approved related tables via foreign keys"
+                    >
+                        <Plus className="h-3 w-3 mr-1" />
+                        Related Source
+                    </Button>
+                </div>
             </div>
 
             {/* Navigation Tabs */}
@@ -542,7 +639,7 @@ export function DataTreePanel({
                     <ScrollArea className="flex-1 p-2">
                         <div className="space-y-3">
                             {definition.dataSources.map((ds) => {
-                                const fields = fieldsCache[ds.sourceId] || [];
+                                const fields = getFields(ds.sourceId);
                                 const isExpanded = Boolean(expandedSources[ds.sourceId]);
 
                                 return (
@@ -845,13 +942,13 @@ export function DataTreePanel({
                                             <span className="text-neutral-500 ml-1 font-mono text-[11px]">
                                                 {f.operator}
                                             </span>
-                                            {f.value?.parameter ? (
+                                            {isParameterRef(f.value) ? (
                                                 <span className="ml-1 text-[10px] text-blue-600 font-mono">
                                                     :{f.value.parameter}
                                                 </span>
                                             ) : (
                                                 <span className="ml-1 text-[10px] text-neutral-600 font-mono">
-                                                    {formatFilterLiteral(f.value?.literal)}
+                                                    {formatFilterLiteral(f.value)}
                                                 </span>
                                             )}
                                         </div>
@@ -1063,6 +1160,42 @@ export function DataTreePanel({
                             disabled={!selectedRelatedId || loadingRelated}
                         >
                             Add Source
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* Modal: Remove Source with dependent references */}
+            <Dialog open={!!pendingRemoval} onOpenChange={(open) => !open && setPendingRemoval(null)}>
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <DialogTitle className="text-amber-700 flex items-center gap-2">
+                            <AlertCircle className="h-5 w-5" />
+                            Resolve references before removing
+                        </DialogTitle>
+                        <DialogDescription>
+                            This source is used by the following parts of the report. Removing it will also remove
+                            these references so no broken bindings remain.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="py-2 max-h-64 overflow-auto">
+                        {pendingRemoval && (
+                            <ul className="space-y-1 text-xs text-neutral-700 list-disc pl-5">
+                                {pendingRemoval.references.map((ref, idx) => (
+                                    <li key={idx}>{ref}</li>
+                                ))}
+                            </ul>
+                        )}
+                    </div>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setPendingRemoval(null)}>
+                            Cancel
+                        </Button>
+                        <Button
+                            className="bg-rose-600 hover:bg-rose-700 text-white"
+                            onClick={confirmRemoveSource}
+                        >
+                            Remove Source & References
                         </Button>
                     </DialogFooter>
                 </DialogContent>

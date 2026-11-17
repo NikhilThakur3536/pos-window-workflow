@@ -5,7 +5,8 @@ import { toast } from 'sonner';
 
 // ------------------------------- TYPES -----------------------------
 export type ReportTemplateStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED' | string;
-export type ReportVersionStatus = 'DRAFT' | 'PUBLISHED' | string;
+// Preserve every status the backend returns verbatim (including SUPERSEDED).
+export type ReportVersionStatus = 'DRAFT' | 'PUBLISHED' | 'SUPERSEDED' | string;
 export type ExportFormat = 'pdf' | 'xlsx' | 'csv';
 export type FieldType = 'string' | 'number' | 'boolean' | 'date' | string;
 export type SortDirection = 'ASC' | 'DESC';
@@ -33,15 +34,20 @@ export interface ReportDataSourceDetail {
     fields: ReportField[];
 }
 
+export interface ReportPageMargins {
+    top: number;
+    right: number;
+    bottom: number;
+    left: number;
+}
+
 export interface ReportPageConfig {
     size: 'A4' | 'Letter' | 'Legal' | string;
     orientation: 'portrait' | 'landscape';
-    margins: {
-        top: number;
-        right: number;
-        bottom: number;
-        left: number;
-    };
+    /** Preferred margin key in the current backend contract. */
+    margin?: ReportPageMargins;
+    /** Legacy alias still present on older revisions. */
+    margins?: ReportPageMargins;
     maxRowsPerPage?: number;
 }
 
@@ -50,12 +56,39 @@ export interface ReportDefinitionDataSource {
     sourceId: string; // Logical source returned by BE (e.g. "STOCK")
 }
 
+export type ReportExpressionType = 'function' | 'field' | 'literal' | 'binary';
+
 export interface ReportExpression {
-    type: 'function' | 'field' | 'literal';
+    type: ReportExpressionType;
     name?: 'SUM' | 'AVG' | 'COUNT' | 'MIN' | 'MAX' | 'ROUND' | 'IF' | string;
     field?: string;
     value?: any;
     args?: ReportExpression[];
+    /** Binary expression operator, e.g. "*", "+", "-", "/". */
+    operator?: string;
+    /** Left operand of a binary expression. */
+    left?: ReportExpression;
+    /** Right operand of a binary expression. */
+    right?: ReportExpression;
+}
+
+export interface ReportTableColumnStyle {
+    alignment?: 'left' | 'center' | 'right';
+    bold?: boolean;
+    italic?: boolean;
+    fontSize?: number;
+    [key: string]: any;
+}
+
+export interface ReportTableColumn {
+    id: string;
+    header: string;
+    field: string;
+    width: number;
+    /** Display-only numeric format (e.g. "0.00", "currency"). */
+    displayFormat?: string;
+    style?: ReportTableColumnStyle;
+    [key: string]: any;
 }
 
 export interface ReportElement {
@@ -77,8 +110,11 @@ export interface ReportElement {
     visibility?: boolean;
     printable?: boolean;
     displayFormat?: string;
+    /** Embedded PNG/JPEG/WebP data URL (<750KB). Preferred key for new images. */
+    src?: string;
+    /** Legacy embedded image key. Still supported when reading older revisions. */
     imageData?: string; // embedded PNG/JPEG/WebP data URL (<750KB)
-    columns?: Array<{ id: string; header: string; field: string; width: number }>;
+    columns?: ReportTableColumn[];
     [key: string]: any;
 }
 
@@ -96,6 +132,8 @@ export interface ReportBand {
         | 'reportSummary';
     height: number; // in mm
     dataSourceId?: string; // e.g. "stock" for masterData
+    /** Identifies which declared group a groupHeader/groupFooter band belongs to. */
+    groupField?: string;
     elements: ReportElement[];
     [key: string]: any;
 }
@@ -104,7 +142,12 @@ export interface ReportFilter {
     id: string;
     field: string;
     operator: string;
-    value: { parameter?: string; literal?: any } | any;
+    /**
+     * Either a direct literal value (string/number/boolean/date/array/null) or a
+     * parameter reference `{ parameter: 'id' }`. Literals must never be wrapped in
+     * `{ literal: ... }`.
+     */
+    value?: any;
 }
 
 export interface ReportSort {
@@ -162,6 +205,13 @@ export interface ReportTemplateVersion {
     [key: string]: any;
 }
 
+export interface ReportVersionSummary {
+    id: string;
+    version: number;
+    status: ReportVersionStatus;
+    [key: string]: any;
+}
+
 export interface ReportTemplate {
     id: string;
     companyId?: string;
@@ -174,6 +224,10 @@ export interface ReportTemplate {
     publishedVersionId?: string;
     currentRevision?: number;
     publishedRevision?: number;
+    /** Summary of the current (mode-selected) revision. */
+    currentVersionSummary?: ReportVersionSummary | null;
+    /** Summary of the published revision. Null means nothing is published yet. */
+    publishedVersionSummary?: ReportVersionSummary | null;
     currentVersion?: ReportTemplateVersion;
     publishedVersion?: ReportTemplateVersion;
     createdBy?: string;
@@ -293,6 +347,20 @@ export interface GetVersionsResponse {
     message?: string;
 }
 
+export interface ReportPreviewColumn {
+    /** Exact binding key used to read the value from a preview row. */
+    key: string;
+    /** Display label; may be a friendly metadata name. */
+    label?: string;
+    field?: string;
+    [key: string]: any;
+}
+
+export interface ReportDataPreview {
+    columns: ReportPreviewColumn[];
+    rows: Record<string, any>[];
+}
+
 export interface ReportExecutionResult {
     report?: {
         id: string;
@@ -301,6 +369,8 @@ export interface ReportExecutionResult {
         mode?: 'DRAFT' | 'PUBLISHED';
     };
     definition?: ReportDefinition;
+    /** Explicit preview projection: the columns and rows the backend selected. */
+    dataPreview?: ReportDataPreview;
     rows?: Record<string, any>[];
     rendered?: {
         page?: any;
@@ -386,7 +456,9 @@ export const useGetReportDataSource = (id?: string, enabled: boolean = true) => 
         queryKey: [getApiKey(apiUrls.companyReports.getDataSource), id],
         queryFn: () => getReportDataSourceFn(id!),
         enabled: enabled && !!id,
-        staleTime: 60_000,
+        // Field metadata is refreshed on every mount/refetch so newly deployed numeric
+        // types are picked up instead of being served from a stale cache.
+        staleTime: 0,
     });
 };
 
@@ -416,13 +488,13 @@ export const useGetAvailableDataSources = () => {
 export const listReportTemplatesFn = async (
     props?: ReportTemplateFilterProps
 ): Promise<GetTemplatesResponse> => {
-    // The report templates list endpoint uses limit/offset pagination and returns
-    // `data.rows` with `data.count` for the total.
+    // The report templates list endpoint uses page/pageSize pagination and returns
+    // `data.rows` with `data.count` (or `data.pagination`) for the total.
     const page = props?.page ?? 1;
     const pageSize = props?.pageSize ?? 25;
     const params = {
-        limit: pageSize,
-        offset: Math.max(0, (page - 1) * pageSize),
+        page,
+        pageSize,
         ...(props?.search ? { search: props.search } : {}),
         ...(props?.status ? { status: props.status } : {}),
     };
@@ -1024,7 +1096,7 @@ export function createBlankReportDefinition(primarySource?: {
         page: {
             size: 'A4',
             orientation: 'portrait',
-            margins: {
+            margin: {
                 top: 10,
                 right: 10,
                 bottom: 10,
