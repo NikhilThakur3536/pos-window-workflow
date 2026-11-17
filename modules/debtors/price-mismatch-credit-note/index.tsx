@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import {
@@ -23,6 +23,10 @@ import { useApprovalRequired, isApprovalRequiredError } from '@/hooks/use-approv
 import { useDebtorList } from '@/api-queries/debtor';
 import { useDocumentPrint, DocumentType } from '@/api-queries/print';
 import { AccountSaleDialog } from '@/modules/common/hoc/account-sale-dialog';
+import {
+    getDisplayQuantity,
+    isFreeInvoiceLine,
+} from '@/api-queries/point-of-sale/account-sales/account-sales';
 import {
     usePriceMismatchPreview,
     toPreviewItems,
@@ -64,6 +68,8 @@ interface EditableLine {
     chargedUnitPrice: number;
     expectedUnitPrice: number;
     quantity: number;
+    /** True when the original invoice line is a free reward (charged price 0). */
+    isFree?: boolean;
     preview: PriceMismatchItemPreview;
 }
 
@@ -143,6 +149,9 @@ const PriceMismatchCreditNoteModule = ({ moduleCode }: PriceMismatchModuleProps)
     const [creditNoteMemo, setCreditNoteMemo] = useState('');
     const [priceMismatchReason, setPriceMismatchReason] = useState('Incorrect selling price applied');
     const [isMultiTax, setIsMultiTax] = useState(false);
+    // Stable idempotency key: generated on the first create attempt and reused for the
+    // approval resend / retries, so the backend never posts a duplicate credit note.
+    const clientDocumentIdRef = useRef('');
 
     // Preview / detail
     const [detailId, setDetailId] = useState<string | null>(null);
@@ -192,17 +201,25 @@ const PriceMismatchCreditNoteModule = ({ moduleCode }: PriceMismatchModuleProps)
             .map((item: any) => {
                 const originalInvoiceItemId = item?.id || item?.debtorInvoicingOrderItemId || item?.CompanyStockDetail?.id;
                 if (!originalInvoiceItemId) return null;
+                // Free reward lines stay visible next to the paid lines. They carry their
+                // physical quantity (paid + free) and a locked expected price of R0.00, and
+                // their charged price is always zero, so they never contribute to the credit.
+                const isFree = isFreeInvoiceLine(item);
+                const physicalQuantity = getDisplayQuantity(item);
                 return {
                     originalInvoiceItemId,
                     description: item?.CompanyStockDetail?.description || item?.CompanyStockDetail?.itemCode || '',
                     itemCode: item?.CompanyStockDetail?.itemCode || '',
-                    chargedUnitPrice: Number(item?.unitPrice || 0),
-                    expectedUnitPrice: Number(item?.unitPrice || 0),
-                    quantity: Number(item?.quantity || 1),
+                    chargedUnitPrice: isFree ? 0 : Number(item?.unitPrice || 0),
+                    expectedUnitPrice: isFree ? 0 : Number(item?.unitPrice || 0),
+                    quantity: isFree ? physicalQuantity : Number(item?.quantity || 1),
+                    isFree,
                     preview: item as PriceMismatchItemPreview,
                 };
             })
             .filter(Boolean) as EditableLine[];
+        // A new source invoice is a new document: start a fresh idempotency key.
+        clientDocumentIdRef.current = '';
         setSelectedInvoiceId(invoice.id);
         setSelectedInvoiceNumber(invoice.invoiceNumber || '');
         setEditableLines(mapped);
@@ -212,7 +229,15 @@ const PriceMismatchCreditNoteModule = ({ moduleCode }: PriceMismatchModuleProps)
     // Stable reference (uses functional state update) so the memoized columns below
     // do not get rebuilt on every keystroke.
     const setLine = useCallback((idx: number, patch: Partial<EditableLine>) => {
-        setEditableLines((prev) => prev.map((line, i) => (i === idx ? { ...line, ...patch } : line)));
+        setEditableLines((prev) =>
+            prev.map((line, i) => {
+                if (i !== idx) return line;
+                // A free reward line can never carry a charged or expected price: keep it at
+                // zero so it contributes nothing to the credit amount.
+                if (line.isFree) return { ...line, ...patch, chargedUnitPrice: 0, expectedUnitPrice: 0 };
+                return { ...line, ...patch };
+            }),
+        );
     }, []);
 
     const originalDocumentId = selectedInvoiceId || '';
@@ -264,18 +289,23 @@ const PriceMismatchCreditNoteModule = ({ moduleCode }: PriceMismatchModuleProps)
         );
     };
 
-    const createPayload = (approvalToken?: string) => ({
-        creditNoteType: 'PRICE_MISMATCH' as const,
-        clientDocumentId: generateUUIDForData(),
-        originalDocumentId,
-        companyDebtorId: companyDebtorId || '',
-        creditNoteDate,
-        creditNoteMemo: creditNoteMemo || undefined,
-        priceMismatchReason: priceMismatchReason || undefined,
-        timezone: moment.tz.guess(),
-        items: previewItems,
-        ...(approvalToken ? { approvalToken } : {}),
-    });
+    const createPayload = (approvalToken?: string) => {
+        // Generate once and reuse across retries / the approval resend so the backend
+        // dedupes the document instead of posting a duplicate credit note.
+        if (!clientDocumentIdRef.current) clientDocumentIdRef.current = generateUUIDForData();
+        return {
+            creditNoteType: 'PRICE_MISMATCH' as const,
+            clientDocumentId: clientDocumentIdRef.current,
+            originalDocumentId,
+            companyDebtorId: companyDebtorId || '',
+            creditNoteDate,
+            creditNoteMemo: creditNoteMemo || undefined,
+            priceMismatchReason: priceMismatchReason || undefined,
+            timezone: moment.tz.guess(),
+            items: previewItems,
+            ...(approvalToken ? { approvalToken } : {}),
+        };
+    };
 
     const handleCreate = () => {
         if (!originalDocumentId) {
@@ -291,6 +321,7 @@ const PriceMismatchCreditNoteModule = ({ moduleCode }: PriceMismatchModuleProps)
             onSuccess: (data) => {
                 if (data?.success) {
                     toast.success('Price-mismatch credit note created');
+                    clientDocumentIdRef.current = '';
                     setEditableLines([]);
                     setCreditNoteMemo('');
                     setInvoicePickerOpen(false);
@@ -310,6 +341,7 @@ const PriceMismatchCreditNoteModule = ({ moduleCode }: PriceMismatchModuleProps)
             onSuccess: (data) => {
                 if (data?.success) {
                     toast.success('Price-mismatch credit note created');
+                    clientDocumentIdRef.current = '';
                     setEditableLines([]);
                     setCreditNoteMemo('');
                     setInvoicePickerOpen(false);
@@ -411,7 +443,16 @@ const PriceMismatchCreditNoteModule = ({ moduleCode }: PriceMismatchModuleProps)
             {
                 accessorKey: 'itemCode',
                 header: (data) => <TableHeaderToggle {...data}>Item Code</TableHeaderToggle>,
-                cell: ({ row }) => <div className="font-medium">{row.original.itemCode || 'N/A'}</div>,
+                cell: ({ row }) => (
+                    <div className="flex items-center gap-1 font-medium">
+                        {row.original.itemCode || 'N/A'}
+                        {row.original.isFree ? (
+                            <span className="rounded bg-green-100 px-1 py-0.5 text-[9px] font-bold text-green-700">
+                                FREE
+                            </span>
+                        ) : null}
+                    </div>
+                ),
             },
             {
                 accessorKey: 'description',
@@ -432,6 +473,17 @@ const PriceMismatchCreditNoteModule = ({ moduleCode }: PriceMismatchModuleProps)
                 header: (data) => <TableHeaderToggle {...data}>Expected Price</TableHeaderToggle>,
                 cell: ({ row }) => {
                     const index = row.index;
+                    // Free reward lines are locked at R0.00 — they never carry a credit.
+                    if (row.original.isFree) {
+                        return (
+                            <div
+                                className="flex h-8 w-28 items-center rounded-md border bg-muted px-2 text-xs text-muted-foreground"
+                                title="Free reward line - expected price is locked at zero"
+                            >
+                                {currencySymbol} 0.00
+                            </div>
+                        );
+                    }
                     return (
                         <NumberCellInput
                             step="0.01"
@@ -684,6 +736,7 @@ const PriceMismatchCreditNoteModule = ({ moduleCode }: PriceMismatchModuleProps)
                         <Button
                             className="bg-blue-600 hover:bg-blue-700"
                             onClick={() => {
+                                clientDocumentIdRef.current = '';
                                 setEditableLines([]);
                                 setSelectedInvoiceId(null);
                                 setSelectedInvoiceNumber('');

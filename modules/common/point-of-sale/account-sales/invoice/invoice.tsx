@@ -430,7 +430,11 @@
 
 // export default AccountSalesInvoice;
 import React from 'react';
-import { AccountSaleInvoiceType } from '@/api-queries/point-of-sale/account-sales/account-sales';
+import {
+    AccountSaleInvoiceType,
+    getDisplayQuantity,
+    isFreeInvoiceLine,
+} from '@/api-queries/point-of-sale/account-sales/account-sales';
 import { QuotationInvoiceType } from '@/api-queries/point-of-sale/account-sales/quotations';
 import { SaleOrderInvoiceType } from '@/api-queries/point-of-sale/account-sales/sale-order';
 
@@ -853,19 +857,22 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
           <tbody>
             {items.map((it: any, idx: number) => {
               const stock = it?.CompanyStockDetail ?? {};
-              const qty = toNumber(it?.quantity);
-              const freeQty = toNumber(it?.freeQuantity);
-              const isFreeLine = freeQty > 0 || !!it?.isFree;
               // Free reward lines are stored with quantity 0 and their units in
-              // freeQuantity, so the invoice must show freeQuantity as the Qty.
-              const displayQty = qty + freeQty;
+              // freeQuantity, so the row must show the physical units (paid + free)
+              // and never be hidden just because the paid quantity is zero.
+              const isFreeLine = isFreeInvoiceLine(it);
+              const displayQty = getDisplayQuantity(it);
               // NST lines are sold at the backend's discounted price, so selectedPricing (the normal
               // retail price, e.g. 500 excl / 575 incl) must not be shown. Use BE's taxable amount.
-              const priceExcl = it?.stockDispositionId
-                ? qty
-                  ? toNumber(it?.taxableAmount) / qty
-                  : toNumber(it?.price)
-                : (it?.selectedPricing?.priceExclusive ?? (qty ? toNumber(it?.taxableAmount) / qty : toNumber(it?.price)));
+              // Free lines are always zero value regardless of the pricing snapshot.
+              const priceExcl = isFreeLine
+                ? 0
+                : it?.stockDispositionId
+                  ? it?.quantity
+                    ? toNumber(it?.taxableAmount) / toNumber(it?.quantity)
+                    : toNumber(it?.price)
+                  : (it?.selectedPricing?.priceExclusive ?? (it?.quantity ? toNumber(it?.taxableAmount) / toNumber(it?.quantity) : toNumber(it?.price)));
+              const lineTotal = isFreeLine ? 0 : toNumber(it?.lineTotal);
               const packLabel =
                 stock?.packDescription ||
                 (stock?.packSize ? `${stock.packSize} x` : displayQty ? `${formatNumber(displayQty, 0)} x` : '');
@@ -880,9 +887,9 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
                     {isFreeLine ? <span className="free-tag"> FREE</span> : null}
                   </td>
                   <td className="num">{formatNumber(priceExcl)}</td>
-                  <td className="num">{formatNumber(it?.discount)}</td>
-                  <td className="num">{formatNumber(it?.taxAmount ?? it?.vatAmount)}</td>
-                  <td className="num">{formatNumber(it?.lineTotal)}</td>
+                  <td className="num">{formatNumber(isFreeLine ? 0 : it?.discount)}</td>
+                  <td className="num">{formatNumber(isFreeLine ? 0 : (it?.taxAmount ?? it?.vatAmount))}</td>
+                  <td className="num">{formatNumber(lineTotal)}</td>
                   <td className="center">{isFreeLine ? 'FREE' : ''}</td>
                 </tr>
               );

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
 import CreditNoteDetailsForm from './credit-note-details-form';
 import { useForm, UseFormReturn } from 'react-hook-form';
@@ -39,8 +39,18 @@ import { CompanyCreditor } from '@/types';
 import { SalesRepresentativeDetails } from '@/api-queries/sales-representatives';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { useQueryClient } from '@tanstack/react-query';
-import { AccountSalesDetails } from '@/api-queries/point-of-sale/account-sales/account-sales';
+import {
+    AccountSalesDetails,
+    getDisplayQuantity,
+    isFreeInvoiceLine,
+} from '@/api-queries/point-of-sale/account-sales/account-sales';
 import { COLOR_CODES_FOR_INVOICE_FORMS } from '@/lib/constant';
+
+// A cart row is identified by its original invoice line id when it came from an account
+// sale (paid and free rows can share the same CompanyStockDetail.id), falling back to the
+// stock id for manually added rows.
+const getCartRowKey = (item: { originalInvoiceItemId?: string; id?: string }): string =>
+    item?.originalInvoiceItemId || item?.id || '';
 
 const CreditNoteForm = ({ onClose }: { onClose: () => void }) => {
     const queryClient = useQueryClient();
@@ -87,6 +97,11 @@ const CreditNoteForm = ({ onClose }: { onClose: () => void }) => {
     const [cartItems, setCartItems] = useState<CreditNoteCartItem[]>([]);
     // console.log("cart items",cartItems)
 
+    // Stable idempotency key: generated on the first submit attempt and reused for every
+    // retry of the same credit note, so the backend never posts a duplicate. Cleared once
+    // the note is created or the source invoice changes.
+    const clientDocumentIdRef = useRef('');
+
     // ----------------- Modals Start -----------------
 
     const [isProductSelectionOpen, setIsProductSelectionOpen] = useState(false);
@@ -121,17 +136,23 @@ const CreditNoteForm = ({ onClose }: { onClose: () => void }) => {
     const [editingPriceLevelItem, setEditingPriceLevelItem] = useState<string>('');
 
     useEffect(() => {
-        const formattedCartItems: CartItemReponse[] = cartItems.map((item) => ({
-            companyStockDetailId: item.id,
-            companyStockPricingId: item?.companyStockPricingId || '',
-            companyTaxRateId: item?.companyTaxRateId ?? null,
-            quantity: item.quantity,
-            discount: item.discount,
-            unitPrice: item.unitPrice,
-            lineTotal: item.lineTotal,
-            stockDispositionId: item.stockDispositionId,
-            stockDispositionVersion: item.stockDispositionVersion,
-        }));
+        // Only the rows still in the cart (quantity > 0) are returned. Free reward rows
+        // always keep price / discount / line value at zero and carry the original invoice
+        // line id so the backend can restore exactly the right stock.
+        const formattedCartItems: CartItemReponse[] = cartItems
+            .filter((item) => item.quantity > 0)
+            .map((item) => ({
+                companyStockDetailId: item.id,
+                companyStockPricingId: item?.companyStockPricingId || '',
+                companyTaxRateId: item?.companyTaxRateId ?? null,
+                quantity: item.quantity,
+                discount: item.isFree ? 0 : item.discount,
+                unitPrice: item.isFree ? 0 : item.unitPrice,
+                lineTotal: item.isFree ? 0 : item.lineTotal,
+                ...(item.originalInvoiceItemId ? { originalInvoiceItemId: item.originalInvoiceItemId } : {}),
+                stockDispositionId: item.stockDispositionId,
+                stockDispositionVersion: item.stockDispositionVersion,
+            }));
 
         setValue('items', formattedCartItems);
     }, [cartItems, setValue, editingPriceLevelItem]);
@@ -216,7 +237,8 @@ const CreditNoteForm = ({ onClose }: { onClose: () => void }) => {
         if (editingPriceLevelItem) {
             setCartItems((prevItems) =>
                 prevItems.map((item) => {
-                    if (item.id === editingPriceLevelItem) {
+                    // Free reward rows keep their zero value; the price level never applies.
+                    if (getCartRowKey(item) === editingPriceLevelItem && !item.isFree) {
                         const newUnitPrice = priceType.priceInclusive || 0;
                         return {
                             ...item,
@@ -277,37 +299,35 @@ const CreditNoteForm = ({ onClose }: { onClose: () => void }) => {
     //     );
     // };
 
-    const handleCartQuantityChange = (companyStockDetailId: string, newQuantity: number, selectedSerialNumber?: string) => {
-    setCartItems((prevItems) =>
-        prevItems.map((item) => {
-            if (item.id === companyStockDetailId && item.selectedSerialNumber === selectedSerialNumber) {
-                let quantity = isNaN(newQuantity) ? 1 : Math.max(1, newQuantity);
+    const handleCartQuantityChange = (rowKey: string, newQuantity: number, selectedSerialNumber?: string) => {
+        setCartItems((prevItems) =>
+            prevItems.map((item) => {
+                if (getCartRowKey(item) === rowKey && item.selectedSerialNumber === selectedSerialNumber) {
+                    let quantity = isNaN(newQuantity) ? 1 : Math.max(1, Math.floor(newQuantity));
 
-                // respect max limit when editing an account-sale-based credit note
-                const maxAllowed = selectedAccountSale?.DebtorInvoicingOrderItems?.find(
-                    (asCart) => asCart.CompanyStockDetail.id === item.id,
-                )?.quantity;
+                    // Cap the return at the physical units on the original invoice line.
+                    // For a free reward row that cap is freeQuantity (its paid quantity is 0).
+                    const maxAllowed = item.maxReturnableQuantity;
+                    if (maxAllowed !== undefined && quantity > maxAllowed) {
+                        toast.error('Max limit reached');
+                        quantity = maxAllowed;
+                    }
 
-                if (maxAllowed !== undefined && quantity > maxAllowed) {
-                    toast.error('Max limit reached');
-                    quantity = maxAllowed;
-                }
-
-                return {
-                    ...item,
-                    quantity,
-                    lineTotal: calculateLineTotal({
+                    return {
                         ...item,
                         quantity,
-                        unitPrice: item?.unitPrice || 0,
-                        discount: item.discount,
-                    }),
-                };
-            }
-            return item;
-        }),
-    );
-};
+                        lineTotal: calculateLineTotal({
+                            ...item,
+                            quantity,
+                            unitPrice: item?.unitPrice || 0,
+                            discount: item.discount,
+                        }),
+                    };
+                }
+                return item;
+            }),
+        );
+    };
 
 function QuantityCell({
     value,
@@ -347,10 +367,11 @@ function QuantityCell({
     );
 }
 
-    const handleCartPriceChange = (companyStockDetailId: string, price: number) => {
+    const handleCartPriceChange = (rowKey: string, price: number) => {
         setCartItems((prevItems) =>
             prevItems.map((item) => {
-                if (item.id === companyStockDetailId) {
+                // Free reward rows are locked at zero value.
+                if (getCartRowKey(item) === rowKey && !item.isFree) {
                     const newPrice = isNaN(price) ? 0 : price;
                     return {
                         ...item,
@@ -368,13 +389,14 @@ function QuantityCell({
     };
 
     const handleUpdateLineDiscount = (
-        companyStockDetailId: string,
+        rowKey: string,
         newDiscount: number,
         selectedSerialNumber?: string,
     ) => {
         setCartItems((prevItems) =>
             prevItems.map((item) => {
-                if (item.id === companyStockDetailId && item.selectedSerialNumber === selectedSerialNumber) {
+                // Free reward rows are locked at zero value.
+                if (getCartRowKey(item) === rowKey && item.selectedSerialNumber === selectedSerialNumber && !item.isFree) {
                     const discount = Math.max(0, newDiscount);
                     return {
                         ...item,
@@ -396,10 +418,10 @@ function QuantityCell({
         setIsPriceLevelSelectionOpen(true);
     };
 
-    const handleRemoveFromCart = (companyStockDetailId: string, selectedSerialNumber?: string) => {
+    const handleRemoveFromCart = (rowKey: string, selectedSerialNumber?: string) => {
         setCartItems((prevItems) =>
             prevItems.filter(
-                (item) => !(item.id === companyStockDetailId && item.selectedSerialNumber === selectedSerialNumber),
+                (item) => !(getCartRowKey(item) === rowKey && item.selectedSerialNumber === selectedSerialNumber),
             ),
         );
     };
@@ -448,6 +470,11 @@ function QuantityCell({
                     return (
                         <span className="block truncate">
                             {item.itemCode} {item.selectedSerialNumber ? `(${item.selectedSerialNumber})` : ''}
+                            {item.isFree ? (
+                                <span className="ml-1 rounded bg-green-100 px-1 py-0.5 text-[9px] font-bold text-green-700">
+                                    FREE
+                                </span>
+                            ) : null}
                         </span>
                     );
                 },
@@ -468,19 +495,30 @@ function QuantityCell({
                             <div className="relative flex-grow">
                                 <Input
                                     value={
-                                        cartItems.find((cartItem) => cartItem.id === item.id)?.companyStockPricingId
-                                            ? cartItems.find((cartItem) => cartItem.id === item.id)?.type?.name ||
-                                              'Unknown'
-                                            : item.type?.name || 'No Price Type'
+                                        item.isFree
+                                            ? 'Free'
+                                            : cartItems.find(
+                                                    (cartItem) => getCartRowKey(cartItem) === getCartRowKey(item),
+                                                )?.companyStockPricingId
+                                              ? cartItems.find(
+                                                    (cartItem) => getCartRowKey(cartItem) === getCartRowKey(item),
+                                                )?.type?.name || 'Unknown'
+                                              : item.type?.name || 'No Price Type'
                                     }
-                                    className="border-input h-7 w-full cursor-pointer rounded-md border bg-white px-2 py-1 pr-8 text-xs"
+                                    className={`border-input h-7 w-full rounded-md border bg-white px-2 py-1 pr-8 text-xs ${
+                                        item.isFree ? 'cursor-not-allowed bg-muted' : 'cursor-pointer'
+                                    }`}
                                     readOnly
+                                    title={item.isFree ? 'Free reward line - zero value' : ''}
                                     onClick={() => {
-                                        setEditingPriceLevelItem(item.id);
+                                        if (item.isFree) return;
+                                        setEditingPriceLevelItem(getCartRowKey(item));
                                         setIsPriceLevelSelectionOpen(true);
                                     }}
                                 />
-                                <ChevronDown className="pointer-events-none absolute top-1/2 right-2 h-4 w-4 -translate-y-1/2 text-gray-500" />
+                                {!item.isFree && (
+                                    <ChevronDown className="pointer-events-none absolute top-1/2 right-2 h-4 w-4 -translate-y-1/2 text-gray-500" />
+                                )}
                             </div>
                         </>
                     ),
@@ -500,7 +538,7 @@ function QuantityCell({
                     className="h-6 w-6 bg-transparent"
                     onClick={(e) => {
                         e.preventDefault();
-                        handleCartQuantityChange(item.id, -1, item.selectedSerialNumber);
+                        handleCartQuantityChange(getCartRowKey(item), item.quantity - 1, item.selectedSerialNumber);
                     }}
                 >
                     <MinusIcon className="h-3 w-3" />
@@ -509,7 +547,9 @@ function QuantityCell({
 
                 <QuantityCell
                     value={item.quantity}
-                    onCommit={(newQty) => handleCartQuantityChange(item.id, newQty, item.selectedSerialNumber)}
+                    onCommit={(newQty) =>
+                        handleCartQuantityChange(getCartRowKey(item), newQty, item.selectedSerialNumber)
+                    }
                 />
 
                 <Button
@@ -518,11 +558,16 @@ function QuantityCell({
                     className="h-6 w-6 bg-transparent"
                     onClick={(e) => {
                         e.preventDefault();
-                        selectedAccountSale?.DebtorInvoicingOrderItems?.find(
-                            (asCart) => asCart.CompanyStockDetail.id === item.id,
-                        )?.quantity === item.quantity
-                            ? toast.error('Max limit reached')
-                            : handleCartQuantityChange(item.id, 1, item.selectedSerialNumber);
+                        const maxAllowed = item.maxReturnableQuantity;
+                        if (maxAllowed !== undefined && item.quantity >= maxAllowed) {
+                            toast.error('Max limit reached');
+                        } else {
+                            handleCartQuantityChange(
+                                getCartRowKey(item),
+                                item.quantity + 1,
+                                item.selectedSerialNumber,
+                            );
+                        }
                     }}
                 >
                     <PlusIcon className="h-3 w-3" />
@@ -543,15 +588,24 @@ function QuantityCell({
                     ) : (
                         <Input
                             type="number"
-                            defaultValue={item.unitPrice.toFixed(2)}
+                            defaultValue={(item.isFree ? 0 : item.unitPrice).toFixed(2)}
                             step="0.01"
-                            readOnly={!!item.stockDispositionId}
-                            title={item.stockDispositionId ? 'Controlled disposition price - cannot be edited' : ''}
-                            className={`h-6 w-full p-0 text-right text-xs ${item.stockDispositionId ? 'bg-muted cursor-not-allowed' : ''}`}
+                            readOnly={item.isFree || !!item.stockDispositionId}
+                            title={
+                                item.isFree
+                                    ? 'Free reward line - price is locked at zero'
+                                    : item.stockDispositionId
+                                      ? 'Controlled disposition price - cannot be edited'
+                                      : ''
+                            }
+                            className={`h-6 w-full p-0 text-right text-xs ${
+                                item.isFree || item.stockDispositionId ? 'bg-muted cursor-not-allowed' : ''
+                            }`}
                             onBlur={(e) => {
+                                if (item.isFree) return;
                                 const parsed = parseFloat(e.target.value);
                                 if (!isNaN(parsed)) {
-                                    handleCartPriceChange(item.id, parsed);
+                                    handleCartPriceChange(getCartRowKey(item), parsed);
                                 }
                             }}
                         />
@@ -572,17 +626,26 @@ function QuantityCell({
                     return (
                         <Input
                             type="number"
-                            defaultValue={item.discount.toFixed(2)}
-                            readOnly={!!item.stockDispositionId}
-                            title={item.stockDispositionId ? 'Controlled disposition price - cannot be edited' : ''}
+                            defaultValue={(item.isFree ? 0 : item.discount).toFixed(2)}
+                            readOnly={item.isFree || !!item.stockDispositionId}
+                            title={
+                                item.isFree
+                                    ? 'Free reward line - discount is locked at zero'
+                                    : item.stockDispositionId
+                                      ? 'Controlled disposition price - cannot be edited'
+                                      : ''
+                            }
                             onBlur={(e) => {
+                                if (item.isFree) return;
                                 const parsed = parseFloat(e.target.value);
                                 if (!isNaN(parsed)) {
-                                    handleUpdateLineDiscount(item.id, parsed, item.selectedSerialNumber);
+                                    handleUpdateLineDiscount(getCartRowKey(item), parsed, item.selectedSerialNumber);
                                 }
                             }}
                             step="0.01"
-                            className={`h-6 w-full p-0 text-right text-xs ${item.stockDispositionId ? 'bg-muted cursor-not-allowed' : ''}`}
+                            className={`h-6 w-full p-0 text-right text-xs ${
+                                item.isFree || item.stockDispositionId ? 'bg-muted cursor-not-allowed' : ''
+                            }`}
                         />
                     );
                 },
@@ -597,7 +660,7 @@ function QuantityCell({
                             {currencySymbol} {watch('goodsTotal')?.toFixed(2) || '0.00'}
                         </span>
                     ) : (
-                        `${item.lineTotal.toFixed(2)}`
+                        `${(item.isFree ? 0 : item.lineTotal).toFixed(2)}`
                     ),
             },
             {
@@ -612,7 +675,7 @@ function QuantityCell({
                             className="h-6 w-6 text-red-500 hover:text-red-700"
                             onClick={(e) => {
                                 e.preventDefault();
-                                handleRemoveFromCart(item.id, item.selectedSerialNumber);
+                                handleRemoveFromCart(getCartRowKey(item), item.selectedSerialNumber);
                             }}
                         >
                             <Trash2Icon className="h-4 w-4" />
@@ -662,13 +725,21 @@ function QuantityCell({
         setCartItems([]);
         setSelectedRep(null);
         setSelectedAccountSale(null);
+        clientDocumentIdRef.current = '';
         setCNInvoiceCount(cnInvoiceCount + 1);
     };
 
     function onSubmit(values: CreditNoteCreateSchema) {
         if (!selectedDebtor) return;
 
-        const cleanedPayload = cleanDataPayload(values);
+        // Reuse the same clientDocumentId for every retry of this credit note so the
+        // backend returns the original result instead of posting a duplicate.
+        if (!clientDocumentIdRef.current) clientDocumentIdRef.current = generateUUIDForData();
+
+        const cleanedPayload = cleanDataPayload({
+            ...values,
+            clientDocumentId: clientDocumentIdRef.current,
+        });
 
         createCreditNote(cleanedPayload as CreditNoteCreateSchema, {
             onSuccess: async (data) => {
@@ -790,20 +861,43 @@ function QuantityCell({
     };
 
     useEffect(() => {
+        // A different source invoice is a different document: start a fresh idempotency key.
+        clientDocumentIdRef.current = '';
+
         if (selectedAccountSale) {
             setCartItems(
-                selectedAccountSale.DebtorInvoicingOrderItems?.map((item) => ({
-                    ...item.CompanyStockDetail,
-                    unitPrice: item.unitPrice,
-                    quantity: item.quantity,
-                    discount: item.discount,
-                    lineTotal: item.lineTotal,
-                    companyStockPricingId: item.companyStockPricingId,
-                    companyTaxRateId:item?.taxRateId || '',
-                    type: { name: item?.selectedPricing?.type?.name || 'No Price' },
-                    stockDispositionId: item.stockDispositionId,
-                    stockDispositionVersion: item.stockDispositionVersion,
-                })),
+                selectedAccountSale.DebtorInvoicingOrderItems?.map((item) => {
+                    const isFree = isFreeInvoiceLine(item);
+                    const paid = typeof item.paidQuantity === 'number' ? item.paidQuantity : Number(item.quantity || 0);
+                    const physical = getDisplayQuantity(item);
+                    // Free units for the row. Fall back to the physical quantity when the
+                    // backend flags a free line without a separate freeQuantity.
+                    const free = Number(item.freeQuantity || 0) > 0 ? Number(item.freeQuantity) : isFree ? physical : 0;
+                    // Free reward rows default to returning all free units; paid rows to the
+                    // invoiced paid quantity. The cap is the row's physical returnable units.
+                    const maxReturnableQuantity = isFree ? free : paid;
+                    return {
+                        ...item.CompanyStockDetail,
+                        // Stable row identity: the exact original invoice line id.
+                        originalInvoiceItemId: item.id ?? item.debtorInvoicingOrderItemId,
+                        isFree,
+                        freeQuantity: free,
+                        paidQuantity: paid,
+                        displayQuantity: physical,
+                        maxReturnableQuantity,
+                        unitPrice: isFree ? 0 : item.unitPrice,
+                        quantity: isFree ? free : paid || item.quantity,
+                        discount: isFree ? 0 : item.discount,
+                        lineTotal: isFree ? 0 : item.lineTotal,
+                        // Free reward lines may omit companyStockPricingId; fall back to the
+                        // pricing snapshot so the row still passes credit-note validation.
+                        companyStockPricingId: item.companyStockPricingId || item?.selectedPricing?.id || '',
+                        companyTaxRateId: item?.taxRateId || '',
+                        type: { name: item?.selectedPricing?.type?.name || 'No Price' },
+                        stockDispositionId: item.stockDispositionId,
+                        stockDispositionVersion: item.stockDispositionVersion,
+                    };
+                }),
             );
         } else {
             setCartItems([]);
@@ -883,7 +977,9 @@ function QuantityCell({
                             setEditingPriceLevelItem('');
                         }}
                         onSelectPriceLevel={handleSelectPriceLevel}
-                        companyStockDetailId={editingPriceLevelItem}
+                        companyStockDetailId={
+                            cartItems.find((cartItem) => getCartRowKey(cartItem) === editingPriceLevelItem)?.id || ''
+                        }
                         isOnline={isOnline}
                     />
                 )}

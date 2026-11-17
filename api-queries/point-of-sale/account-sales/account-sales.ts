@@ -96,7 +96,51 @@ export interface AccountSaleCartItemBase {
 
 export type AccountSaleCartItem = AccountSaleCartItemBase & StockDetails;
 
-export type AccountSaleInvoiceCartItem = (AccountSaleCartItemBase & { CompanyStockDetail: StockDetails })[];
+// A line on a persisted invoice (`DebtorInvoicingOrderItems`). The backend returns the
+// original line id so downstream actions (credit notes, price-mismatch corrections) can
+// reference the exact invoiced line. Free reward lines carry quantity 0 with their units
+// in `freeQuantity`; `displayQuantity` (paid + free) is for display only and must never be
+// copied into a sale payload next to `freeQuantity` or the free stock would count twice.
+export interface AccountSaleInvoiceItem extends AccountSaleCartItemBase {
+    id?: string;
+    debtorInvoicingOrderItemId?: string;
+    /** Paid units on the line. */
+    paidQuantity?: number;
+    /** Paid + free units — display only. */
+    displayQuantity?: number;
+    /** Whether this line is eligible for a monetary price-mismatch correction. */
+    canCreatePriceMismatchCredit?: boolean;
+    CompanyStockDetail: StockDetails;
+}
+
+export type AccountSaleInvoiceCartItem = AccountSaleInvoiceItem[];
+
+/** Paid + free units for a line, falling back for older responses without displayQuantity. */
+export const getDisplayQuantity = (item?: {
+    quantity?: number | null;
+    freeQuantity?: number | null;
+    paidQuantity?: number | null;
+    displayQuantity?: number | null;
+}): number => {
+    if (typeof item?.displayQuantity === 'number') return item.displayQuantity;
+    const paid = typeof item?.paidQuantity === 'number' ? item.paidQuantity : Number(item?.quantity || 0);
+    const free = Number(item?.freeQuantity || 0);
+    return paid + free;
+};
+
+/** True when a line only contains free reward units (no paid units). */
+export const isFreeInvoiceLine = (item?: {
+    quantity?: number | null;
+    freeQuantity?: number | null;
+    paidQuantity?: number | null;
+    isFree?: boolean | null;
+}): boolean => {
+    if (item?.isFree) return true;
+    const free = Number(item?.freeQuantity || 0);
+    if (free <= 0) return false;
+    const paid = typeof item?.paidQuantity === 'number' ? item.paidQuantity : Number(item?.quantity || 0);
+    return paid <= 0;
+};
 
 export interface AccountSaleInvoiceType {
     accountSales: AccountSaleCreateSchema;

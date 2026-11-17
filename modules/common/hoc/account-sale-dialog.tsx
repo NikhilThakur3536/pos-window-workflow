@@ -13,6 +13,7 @@ import {
     AccountSaleInvoiceType,
     AccountSalesDetails,
     FilterProps,
+    getDisplayQuantity,
     useGetAccountSales,
 } from '@/api-queries/point-of-sale/account-sales/account-sales';
 import AccountSalesInvoiceDialog from '../point-of-sale/account-sales/invoice/invoice-dialog';
@@ -93,8 +94,10 @@ export function AccountSaleDialog({
             label: 'Total Products',
             className: 'flex-1',
             render: (row: AccountSalesDetails) => {
+                // Physical units: paid + free. Free reward lines carry quantity 0 with
+                // their units in freeQuantity, so summing quantity alone hides them.
                 const totalQuantity =
-                    row.DebtorInvoicingOrderItems?.reduce((acc, item) => acc + (item.quantity || 0), 0) || 0;
+                    row.DebtorInvoicingOrderItems?.reduce((acc, item) => acc + getDisplayQuantity(item), 0) || 0;
                 return <div>{totalQuantity}</div>;
             },
         },

@@ -292,7 +292,7 @@ export async function getEffectivePermissions(groupId: string): Promise<GetEffec
 
 export const useGetEffectivePermissions = (groupId: string | null) => {
     return useQuery({
-        queryKey: [getApiKey(apiUrls.security), 'effective-permissions', groupId],
+        queryKey: [getApiKey(apiUrls.security), 'actions', groupId],
         enabled: !!groupId,
         queryFn: async () => await getEffectivePermissions(groupId as string),
     });
@@ -317,12 +317,21 @@ export const LOYALTY_POINTS_ADJUST_ACTION_CODE = 'LOYALTY_POINTS_ADJUST';
 export const useHasLoyaltyPointsAdjust = () => {
     const userGroupId = useAuthUser((state) => state.user?.companyUserGroups?.[0]?.groupId || null);
     const query = useGetEffectivePermissions(userGroupId);
-    const canAdjust = (query.data?.data || []).some(
-        (permission) => permission.actionCode === LOYALTY_POINTS_ADJUST_ACTION_CODE && permission.canExecute,
-    );
+
+    console.log('userGroupId:', userGroupId);
+    console.log('effective permissions:', query);
+
+    const canAdjust = (query.data?.data || []).some((permission) => {
+        console.log('permission item:', permission);
+        console.log('actionCode:', permission.actionCode); // will be undefined
+        console.log('action.code:', permission.action?.code);
+        return permission.actionCode === LOYALTY_POINTS_ADJUST_ACTION_CODE && permission.permission.canExecute;
+    });
+
+    console.log('canAdjust:', canAdjust);
+
     return { canAdjust, isLoading: query.isLoading, error: query.error };
 };
-
 // --------------------------------------- Authorize / Approvals ---------------------------------------
 
 export interface AuthorizeInput {

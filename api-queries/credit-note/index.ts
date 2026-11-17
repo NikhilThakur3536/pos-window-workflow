@@ -33,6 +33,13 @@ export interface CartItemReponse {
     unitPrice: number;
     lineTotal: number;
     discount: number;
+    /**
+     * Exact original invoice line id (`DebtorInvoicingOrderItems[].id`). Required for a
+     * free reward line so the backend can locate the original free line, force its value
+     * to zero and restore the returned stock. Never use the stock id: paid and free rows
+     * can share the same `companyStockDetailId`.
+     */
+    originalInvoiceItemId?: string;
     stockDispositionId?: string;
     stockDispositionVersion?: number;
 }
@@ -53,6 +60,18 @@ export interface CreditNoteCartItemBase {
     taxName?: string;
     taxPercent?: number;
     companyTaxRateId?: string|null;
+    /** Original invoice line id this row was loaded from (account-sale based credit note). */
+    originalInvoiceItemId?: string;
+    /** True when the line only contains free reward units. */
+    isFree?: boolean;
+    /** Free reward units on the original invoice line. */
+    freeQuantity?: number;
+    /** Paid units on the original invoice line. */
+    paidQuantity?: number;
+    /** Paid + free units (display / physical return cap). */
+    displayQuantity?: number;
+    /** Maximum physical units that can be returned for this row. */
+    maxReturnableQuantity?: number;
 }
 
 export type CreditNoteCartItem = CreditNoteCartItemBase & StockDetails;
@@ -162,6 +181,8 @@ export const cartItemSchema = z.object({
     unitPrice: z.number().nonnegative(),
     discount: z.number().optional(),
     lineTotal: z.number().nonnegative(),
+    // Original invoice line id for free reward returns; omitted for manually added rows.
+    originalInvoiceItemId: z.string().optional(),
     stockDispositionId: z.string().optional(),
     stockDispositionVersion: z.number().optional(),
 });
@@ -184,6 +205,9 @@ export const creditNoteBaseSchema = z.object({
     deliveryMethod: z.string().optional(),
     orderNumber: z.string().optional(),
     originalDocumentId: z.string().optional(),
+    // Idempotency: the same clientDocumentId must be resent on a retry so the backend
+    // returns the original result instead of posting a duplicate credit note.
+    clientDocumentId: z.string().optional(),
     representativeId: z.string().optional(),
     deliveryNoteNumber: z.string().optional(),
 
