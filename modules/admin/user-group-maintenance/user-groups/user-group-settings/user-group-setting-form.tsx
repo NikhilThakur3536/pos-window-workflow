@@ -17,6 +17,7 @@ import {
 import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { toast } from 'sonner';
 import { useAuthUser } from '@/stores/auth-user.store';
+import { useSelectedCompanyId } from '@/hooks/use-selected-company';
 import { UserGroupDetails } from '@/api-queries/user-groups';
 import { SYSTEM_PERMISSIONS } from '@/lib/constant';
 import { Eye, Pencil, Shield, Trash2, Check, X } from 'lucide-react';
@@ -45,7 +46,9 @@ const UserGroupSettingsForm = ({
 
     const createItemData = useCreateUserGroupPermission();
     const updateItemData = useUpdateUserGroupPermission();
-    const companyId = useAuthUser((state) => state?.user?.companyId);
+    // The permission belongs to the company currently selected in the switcher, not
+    // the company the user logged into (which stays stale after a company switch).
+    const companyId = useSelectedCompanyId();
     const domainId = useAuthUser((state) => state?.user?.domainId);
 
     const userGroupPermission = userGroupPermissions?.[0];
@@ -60,8 +63,8 @@ const UserGroupSettingsForm = ({
             canUpdate: userGroupPermission?.canUpdate || false,
             canDelete: userGroupPermission?.canDelete || false,
             showInMenu: userGroupPermission ? userGroupPermission?.showInMenu : true,
-            groupId: selectedUserGroup?.id!,
-            moduleId: module?.id!,
+            groupId: selectedUserGroup?.id ?? '',
+            moduleId: module?.id ?? '',
             companyId: companyId!,
             domainId: domainId!,
             ...(isUserGroupPermissionExist

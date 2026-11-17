@@ -3,6 +3,9 @@ import { z } from 'zod';
 import { apiUrls, axiosInstance } from '..';
 import moment from 'moment-timezone';
 import { getApiKey } from '@/utils/helpers';
+import { useAuthUser } from '@/stores/auth-user.store';
+import { useSelectedCompanyId } from '@/hooks/use-selected-company';
+import { isAxiosError } from 'axios';
 
 const validTimezones = moment.tz.names();
 
@@ -53,10 +56,67 @@ export async function getUserGroups(props: FilterProps): Promise<GetUserGroupRes
 }
 
 export const useGetUserGroups = (props: FilterProps) => {
+    // The selected company is part of the cache key so switching company never
+    // serves the previous company's groups. The matching `Company-Id` header is
+    // injected by the axios interceptor from the same selected company.
+    const companyId = useSelectedCompanyId();
     return useQuery({
-        queryKey: [getApiKey(apiUrls.userGroups), props],
+        queryKey: [getApiKey(apiUrls.userGroups), companyId, props],
         queryFn: async () => await getUserGroups(props),
     });
+};
+
+/**
+ * True when a group-scoped request was rejected because the group does not exist
+ * for the currently selected company (`404` / "Group not found").
+ *
+ * Callers use this to clear the stale selection and reload the group list for the
+ * current company. They must never silently retry the same id under another
+ * company — a group belongs to exactly one company.
+ */
+export const isGroupNotFoundError = (error: unknown): boolean => {
+    if (!isAxiosError(error) || error.response?.status !== 404) return false;
+    const message = String((error.response?.data as { message?: string } | undefined)?.message ?? '')
+        .toLowerCase()
+        .trim();
+    // Match the backend's "Group not found" rejection. Requiring the words (rather
+    // than accepting any 404) avoids clearing the selection on an unrelated 404,
+    // e.g. a route that is not deployed yet.
+    return message.includes('group') && message.includes('not found');
+};
+
+/**
+ * The logged-in user's own group, but only when it belongs to the currently
+ * selected company.
+ *
+ * `user.companyUserGroups` is captured at login and is NOT refreshed on a company
+ * switch (the app reloads with the same persisted user object). After switching
+ * company the stored `groupId` can point at a group that only exists in the
+ * previous company. The group listing is the source of truth for the selected
+ * company, so:
+ *
+ *  - while the listing loads, the id is withheld (no request is made with a
+ *    possibly cross-company id);
+ *  - once the listing loads, the id is only returned when the company actually
+ *    has that group;
+ *  - if the listing cannot be loaded at all, the persisted id is kept so an
+ *    unrelated listing failure does not disable every action right.
+ */
+export const useCurrentUserGroupId = () => {
+    const membershipGroupId = useAuthUser((state) => state.user?.companyUserGroups?.[0]?.groupId ?? null);
+    const groupsQuery = useGetUserGroups({ limit: 1000, offset: 0 });
+    const groups = groupsQuery.data?.data;
+
+    let groupId: string | null = null;
+    if (membershipGroupId) {
+        if (Array.isArray(groups)) {
+            groupId = groups.some((group) => group.id === membershipGroupId) ? membershipGroupId : null;
+        } else if (!groupsQuery.isLoading) {
+            groupId = membershipGroupId;
+        }
+    }
+
+    return { groupId, isLoading: groupsQuery.isLoading, error: groupsQuery.error };
 };
 
 // User Group Get By Id
@@ -75,8 +135,9 @@ export async function getUserGroupById(id: string): Promise<GetUserGroupByIdResp
 }
 
 export const useGetUserGroupById = (id: string) => {
+    const companyId = useSelectedCompanyId();
     return useQuery({
-        queryKey: [getApiKey(apiUrls.userGroups), id],
+        queryKey: [getApiKey(apiUrls.userGroups), companyId, id],
         queryFn: async () => await getUserGroupById(id),
     });
 };

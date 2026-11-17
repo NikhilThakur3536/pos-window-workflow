@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { apiUrls, axiosInstance } from '@/api-queries';
 import { getApiKey } from '@/utils/helpers';
+import { useSelectedCompanyId } from '@/hooks/use-selected-company';
 
 // --------------------------------------- User Group Permissions ---------------------------------------
 
@@ -54,8 +55,11 @@ export async function getUserGroupPermissions(props: FilterProps): Promise<GetUs
 }
 
 export const useGetUserGroupPermissions = (props: FilterProps) => {
+    // Scope the cache to the selected company so a company switch never shows the
+    // previous company's permissions.
+    const companyId = useSelectedCompanyId();
     return useQuery({
-        queryKey: [getApiKey(apiUrls.userGroupPermissions), props],
+        queryKey: [getApiKey(apiUrls.userGroupPermissions), companyId, props],
         queryFn: async () => await getUserGroupPermissions(props),
     });
 };
@@ -76,8 +80,9 @@ export async function getUserGroupPermissionById(id: string): Promise<GetUserGro
 }
 
 export const useGetUserGroupPermissionById = (id: string) => {
+    const companyId = useSelectedCompanyId();
     return useQuery({
-        queryKey: [getApiKey(apiUrls.userGroupPermissions), id],
+        queryKey: [getApiKey(apiUrls.userGroupPermissions), companyId, id],
         queryFn: async () => await getUserGroupPermissionById(id),
     });
 };
@@ -108,8 +113,9 @@ export async function getUserGroupModules(): Promise<GetUserGroupModulesResponse
 }
 
 export const useGetUserGroupModules = () => {
+    const companyId = useSelectedCompanyId();
     return useQuery({
-        queryKey: [getApiKey(apiUrls.userGroupModules)],
+        queryKey: [getApiKey(apiUrls.userGroupModules), companyId],
         queryFn: async () => await getUserGroupModules(),
     });
 };

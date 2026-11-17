@@ -14,7 +14,7 @@ import {
     type SecurityModuleActions,
     type SecurityAction,
 } from '@/api-queries/security';
-import { useGetUserGroups, type UserGroupDetails } from '@/api-queries/user-groups';
+import { useGetUserGroups, isGroupNotFoundError, type UserGroupDetails } from '@/api-queries/user-groups';
 import SelectPopover from '@/components/select-popover';
 import { toast } from 'sonner';
 import { Save, Check, X, Search, ChevronDown, ChevronRight } from 'lucide-react';
@@ -33,7 +33,8 @@ const GroupActions = ({ initialGroupId }: GroupActionsProps) => {
         return () => clearTimeout(timer);
     }, [search]);
 
-    const { data: groupsRes, isLoading: groupsLoading } = useGetUserGroups({ limit: 1000 });
+    const groupsQuery = useGetUserGroups({ limit: 1000 });
+    const { data: groupsRes, isLoading: groupsLoading } = groupsQuery;
     const groups: UserGroupDetails[] = groupsRes?.data || [];
 
     const { data: actionsTreeRes, isLoading: actionsLoading } = useGetSecurityActionsTree();
@@ -71,6 +72,16 @@ const GroupActions = ({ initialGroupId }: GroupActionsProps) => {
     }, [actionsTree, debouncedSearch]);
 
     const [localMap, setLocalMap] = useState<Record<string, GroupActionPermissionItem>>({});
+
+    // The selected group no longer exists for the current company: drop it and
+    // reload the group list. The id is never retried under another company.
+    useEffect(() => {
+        if (isGroupNotFoundError(groupActionsQuery.error)) {
+            setGroupId('');
+            setLocalMap({});
+            groupsQuery.refetch();
+        }
+    }, [groupActionsQuery.error, groupsQuery]);
 
     const effectiveMap = { ...permissionMap, ...localMap };
 

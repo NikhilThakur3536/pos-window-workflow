@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react';
 import { useGetEffectivePermissions, type EffectivePermission } from '@/api-queries/security';
-import { useAuthUser } from '@/stores/auth-user.store';
+import { useCurrentUserGroupId } from '@/api-queries/user-groups';
 
 /**
  * Reads the action-level permissions granted to the logged-in user's group.
@@ -17,7 +17,9 @@ export const useSecurityActionPermissions = (
     actionCodes: readonly string[],
     fallback?: (actionCode: string) => boolean,
 ) => {
-    const groupId = useAuthUser((state) => state.user?.companyUserGroups?.[0]?.groupId || null);
+    // Only the current company's own group is trusted; a stale login-time group id
+    // from a previously selected company is withheld until the listing confirms it.
+    const { groupId } = useCurrentUserGroupId();
     const query = useGetEffectivePermissions(groupId);
 
     const permissionsByCode = useMemo(() => {

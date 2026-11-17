@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Edit, Trash2, Plus, UserCog, Check, X, ShieldCheck } from 'lucide-react';
 import UserGroupForm from './user-group-form';
@@ -15,6 +15,7 @@ import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-guards';
 import { FilterProps } from '@/api-queries/user-groups/user-group-permissions';
 import { useAuthUser } from '@/stores/auth-user.store';
+import { useSelectedCompanyId } from '@/hooks/use-selected-company';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { Input } from '@/components/ui/input';
@@ -30,6 +31,17 @@ const UserGroups = () => {
     // const [isDeleteOpen, setIsDeleteOpen] = useState(false);
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
     const [isSecurityOpen, setIsSecurityOpen] = useState(false);
+
+    const companyId = useSelectedCompanyId();
+
+    // A group belongs to exactly one company. When the company changes, drop the
+    // selection (and its settings/permissions screens) before the new company's
+    // groups load, so nothing from the previous company can be edited or saved.
+    useEffect(() => {
+        setSelectedItem(null);
+        setIsSettingsOpen(false);
+        setIsSecurityOpen(false);
+    }, [companyId]);
 
     const initialFilters = {
         search: '',

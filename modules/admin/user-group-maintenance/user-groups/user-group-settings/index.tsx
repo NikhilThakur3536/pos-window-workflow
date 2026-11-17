@@ -1,28 +1,60 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Check, X } from 'lucide-react';
 import type { UserGroupDetails } from '@/api-queries/user-groups';
+import { isGroupNotFoundError } from '@/api-queries/user-groups';
 import {
     useGetUserGroupModules,
     useGetUserGroupPermissions,
     type UserGroupModulesDetails,
 } from '@/api-queries/user-groups/user-group-permissions';
+import { useGetEffectivePermissions } from '@/api-queries/security';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import ModuleChildrenNode, { type Crud } from './ModuleChildrenNode';
 import { SYSTEM_PERMISSIONS } from '@/lib/constant';
 import UserGroupPermissionDialog from './user-group-setting-dialog';
+import { useQueryClient } from '@tanstack/react-query';
+import { apiUrls } from '@/api-queries';
+import { getApiKey } from '@/utils/helpers';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
 interface UserGroupSettingsProps {
     selectedUserGroup: UserGroupDetails;
     onSettingsClose: () => void;
 }
 
+const EffectiveFlag = ({ allowed }: { allowed: boolean }) => (
+    <div className="flex items-center justify-center">
+        {allowed ? (
+            <Check size={16} className="text-green-600" aria-label="Allowed" />
+        ) : (
+            <X size={16} className="text-red-500" aria-label="Not allowed" />
+        )}
+    </div>
+);
+
 const UserGroupSettings = ({ selectedUserGroup, onSettingsClose }: UserGroupSettingsProps) => {
-    const userGroupPermissionsRows = useGetUserGroupPermissions({ companyUserGroupId: selectedUserGroup?.id })?.data
-        ?.data?.rows;
+    const queryClient = useQueryClient();
+
+    // Step 2: module permissions for the selected group (master group id).
+    const permissionsQuery = useGetUserGroupPermissions({ companyUserGroupId: selectedUserGroup?.id });
+    const userGroupPermissionsRows = permissionsQuery.data?.data?.rows;
 
     const { data: userGroupModulesRes, isLoading } = useGetUserGroupModules();
     const userGroupModules: UserGroupModulesDetails[] = userGroupModulesRes?.data || [];
+
+    // Step 3: effective security action permissions for the selected group.
+    const effectivePermissionsQuery = useGetEffectivePermissions(selectedUserGroup?.id ?? null);
+    const effectivePermissions = effectivePermissionsQuery.data?.data || [];
+
+    // If the group is not found for the selected company, clear the selection and
+    // reload the group list. The same id is never retried under another company.
+    useEffect(() => {
+        if (isGroupNotFoundError(permissionsQuery.error) || isGroupNotFoundError(effectivePermissionsQuery.error)) {
+            onSettingsClose();
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.userGroups)] });
+        }
+    }, [permissionsQuery.error, effectivePermissionsQuery.error, onSettingsClose, queryClient]);
 
     const hasPermission = (moduleId: string, action: Crud) => {
         if (!userGroupPermissionsRows) return false;
@@ -109,6 +141,57 @@ const UserGroupSettings = ({ selectedUserGroup, onSettingsClose }: UserGroupSett
                         )}
                     </div>
                 </div>
+
+                <Card>
+                    <CardHeader>
+                        <CardTitle className="text-sm">Effective Security Action Permissions</CardTitle>
+                        <p className="text-muted-foreground text-xs">
+                            Read-only view of the action rights this group resolves to. Configure them from Security →
+                            Group Action Permissions.
+                        </p>
+                    </CardHeader>
+                    <CardContent>
+                        {effectivePermissionsQuery.isLoading ? (
+                            <div className="text-muted-foreground py-4 text-center text-sm">
+                                Loading effective permissions…
+                            </div>
+                        ) : effectivePermissionsQuery.error ? (
+                            <div className="py-4 text-center text-sm text-red-600">
+                                Could not load effective action permissions.
+                            </div>
+                        ) : effectivePermissions.length ? (
+                            <div className="rounded-md border">
+                                <div
+                                    role="row"
+                                    className="bg-muted/60 text-muted-foreground grid grid-cols-[2fr_repeat(3,1fr)] items-center gap-x-2 px-3 py-2 text-xs font-semibold"
+                                >
+                                    <div>Action</div>
+                                    <div className="text-center">REQUEST</div>
+                                    <div className="text-center">EXECUTE</div>
+                                    <div className="text-center">APPROVE</div>
+                                </div>
+                                <div role="rowgroup">
+                                    {effectivePermissions.map((permission) => (
+                                        <div
+                                            key={permission.actionCode}
+                                            role="row"
+                                            className="grid grid-cols-[2fr_repeat(3,1fr)] items-center gap-x-2 border-t px-3 py-2"
+                                        >
+                                            <div className="font-mono text-xs">{permission.actionCode}</div>
+                                            <EffectiveFlag allowed={permission.canRequest} />
+                                            <EffectiveFlag allowed={permission.canExecute} />
+                                            <EffectiveFlag allowed={permission.canApprove} />
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        ) : (
+                            <div className="text-muted-foreground py-4 text-center text-sm">
+                                No action permissions configured.
+                            </div>
+                        )}
+                    </CardContent>
+                </Card>
 
                 {selectedModule && selectedUserGroup && (
                     <UserGroupPermissionDialog

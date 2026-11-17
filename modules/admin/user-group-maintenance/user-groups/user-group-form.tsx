@@ -20,6 +20,7 @@ import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { toast } from 'sonner';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuthUser } from '@/stores/auth-user.store';
+import { useSelectedCompanyId } from '@/hooks/use-selected-company';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 import { Checkbox } from '@/components/ui/checkbox';
 
@@ -34,7 +35,9 @@ const UserGroupForm = ({ open, editData, onClose }: UserGroupFormProps) => {
 
     const createItemData = useCreateUserGroup();
     const updateItemData = useUpdateUserGroup();
-    const companyId = useAuthUser((state) => state?.user?.companyId);
+    // A new group belongs to the company currently selected in the switcher, not the
+    // login company (which stays stale after a company switch).
+    const companyId = useSelectedCompanyId();
     const domainId = useAuthUser((state) => state?.user?.domainId);
 
     const isEditing = !!editData;

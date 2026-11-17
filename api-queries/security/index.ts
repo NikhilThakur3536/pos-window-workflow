@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { apiUrls, axiosInstance } from '@/api-queries';
 import { getApiKey } from '@/utils/helpers';
-import { useAuthUser } from '@/stores/auth-user.store';
+import { useSelectedCompanyId } from '@/hooks/use-selected-company';
+import { useCurrentUserGroupId } from '@/api-queries/user-groups';
 
 // --------------------------------------- SECURITY ---------------------------------------
 //
@@ -57,8 +58,9 @@ export async function getSecurityActions(): Promise<GetSecurityActionsResponse> 
 }
 
 export const useGetSecurityActions = () => {
+    const companyId = useSelectedCompanyId();
     return useQuery({
-        queryKey: [getApiKey(apiUrls.security), 'actions'],
+        queryKey: [getApiKey(apiUrls.security), 'actions', companyId],
         queryFn: async () => await getSecurityActions(),
     });
 };
@@ -89,8 +91,9 @@ export async function getSecurityActionsTree(): Promise<GetSecurityActionsTreeRe
 }
 
 export const useGetSecurityActionsTree = () => {
+    const companyId = useSelectedCompanyId();
     return useQuery({
-        queryKey: [getApiKey(apiUrls.security), 'actions-tree'],
+        queryKey: [getApiKey(apiUrls.security), 'actions-tree', companyId],
         queryFn: async () => await getSecurityActionsTree(),
     });
 };
@@ -229,8 +232,9 @@ export async function getGroupActions(groupId: string, search?: string): Promise
 }
 
 export const useGetGroupActions = (groupId: string | null, search?: string) => {
+    const companyId = useSelectedCompanyId();
     return useQuery({
-        queryKey: [getApiKey(apiUrls.security), 'group-actions', groupId, search],
+        queryKey: [getApiKey(apiUrls.security), 'group-actions', companyId, groupId, search],
         enabled: !!groupId,
         queryFn: async () => await getGroupActions(groupId as string, search),
     });
@@ -254,9 +258,9 @@ export const useUpdateGroupActions = () => {
     return useMutation({
         mutationFn: ({ groupId, permissions }: { groupId: string; permissions: GroupActionPermissionItem[] }) =>
             updateGroupActions(groupId, permissions),
-        onSuccess: (_data, variables) => {
+        onSuccess: () => {
             queryClient.invalidateQueries({
-                queryKey: [getApiKey(apiUrls.security), 'group-actions', variables.groupId],
+                queryKey: [getApiKey(apiUrls.security), 'group-actions'],
             });
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.security)] });
         },
@@ -291,15 +295,18 @@ export async function getEffectivePermissions(groupId: string): Promise<GetEffec
 }
 
 export const useGetEffectivePermissions = (groupId: string | null) => {
+    const companyId = useSelectedCompanyId();
     return useQuery({
-        queryKey: [getApiKey(apiUrls.security), 'actions', groupId],
+        queryKey: [getApiKey(apiUrls.security), 'effective-permissions', companyId, groupId],
         enabled: !!groupId,
         queryFn: async () => await getEffectivePermissions(groupId as string),
     });
 };
 
 export const useHasCashUpViewAll = () => {
-    const userGroupId = useAuthUser((state) => state.user?.companyUserGroups?.[0]?.groupId || null);
+    // Validated against the selected company's group listing so a stale login-time
+    // group id from another company can never be used.
+    const { groupId: userGroupId } = useCurrentUserGroupId();
     const query = useGetEffectivePermissions(userGroupId);
     const canViewAll = (query.data?.data || []).some(
         (permission) => permission.actionCode === 'CASHUP_VIEW_ALL' && permission.canExecute,
@@ -315,20 +322,13 @@ export const useHasCashUpViewAll = () => {
 export const LOYALTY_POINTS_ADJUST_ACTION_CODE = 'LOYALTY_POINTS_ADJUST';
 
 export const useHasLoyaltyPointsAdjust = () => {
-    const userGroupId = useAuthUser((state) => state.user?.companyUserGroups?.[0]?.groupId || null);
+    const { groupId: userGroupId } = useCurrentUserGroupId();
     const query = useGetEffectivePermissions(userGroupId);
 
-    console.log('userGroupId:', userGroupId);
-    console.log('effective permissions:', query);
-
-    const canAdjust = (query.data?.data || []).some((permission) => {
-        console.log('permission item:', permission);
-        console.log('actionCode:', permission.actionCode); // will be undefined
-        console.log('action.code:', permission.action?.code);
-        return permission.actionCode === LOYALTY_POINTS_ADJUST_ACTION_CODE && permission.permission.canExecute;
-    });
-
-    console.log('canAdjust:', canAdjust);
+    const canAdjust = (query.data?.data || []).some(
+        (permission) =>
+            permission.actionCode === LOYALTY_POINTS_ADJUST_ACTION_CODE && Boolean(permission.canExecute),
+    );
 
     return { canAdjust, isLoading: query.isLoading, error: query.error };
 };
