@@ -80,12 +80,18 @@ export function withManualDiscount<T extends ManualDiscountSource>(
     const effectiveAmount =
         mode === 'PERCENT' ? roundDiscount((gross * percentage) / 100) : amount;
 
+    // Keep the automatic (quantity-wise) discount already on the line: editing the manual
+    // discount or toggling its mode must never clear it. The legacy `discount` field carries
+    // the combined line total, so the new total is the automatic part plus the manual part.
+    const automaticAmount = getAutomaticDiscountAmount(item, gross);
+    const totalDiscount = roundDiscount(Math.min(gross, automaticAmount + effectiveAmount));
+
     return {
         ...item,
         manualDiscountType: mode,
         manualDiscountAmount: amount,
         discountPercentage: percentage,
-        discount: effectiveAmount,
-        lineTotal: roundDiscount(gross - effectiveAmount),
+        discount: totalDiscount,
+        lineTotal: roundDiscount(gross - totalDiscount),
     };
 }

@@ -1308,11 +1308,20 @@ export default function POSScreen() {
 
             const baseLineAmount = (targetItem.unitPrice || 0) * effectiveQuantity;
             const hasManual = hasManualDiscount(targetItem);
-            let discountAmount = targetItem.stockDispositionId
+            // Preserve the automatic (quantity-wise) discount already on the line. It is
+            // recomputed below when online, but it must never be dropped just because the
+            // cashier also entered a manual discount.
+            let automaticAmount = targetItem.stockDispositionId
+                ? 0
+                : getAutomaticDiscountAmount(targetItem, (targetItem.unitPrice || 0) * targetItem.quantity);
+            let manualAmount = targetItem.stockDispositionId
                 ? 0
                 : hasManual
                   ? getManualDiscountAmount(targetItem, baseLineAmount)
-                  : targetItem.discount || 0;
+                  : 0;
+            let discountAmount = targetItem.stockDispositionId
+                ? 0
+                : Math.min(baseLineAmount, automaticAmount + manualAmount);
 
             if (!isCompanyDebtor && isOnline && !targetItem.stockDispositionId) {
                 try {
@@ -1328,11 +1337,11 @@ export default function POSScreen() {
 
                     const baseAmount = (targetItem.unitPrice || 0) * newQuantity;
 
-                    // Preserve a cashier-entered manual discount when the quantity changes;
-                    // otherwise refresh the automatic quantity-wise discount.
-                    discountAmount = hasManual
-                        ? getManualDiscountAmount(targetItem, baseAmount)
-                        : baseAmount * (discountPercent / 100);
+                    // Refresh the automatic quantity-wise discount for the new quantity and
+                    // keep the cashier's manual discount stacked on top of it.
+                    automaticAmount = baseAmount * (discountPercent / 100);
+                    manualAmount = hasManual ? getManualDiscountAmount(targetItem, baseAmount) : 0;
+                    discountAmount = Math.min(baseAmount, automaticAmount + manualAmount);
 
                     if (discountAmount) {
                         toast.success(

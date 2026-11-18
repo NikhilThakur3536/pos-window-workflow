@@ -2714,11 +2714,20 @@ const AccountSales = () => {
         // may be stacked on it when the quantity changes. A manual discount is preserved
         // (amount stays fixed, percentage is recalculated against the new line gross).
         const baseLineAmount = (item.unitPrice || 0) * effectiveQuantity;
+        const hasManual = hasManualDiscount(item);
+        // Preserve the automatic (quantity-wise) discount already on the line; entering or
+        // keeping a manual discount must never cause it to be dropped.
+        let automaticAmount = item.stockDispositionId
+            ? 0
+            : getAutomaticDiscountAmount(item, (item.unitPrice || 0) * item.quantity);
+        let manualAmount = item.stockDispositionId
+            ? 0
+            : hasManual
+              ? getManualDiscountAmount(item, baseLineAmount)
+              : 0;
         let discountAmount = item.stockDispositionId
             ? 0
-            : hasManualDiscount(item)
-              ? getManualDiscountAmount(item, baseLineAmount)
-              : item.discount || 0;
+            : Math.min(baseLineAmount, automaticAmount + manualAmount);
 
         const updatedCartItems = cartItemsRef.current.map((cartItem) => {
             if (cartItem.id === companyStockDetailId && cartItem.selectedSerialNumber === selectedSerialNumber) {
@@ -2749,11 +2758,11 @@ const AccountSales = () => {
 
                 const discountPercent = result?.data?.discountPercent || 0;
                 const baseAmount = (item.unitPrice || 0) * effectiveQuantity;
-                // A cashier-entered manual discount takes precedence over the automatic
-                // quantity discount when the line quantity changes.
-                discountAmount = hasManualDiscount(item)
-                    ? getManualDiscountAmount(item, baseAmount)
-                    : baseAmount * (discountPercent / 100);
+                // Refresh the automatic quantity-wise discount for the new quantity and keep
+                // the cashier's manual discount stacked on top of it.
+                automaticAmount = baseAmount * (discountPercent / 100);
+                manualAmount = hasManual ? getManualDiscountAmount(item, baseAmount) : 0;
+                discountAmount = Math.min(baseAmount, automaticAmount + manualAmount);
 
                 if (discountAmount) {
                     toast.success(
