@@ -13,6 +13,7 @@ import { addToDBArray } from '@/offline/db';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { withoutLoyaltyRedemption, type LoyaltySaleSummary } from '@/api-queries/loyalty';
 import { CartItemPricingType } from '.';
+import { promotionSelectionSchema } from '@/api-queries/promotions';
 
 const validTimezones = moment.tz.names();
 
@@ -322,6 +323,9 @@ export const cashSalesBaseSchema = z.object({
     // Applied rule keys + confirmation totals the server just returned. Sent on create /
     // update so the backend can validate stacking and detect a stale promotion (409).
     clientPromotion: clientPromotionSchema.optional(),
+    // The exact selection sent to the evaluate endpoint, echoed back so the backend can
+    // confirm the client priced the basket with the same rule set.
+    promotionSelection: promotionSelectionSchema.optional(),
 
     // Cart Items
     items: z.array(cartItemSchema),

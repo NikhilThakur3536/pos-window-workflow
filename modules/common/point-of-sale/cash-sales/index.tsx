@@ -64,6 +64,8 @@ import {
     EvaluatePromotionFreeItemOffer,
     buildClientPromotion,
     isPromotionMismatchError,
+    getPromotionMismatchEvaluation,
+    PromotionSelection,
 } from '@/api-queries/promotions';
 import { getApplicableDiscount } from '@/api-queries/quantity-wise-discount';
 import {
@@ -147,6 +149,9 @@ export interface PaymentSuccessType {
     // Full server-side promotion evaluation for the cart. When present it is the source of
     // truth for the promotion discount and the free / reward lines appended to the order.
     promotionEvaluation?: EvaluatePromotionData | null;
+    // The exact rule selection that was sent to the evaluate endpoint, echoed back on create
+    // so the backend can confirm the client priced the basket with the same rule set.
+    promotionSelection?: PromotionSelection;
 }
 
 // A discounted-stock line is limited by its allocation, not by the product's overall
@@ -446,6 +451,11 @@ export default function POSScreen() {
     // Bumped when a create is rejected with 409 PROMOTION_MISMATCH so the payment screen
     // re-evaluates the basket before the cashier confirms the sale again.
     const [promotionRefreshToken, setPromotionRefreshToken] = useState(0);
+    // The fresh evaluation the 409 body returned (`data.evaluation`). When present it is
+    // handed to the payment screen so the cashier confirms against the server's numbers.
+    const [promotionRefreshEvaluation, setPromotionRefreshEvaluation] = useState<
+        { evaluation: EvaluatePromotionData; nonce: number } | undefined
+    >();
     const { mutate: evaluatePromotion, isPending: isEvaluatingPromotion } = useEvaluatePromotion();
 
     // ----------------- Modals End -----------------
@@ -1673,6 +1683,7 @@ export default function POSScreen() {
                 isSplitPayment,
                 payments,
                 promotionEvaluation,
+                promotionSelection,
             } = paymentArgs;
             const selectedPromotion = appliedPromotion?.promotion;
 
@@ -1980,6 +1991,9 @@ export default function POSScreen() {
                       }
                     : {}),
                 ...(clientPromotion ? { clientPromotion } : {}),
+                // Only echo the selection when the basket was actually evaluated, so the
+                // create endpoint confirms against the same rule set the client priced with.
+                ...(promotionEvaluation && promotionSelection ? { promotionSelection } : {}),
             } as unknown as CashSaleCreateSchema);
 
             // Retry replays the original request and only swaps in the granted tokens.
@@ -2221,9 +2235,15 @@ export default function POSScreen() {
 
                     // The server rejected a stale promotion / volume-discount confirmation.
                     // Refresh the evaluation so the cashier confirms against the current
-                    // basket instead of resubmitting a mismatched payload.
+                    // basket instead of resubmitting a mismatched payload. The 409 body may
+                    // carry the fresh evaluation directly (`data.evaluation`); when it does
+                    // that is applied, otherwise the payment screen re-evaluates.
                     if (isPromotionMismatchError(error)) {
                         setPromotionRefreshToken((token) => token + 1);
+                        const refreshed = getPromotionMismatchEvaluation(error);
+                        if (refreshed) {
+                            setPromotionRefreshEvaluation({ evaluation: refreshed, nonce: Date.now() });
+                        }
                         toast.info(
                             'The promotion changed while you were paying. The basket has been re-evaluated — please confirm the sale again.',
                         );
@@ -3083,6 +3103,7 @@ export default function POSScreen() {
                         manualDiscount={formDiscount}
                         evaluationEnabled={!isSaleSubmitted}
                         promotionRefreshToken={promotionRefreshToken}
+                        promotionRefreshEvaluation={promotionRefreshEvaluation}
                     />
                 ) : (
                     <div

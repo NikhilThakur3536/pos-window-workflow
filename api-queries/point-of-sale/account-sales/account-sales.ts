@@ -11,6 +11,7 @@ import { addToDBArray } from '@/offline/db';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { withoutLoyaltyRedemption, type LoyaltySaleSummary } from '@/api-queries/loyalty';
 import { CartItemPricingType } from '..';
+import { promotionSelectionSchema } from '@/api-queries/promotions';
 
 const validTimezones = moment.tz.names();
 
@@ -353,6 +354,9 @@ export const accountSaleBaseSchema = z.object({
     promotionApplications: z.array(promotionApplicationSchema).optional(),
     // Applied rule keys + confirmation totals the server just returned.
     clientPromotion: clientPromotionSchema.optional(),
+    // The exact rule selection sent to the evaluate endpoint, echoed back so the backend can
+    // confirm the client priced the basket with the same rule set.
+    promotionSelection: promotionSelectionSchema.optional(),
     taxAmount: z.number().min(0, 'Tax amount cannot be negative'),
     totalQuantity: z.number().min(0, 'Total quantity cannot be negative'),
     totalFreeQuantity: z.number().min(0, 'Total quantity cannot be negative'),

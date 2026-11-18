@@ -497,6 +497,19 @@ export const evaluatePromotionItemSchema = z.object({
     discountPercentage: z.number().min(0).max(100).optional(),
 });
 
+// The selection the cashier confirmed on the payment screen. The same object is sent to
+// both the evaluate endpoint and the create endpoint so the backend prices and validates
+// against the same rule set (mode AUTO = server picks, MANUAL = cashier picked).
+export const promotionSelectionSchema = z
+    .object({
+        mode: z.enum(['AUTO', 'MANUAL']).optional(),
+        selectedRuleKeys: z.array(z.string()).optional(),
+        excludedRuleKeys: z.array(z.string()).optional(),
+    })
+    .passthrough();
+
+export type PromotionSelection = z.infer<typeof promotionSelectionSchema>;
+
 export const evaluatePromotionSchema = z.object({
     transactionType: z.enum(PROMOTION_EVALUATE_TRANSACTION_TYPES),
     companyDebtorId: z.string().optional(),
@@ -504,6 +517,7 @@ export const evaluatePromotionSchema = z.object({
     customerId: z.string().optional().nullable(),
     loyaltyCardNumber: z.string().optional().nullable(),
     items: z.array(evaluatePromotionItemSchema).min(1, 'At least one product is required'),
+    promotionSelection: promotionSelectionSchema.optional(),
 });
 
 export type EvaluatePromotionInput = z.infer<typeof evaluatePromotionSchema>;
@@ -643,23 +657,37 @@ export function buildClientPromotion(
 ): EvaluatePromotionClientPromotion | undefined {
     if (!evaluation) return undefined;
 
-    const explicit = evaluation.clientPromotion;
-    if (explicit && typeof explicit === 'object') return explicit;
-
     const applications = evaluation.applications ?? [];
+    // The backend identifies a confirmed rule by `TYPE:uuid` (for example
+    // `QUANTITY_DISCOUNT:8b2bc1a9-...`), not by the bare rule id. The keys are always derived
+    // from the evaluate response's applications so every applied rule is sent in the
+    // expected form — two volume rules produce two keys.
     const appliedRuleKeys = Array.from(
         new Set(
             applications
-                .map((application) => application.ruleId || application.promotionId || application.ruleType)
+                .map((application) => {
+                    const ruleId = application.ruleId;
+                    if (!ruleId) return application.promotionId || application.ruleType;
+                    return application.ruleType ? `${application.ruleType}:${ruleId}` : ruleId;
+                })
                 .filter((key): key is string => Boolean(key)),
         ),
     );
+
+    const explicit = evaluation.clientPromotion;
+    if (explicit && typeof explicit === 'object') {
+        // Keep the engine's confirmation object (its totals are authoritative), but make sure
+        // the rule keys use the `TYPE:uuid` form the create endpoint validates.
+        return appliedRuleKeys.length ? { ...explicit, appliedRuleKeys } : explicit;
+    }
 
     const clientPromotion: EvaluatePromotionClientPromotion = {
         appliedRuleKeys,
         appliedRules: applications,
         subtotal: evaluation.subtotal,
         totalDiscount: evaluation.totalDiscount,
+        // The confirmation total is the engine's evaluated total (pre payment-level
+        // discounts), NOT totalAfterDiscounts / basketTotal.
         total: evaluation.total,
         totalAfterDiscounts: evaluation.totalAfterDiscounts,
     };
@@ -681,6 +709,22 @@ export function isPromotionMismatchError(error: unknown): boolean {
     if (code.includes('PROMOTION_MISMATCH') || message.includes('PROMOTION_MISMATCH')) return true;
     if (!code && !message) return true;
     return code.includes('PROMOTION') || message.includes('PROMOTION');
+}
+
+// A 409 PROMOTION_MISMATCH body carries the server's freshly computed evaluation, so the
+// client can refresh the cashier's basket from `data.evaluation` without a second round
+// trip. Returns undefined when the body does not include one (then the caller re-evaluates).
+export function getPromotionMismatchEvaluation(error: unknown): EvaluatePromotionData | undefined {
+    const body = (error as { response?: { data?: Record<string, unknown> } })?.response?.data;
+    if (!body || typeof body !== 'object') return undefined;
+
+    const direct = body.evaluation;
+    if (direct && typeof direct === 'object') return direct as EvaluatePromotionData;
+
+    const nested = (body.data as Record<string, unknown> | undefined)?.evaluation;
+    if (nested && typeof nested === 'object') return nested as EvaluatePromotionData;
+
+    return undefined;
 }
 
 export async function evaluatePromotion(data: EvaluatePromotionInput): Promise<EvaluatePromotionResponse> {

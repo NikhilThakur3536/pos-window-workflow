@@ -1682,6 +1682,8 @@ import {
     useEvaluatePromotion,
     buildClientPromotion,
     isPromotionMismatchError,
+    getPromotionMismatchEvaluation,
+    PromotionSelection,
 } from '@/api-queries/promotions';
 
 // ADDED: mirrors the shape used by the (now removed) inline COD block in InvoiceDetailsForm
@@ -1918,6 +1920,15 @@ const AccountSales = () => {
     );
     const loyaltyCardNumber = loyaltyPointRes?.loyaltyCardNumber || '';
 
+    // The rule selection the operator confirmed. There is no per-rule picker yet, so the
+    // engine chooses the rules (AUTO) with nothing explicitly selected or excluded. The same
+    // object is sent to the evaluate call and echoed on create so the backend prices and
+    // validates against the same rule set.
+    const promotionSelection = useMemo<PromotionSelection>(
+        () => ({ mode: 'AUTO', selectedRuleKeys: [], excludedRuleKeys: [] }),
+        [],
+    );
+
     useEffect(() => {
         if (!isOnline || !companyDebtorId || evaluateItems.length === 0) {
             setEvaluation(null);
@@ -1933,6 +1944,7 @@ const AccountSales = () => {
                     ...(authUser?.warehouseId ? { companyWarehouseId: authUser.warehouseId } : {}),
                     ...(loyaltyCardNumber ? { loyaltyCardNumber } : {}),
                     items: evaluateItems,
+                    promotionSelection,
                 },
                 {
                     onSuccess: (data: any) => {
@@ -1958,6 +1970,7 @@ const AccountSales = () => {
         isOnline,
         authUser?.warehouseId,
         promotionRefreshToken,
+        promotionSelection,
     ]);
 
     const evaluationLineByKey = useMemo(
@@ -3619,6 +3632,13 @@ const AccountSales = () => {
     const handlePromotionMismatchError = (error: any) => {
         if (!isPromotionMismatchError(error)) return false;
         setPromotionRefreshToken((token) => token + 1);
+        // The 409 body may carry the server's fresh evaluation (`data.evaluation`); adopt it
+        // so the operator confirms the sale against the current numbers.
+        const refreshed = getPromotionMismatchEvaluation(error);
+        if (refreshed) {
+            setEvaluation(refreshed);
+            setSkippedLines(refreshed.skippedLines ?? []);
+        }
         toast.info(
             'The promotion changed while you were confirming. The basket has been re-evaluated — please confirm the sale again.',
         );
@@ -3650,6 +3670,9 @@ const AccountSales = () => {
             // Sent whenever the basket was evaluated, even with no promotion applied, so the
             // backend can detect a promotion that appeared after the confirmation.
             ...(clientPromotion ? { clientPromotion: clientPromotion as any } : {}),
+            // The exact selection sent to the evaluate endpoint, echoed back so the backend
+            // can confirm the client priced the basket with the same rule set.
+            ...(evaluation ? { promotionSelection } : {}),
         };
 
         // goodsTotal is the GROSS basket sum (pre-discount). The discounts travel in their own

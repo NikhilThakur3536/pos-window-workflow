@@ -898,7 +898,12 @@ import { useAuthUser } from '@/stores/auth-user.store';
 import { AppliedDiscountType, CashSaleCartItem } from '@/api-queries/point-of-sale/cash-sales';
 import { getLoyaltyDiscount, LoyaltyPointRedemptionDetails } from '@/api-queries/loyalty';
 import LoyaltyPointsRedemption from '@/modules/common/hoc/loyalty-points-redemption';
-import { AppliedPromotionDetails, EvaluatePromotionData, useEvaluatePromotion } from '@/api-queries/promotions';
+import {
+    AppliedPromotionDetails,
+    EvaluatePromotionData,
+    PromotionSelection,
+    useEvaluatePromotion,
+} from '@/api-queries/promotions';
 import { EligiblePromotionsList } from '@/modules/common/hoc/eligible-promotions';
 import { Separator } from '@/components/ui/separator';
 import { getAutomaticDiscountAmount, toManualDiscountPayload } from '@/lib/manual-discount';
@@ -924,6 +929,10 @@ interface PaymentScreenProps {
     // Bumped by the parent when a create / update is rejected with 409 PROMOTION_MISMATCH,
     // so the evaluation is refreshed even though the basket itself did not change.
     promotionRefreshToken?: number;
+    // Fresh evaluation carried by a 409 PROMOTION_MISMATCH body (`data.evaluation`). When
+    // present it replaces the on-screen evaluation so the cashier confirms the sale against
+    // the server's current numbers.
+    promotionRefreshEvaluation?: { evaluation: EvaluatePromotionData; nonce: number };
 }
 
 interface PaymentEntryState {
@@ -953,6 +962,7 @@ export default function PaymentScreen({
     customerId,
     evaluationEnabled = true,
     promotionRefreshToken = 0,
+    promotionRefreshEvaluation,
 }: PaymentScreenProps) {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
@@ -1345,6 +1355,15 @@ export default function PaymentScreen({
         [cartItems],
     );
 
+    // The rule selection the cashier confirmed. The POS has no per-rule picker yet, so the
+    // engine chooses the rules (AUTO) and nothing is explicitly selected or excluded. The
+    // exact same object is sent to the evaluate call and echoed on create so the backend
+    // prices and validates against the same rule set.
+    const promotionSelection = useMemo<PromotionSelection>(
+        () => ({ mode: 'AUTO', selectedRuleKeys: [], excludedRuleKeys: [] }),
+        [],
+    );
+
     // Manual line values are part of the evaluate request but not part of the basket
     // composition. Only a real basket change should clear the header-level manual discount.
     const evaluateCompositionKey = useMemo(
@@ -1401,6 +1420,16 @@ export default function PaymentScreen({
         setPromotionsSuppressed(false);
     }, [promotionRefreshToken]);
 
+    // The 409 body may carry the server's fresh evaluation. Adopt it immediately (clear any
+    // manual suppression) so the cashier sees the current numbers before confirming again.
+    useEffect(() => {
+        if (!promotionRefreshEvaluation) return;
+        promotionsSuppressedRef.current = false;
+        setPromotionsSuppressed(false);
+        setEvaluateData(promotionRefreshEvaluation.evaluation);
+        setSkippedLines(promotionRefreshEvaluation.evaluation.skippedLines ?? []);
+    }, [promotionRefreshEvaluation]);
+
     useEffect(() => {
         // The sale has already been submitted: keep the last evaluation as is and do not
         // call the evaluate API again (the cart is still populated until the invoice closes).
@@ -1417,6 +1446,7 @@ export default function PaymentScreen({
                 ...(companyDebtorId ? { companyDebtorId } : {}),
                 ...(loyaltyCardNumber ? { loyaltyCardNumber } : {}),
                 items: evaluateItems,
+                promotionSelection,
             },
             {
                 onSuccess: (data: any) => {
@@ -1441,6 +1471,7 @@ export default function PaymentScreen({
         evaluationEnabled,
         promotionRefreshToken,
         evaluationRefreshNonce,
+        promotionSelection,
     ]);
 
     const handleRemoveApplied = useCallback((idToRemove: string) => {
@@ -1529,6 +1560,7 @@ export default function PaymentScreen({
             appliedDiscount: appliedDiscounts?.[0] || null,
             ...(loyaltyPointRes ? { loyaltyPointRes } : {}),
             promotionEvaluation: evaluateData,
+            promotionSelection,
             isSplitPayment: isMultiPayment,
             payments,
         });
@@ -1543,6 +1575,7 @@ export default function PaymentScreen({
         appliedDiscounts,
         loyaltyPointRes,
         evaluateData,
+        promotionSelection,
         isMultiPayment,
         onPaymentSuccess,
     ]);
