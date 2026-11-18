@@ -56,7 +56,9 @@ export function AccountSaleDialog({
         offset: pagination.pageIndex * pagination.pageSize,
         ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
         ...(companyDebtorId ? { companyDebtorId } : {}),
-        isCreditNoteGenerated: false,
+        // Invoices are no longer hidden just because a credit note was already raised: the
+        // return quote (returnPreview) is the authority for what can still be returned, so
+        // a partially credited invoice must stay selectable.
     });
 
     const debtorColumns = [

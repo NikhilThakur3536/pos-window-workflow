@@ -21,6 +21,21 @@ import { getApiKey } from '@/utils/helpers';
 
 export type PriceMismatchStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'PROCESSING' | 'POSTED' | string;
 
+/**
+ * Loyalty point movement the backend reports for a credit note: points the original sale
+ * earned are reversed, points the original sale redeemed are given back, and the resulting
+ * available balance. Optional everywhere because a non-loyalty document returns nothing.
+ */
+export interface LoyaltyAdjustment {
+    /** Points removed from the customer because the sale was (partly) credited. */
+    earnedPointsReversed?: number;
+    /** Points returned to the customer because the redeemed value was credited back. */
+    redeemedPointsRestored?: number;
+    /** Loyalty balance after the adjustment, as reported by the backend. */
+    availablePoints?: number;
+    [key: string]: unknown;
+}
+
 export interface PriceMismatchItemInput {
     originalInvoiceItemId: string;
     expectedUnitPrice: number;
@@ -55,6 +70,10 @@ export interface PriceMismatchPreviewResponse {
         totalAmount?: number;
         creditNoteAmount?: number;
         taxAmount?: number;
+        /** Net goods value the correction credits (before tax when not inclusive). */
+        goodsTotal?: number;
+        /** Point movement the correction implies, when the invoice was a loyalty sale. */
+        loyaltyAdjustment?: LoyaltyAdjustment;
         [key: string]: unknown;
     } | null;
 }
@@ -82,6 +101,93 @@ export function toPreviewItems(data: PriceMismatchPreviewResponse['data']): Pric
     if (Array.isArray(data.items)) return data.items;
     if (Array.isArray(data)) return data as PriceMismatchItemPreview[];
     return [];
+}
+
+// --------------------------------------- Return preview (standard credit note) ---------------------------------------
+//
+// The quote behind Processing -> Credit Note. Send no items to load every remaining
+// returnable line; send the selected lines (originalInvoiceItemId + quantity) to re-quote
+// after the operator changes a selection or quantity. The backend owns every value: the
+// frontend only displays unitPrice / lineTotal / remainingQuantityBeforeReturn and copies
+// the returned stock / pricing / tax ids into the create payload.
+
+export interface ReturnPreviewItemInput {
+    originalInvoiceItemId: string;
+    quantity: number;
+}
+
+export interface ReturnPreviewInput {
+    originalDocumentId: string;
+    /** Omitted to load all remaining return quantities. */
+    items?: ReturnPreviewItemInput[];
+    approvalToken?: string;
+}
+
+export interface ReturnPreviewItem {
+    originalInvoiceItemId?: string;
+    companyStockDetailId?: string;
+    companyStockPricingId?: string;
+    /** The backend may name the tax id either way; both are read. */
+    companyTaxRateId?: string | null;
+    taxRateId?: string | null;
+    quantity?: number;
+    unitPrice?: number;
+    lineTotal?: number;
+    discount?: number;
+    /** Maximum units the line may still return. Display-only, never sent back. */
+    remainingQuantityBeforeReturn?: number;
+    /** Free reward line: always zero value, returned for stock restoration. */
+    isFree?: boolean;
+    description?: string;
+    itemCode?: string;
+    [key: string]: unknown;
+}
+
+export interface ReturnPreviewResponse {
+    success: boolean;
+    message?: string;
+    data?: {
+        /** Net credit amount for the quoted lines. */
+        creditAmount?: number;
+        items?: ReturnPreviewItem[];
+        /** Point movement the return implies, when the invoice was a loyalty sale. */
+        loyaltyAdjustment?: LoyaltyAdjustment;
+        [key: string]: unknown;
+    } | null;
+}
+
+export async function previewReturn(data: ReturnPreviewInput): Promise<ReturnPreviewResponse> {
+    const { approvalToken, ...payload } = data;
+    return (
+        await axiosInstance({
+            url: apiUrls.creditNotePriceMismatch.returnPreview.url,
+            method: apiUrls.creditNotePriceMismatch.returnPreview.method,
+            data: payload,
+            ...(approvalToken ? { headers: { 'X-Approval-Token': approvalToken } } : {}),
+        })
+    ).data;
+}
+
+export const useReturnPreview = () => {
+    return useMutation({
+        mutationFn: previewReturn,
+    });
+};
+
+/** Tolerates the response shape varying between a bare array and an `items` property. */
+export function toReturnPreviewItems(data: ReturnPreviewResponse['data']): ReturnPreviewItem[] {
+    if (!data) return [];
+    if (Array.isArray(data.items)) return data.items;
+    if (Array.isArray(data)) return data as ReturnPreviewItem[];
+    return [];
+}
+
+/** Net credit amount, tolerating a `goodsTotal` alias from the backend. */
+export function getReturnPreviewCreditAmount(data: ReturnPreviewResponse['data']): number | undefined {
+    if (!data) return undefined;
+    if (typeof data.creditAmount === 'number') return data.creditAmount;
+    if (typeof data.goodsTotal === 'number') return data.goodsTotal;
+    return undefined;
 }
 
 // --------------------------------------- Create (normal / multi-tax) ---------------------------------------
@@ -136,6 +242,8 @@ export interface PriceMismatchCreditNote {
     CompanyDebtor?: { id?: string; name?: string; accountNumber?: string } | null;
     customerDetails?: { name?: string; accountNumber?: string } | null;
     isMultiTax?: boolean;
+    /** Point movement reported on the created document, when it touched loyalty. */
+    loyaltyAdjustment?: LoyaltyAdjustment;
     [key: string]: unknown;
 }
 
@@ -182,6 +290,9 @@ export const useCreatePriceMismatchCreditNote = () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.creditNotes)] });
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.accountSales)] });
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.debtors)] });
+            // A price-mismatch correction moves loyalty points when the invoice was a
+            // loyalty sale, so refresh the balance/history too.
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.loyalty)] });
         },
     });
 };
@@ -195,6 +306,7 @@ export const useCreatePriceMismatchCreditNoteMt = () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.creditNotes)] });
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.accountSales)] });
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.debtors)] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.loyalty)] });
         },
     });
 };

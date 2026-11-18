@@ -9,6 +9,7 @@ import { StockDetails } from '../company/stock-details';
 import { SalesRepresentativeDetails } from '../sales-representatives';
 import { addToDBArray } from '@/offline/db';
 import { useAuthUser } from '@/stores/auth-user.store';
+import type { LoyaltyAdjustment } from '../credit-note-price-mismatch';
 
 const validTimezones = moment.tz.names();
 
@@ -32,7 +33,9 @@ export interface CartItemReponse {
      * by `originalInvoiceItemId` and carries no pricing (it is always zero value).
      */
     companyStockPricingId?: string;
-    companyTaxRateId:string | null,
+    companyTaxRateId: string | null;
+    /** Tax id alias the backend may expect; populated from the return quote when present. */
+    taxRateId?: string | null;
     quantity: number;
     unitPrice: number;
     lineTotal: number;
@@ -64,6 +67,10 @@ export interface CreditNoteCartItemBase {
     taxName?: string;
     taxPercent?: number;
     companyTaxRateId?: string|null;
+    /** Tax id alias the backend may expect; kept alongside companyTaxRateId. */
+    taxRateId?: string|null;
+    /** Stock detail id resolved by the return quote; falls back to the row's stock id. */
+    companyStockDetailId?: string;
     /** Original invoice line id this row was loaded from (account-sale based credit note). */
     originalInvoiceItemId?: string;
     /** True when the line only contains free reward units. */
@@ -100,6 +107,8 @@ export interface CreditNotesDetails extends CreditNoteCreateSchema {
     updatedAt?: string;
     notSynced?: boolean;
     creditNoteType?: 'STANDARD' | 'PRICE_MISMATCH';
+    /** Point movement reported on the created document, when it touched loyalty. */
+    loyaltyAdjustment?: LoyaltyAdjustment;
 }
 
 export interface GetCreditNoteResponse {
@@ -184,6 +193,7 @@ export const cartItemSchema = z
         // and is always zero value. Priced lines must still identify their pricing.
         companyStockPricingId: z.string().nullable().optional(),
         companyTaxRateId: z.string().nullable().optional(),
+        taxRateId: z.string().nullable().optional(),
         quantity: z.number().min(1, 'Quantity must be at least 1'),
         unitPrice: z.number().nonnegative(),
         discount: z.number().optional(),
@@ -291,6 +301,9 @@ export const useCreateCreditNote = (isOnline: boolean) => {
             queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.creditNotes)] });
             queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.stocks)] });
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.loyalty)] });
+            // Refresh the source invoice so its remaining returnable quantity (and the
+            // credit-note generated flag) reflect the document just posted.
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.accountSales)] });
         },
         networkMode: 'always',
     });

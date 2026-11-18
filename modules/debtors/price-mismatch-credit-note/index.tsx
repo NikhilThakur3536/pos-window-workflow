@@ -41,6 +41,7 @@ import {
     useGetPriceMismatchCreditNoteMt,
     PriceMismatchCreditNote,
     PriceMismatchStatus,
+    LoyaltyAdjustment,
 } from '@/api-queries/credit-note-price-mismatch';
 import type { ColumnDef } from '@tanstack/react-table';
 import { TableHeaderToggle } from '@/components/table';
@@ -89,6 +90,18 @@ const STATUS_FILTER_OPTIONS = ['NOT_APPLICABLE', 'APPROVED'].map((s) => ({
     value: s,
     label: STATUS_LABEL[s] || s,
 }));
+
+// Human-readable summary of the point movement a preview/create reports. Empty string when
+// the document did not touch loyalty, so the caller can simply test for a truthy value.
+const describeLoyaltyAdjustment = (adj?: LoyaltyAdjustment | null): string => {
+    if (!adj) return '';
+    const parts: string[] = [];
+    if (typeof adj.earnedPointsReversed === 'number') parts.push(`${adj.earnedPointsReversed} earned points reversed`);
+    if (typeof adj.redeemedPointsRestored === 'number')
+        parts.push(`${adj.redeemedPointsRestored} redeemed points restored`);
+    if (typeof adj.availablePoints === 'number') parts.push(`available balance ${adj.availablePoints}`);
+    return parts.join(' · ');
+};
 
 // --------------------------------------- Number cell input ---------------------------------------
 //
@@ -321,6 +334,11 @@ const PriceMismatchCreditNoteModule = ({ moduleCode }: PriceMismatchModuleProps)
         };
     };
 
+    const reportLoyaltyAdjustment = (adj?: LoyaltyAdjustment | null) => {
+        const text = describeLoyaltyAdjustment(adj);
+        if (text) toast.info(`Loyalty: ${text}`);
+    };
+
     const handleCreate = () => {
         if (!originalDocumentId) {
             toast.error('Select an invoice first');
@@ -335,6 +353,7 @@ const PriceMismatchCreditNoteModule = ({ moduleCode }: PriceMismatchModuleProps)
             onSuccess: (data) => {
                 if (data?.success) {
                     toast.success('Price-mismatch credit note created');
+                    reportLoyaltyAdjustment(data?.data?.loyaltyAdjustment);
                     clientDocumentIdRef.current = '';
                     setEditableLines([]);
                     setCreditNoteMemo('');
@@ -355,6 +374,7 @@ const PriceMismatchCreditNoteModule = ({ moduleCode }: PriceMismatchModuleProps)
             onSuccess: (data) => {
                 if (data?.success) {
                     toast.success('Price-mismatch credit note created');
+                    reportLoyaltyAdjustment(data?.data?.loyaltyAdjustment);
                     clientDocumentIdRef.current = '';
                     setEditableLines([]);
                     setCreditNoteMemo('');
@@ -700,11 +720,16 @@ const PriceMismatchCreditNoteModule = ({ moduleCode }: PriceMismatchModuleProps)
 
     const previewRows = useMemo(() => toPreviewItems(previewResult), [previewResult]);
     const totalPreview = useMemo(() => {
+        // The backend reports the net goods value as `goodsTotal`; prefer it, then fall back
+        // to the legacy amount fields.
+        if (previewResult && typeof previewResult.goodsTotal === 'number') return previewResult.goodsTotal;
         if (previewResult && typeof previewResult.totalAmount === 'number') return previewResult.totalAmount;
         if (previewResult && typeof previewResult.creditNoteAmount === 'number') return previewResult.creditNoteAmount;
-        if (previewResult && typeof previewResult.taxAmount === 'number') return previewResult.creditNoteAmount || previewResult.totalAmount;
+        if (previewResult && typeof previewResult.taxAmount === 'number')
+            return previewResult.creditNoteAmount || previewResult.totalAmount;
         return 0;
     }, [previewResult]);
+    const previewLoyalty = describeLoyaltyAdjustment(previewResult?.loyaltyAdjustment);
 
     return (
         <PageLoader isLoading={listQuery.isLoading}>
@@ -895,7 +920,7 @@ const PriceMismatchCreditNoteModule = ({ moduleCode }: PriceMismatchModuleProps)
                         />
                     </div>
 
-                    <div className="flex flex-wrap justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                         <Button
                             variant="outline"
                             onClick={handlePreview}
@@ -904,11 +929,21 @@ const PriceMismatchCreditNoteModule = ({ moduleCode }: PriceMismatchModuleProps)
                             <RefreshCcw className="mr-1 h-4 w-4" />
                             {previewMut.isPending ? 'Previewing...' : 'Preview Calculation'}
                         </Button>
-                        <div className="text-sm font-semibold">
-                            Credit Note Total:{' '}
-                            <span className="text-blue-700">
-                                {currencySymbol} {Number(totalPreview || 0).toFixed(2)}
-                            </span>
+                        <div className="text-right">
+                            <div className="text-sm font-semibold">
+                                Credit Note Total:{' '}
+                                <span className="text-blue-700">
+                                    {currencySymbol} {Number(totalPreview || 0).toFixed(2)}
+                                </span>
+                            </div>
+                            {previewResult && typeof previewResult.goodsTotal === 'number' ? (
+                                <div className="text-xs text-muted-foreground">
+                                    Goods Total: {currencySymbol} {Number(previewResult.goodsTotal).toFixed(2)}
+                                </div>
+                            ) : null}
+                            {previewLoyalty ? (
+                                <div className="text-xs font-medium text-blue-700">Loyalty: {previewLoyalty}</div>
+                            ) : null}
                         </div>
                     </div>
 

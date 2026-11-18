@@ -40,11 +40,30 @@ import { SalesRepresentativeDetails } from '@/api-queries/sales-representatives'
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { useQueryClient } from '@tanstack/react-query';
 import {
+    AccountSaleInvoiceItem,
     AccountSalesDetails,
     getDisplayQuantity,
     isFreeInvoiceLine,
 } from '@/api-queries/point-of-sale/account-sales/account-sales';
+import {
+    useReturnPreview,
+    toReturnPreviewItems,
+    getReturnPreviewCreditAmount,
+    ReturnPreviewItem,
+    ReturnPreviewItemInput,
+    ReturnPreviewResponse,
+} from '@/api-queries/credit-note-price-mismatch';
 import { COLOR_CODES_FOR_INVOICE_FORMS } from '@/lib/constant';
+
+// returnPreview (the authority for remaining returnable units) is an online-only endpoint.
+// A loyalty account sale cannot be credited offline because its point reversal is computed
+// by the central backend, so the operator is told instead of queueing a document that would
+// later be rejected during sync.
+const LOYALTY_OFFLINE_MESSAGE =
+    'Credit notes for loyalty account sales require an online connection. Please reconnect and try again.';
+
+const isLoyaltyAccountSale = (sale: AccountSalesDetails | null): boolean =>
+    !!sale && (Number(sale.loyaltyDiscountAmount || 0) > 0 || !!sale.loyaltySummary);
 
 // A cart row is identified by its original invoice line id when it came from an account
 // sale (paid and free rows can share the same CompanyStockDetail.id), falling back to the
@@ -123,6 +142,16 @@ const CreditNoteForm = ({ onClose }: { onClose: () => void }) => {
     const [cartItems, setCartItems] = useState<CreditNoteCartItem[]>([]);
     // console.log("cart items",cartItems)
 
+    // returnPreview is the authority for the returnable lines: remaining quantity per line,
+    // the values to display and the net credit amount. `quoteCreditAmount` is that amount.
+    const returnPreviewMut = useReturnPreview();
+    const [quoteCreditAmount, setQuoteCreditAmount] = useState<number | null>(null);
+    // Signature (line ids + quantities) of the last quote request, so a state change that
+    // does not alter the selection never re-quotes. `isInitialQuotePendingRef` suppresses the
+    // change-effect while the initial all-lines quote is still in flight.
+    const lastQuotedSignatureRef = useRef<string | null>(null);
+    const isInitialQuotePendingRef = useRef(false);
+
     // Stable idempotency key: generated on the first submit attempt and reused for every
     // retry of the same credit note, so the backend never posts a duplicate. Cleared once
     // the note is created or the source invoice changes.
@@ -168,11 +197,14 @@ const CreditNoteForm = ({ onClose }: { onClose: () => void }) => {
         const formattedCartItems: CartItemReponse[] = cartItems
             .filter((item) => item.quantity > 0)
             .map((item) => ({
-                companyStockDetailId: item.id,
+                // The return quote resolves the stock id per line; fall back to the row's
+                // stock id for manually added lines.
+                companyStockDetailId: item.companyStockDetailId || item.id,
                 // Omit an empty pricing id (free reward returns have none) so the payload
                 // never sends an empty string the backend would reject.
                 ...(item?.companyStockPricingId ? { companyStockPricingId: item.companyStockPricingId } : {}),
                 companyTaxRateId: item?.companyTaxRateId ?? null,
+                taxRateId: item?.taxRateId ?? item?.companyTaxRateId ?? null,
                 quantity: item.quantity,
                 discount: item.isFree ? 0 : item.discount,
                 unitPrice: item.isFree ? 0 : item.unitPrice,
@@ -190,6 +222,117 @@ const CreditNoteForm = ({ onClose }: { onClose: () => void }) => {
 
     const calculateLineTotal = (item: CreditNoteCartItem) => {
         return item.unitPrice * item.quantity - item.discount;
+    };
+
+    // Stable signature of the current selection: the original invoice line id plus the
+    // requested quantity, sorted so key order can never make two identical selections differ.
+    const buildSelectionSignature = (rows: CreditNoteCartItem[]): string =>
+        JSON.stringify(
+            rows
+                .filter((row) => row.quantity > 0 && row.originalInvoiceItemId)
+                .map((row) => ({
+                    originalInvoiceItemId: row.originalInvoiceItemId as string,
+                    quantity: row.quantity,
+                }))
+                .sort((a, b) => a.originalInvoiceItemId.localeCompare(b.originalInvoiceItemId)),
+        );
+
+    // Builds the cart from the return quote. The quote is the authority for which lines are
+    // still returnable (a fully returned line is absent), for the maximum quantity
+    // (`remainingQuantityBeforeReturn`) and for the values (unitPrice / lineTotal / ids).
+    // Invoice data is merged back in only for display fields (code, description, price type)
+    // and for free reward lines, which stay visible with their physical quantity at zero.
+    const buildRowsFromQuote = (
+        data: ReturnPreviewResponse['data'],
+        invoice: AccountSalesDetails,
+    ): CreditNoteCartItem[] => {
+        const invoiceById = new Map<string, AccountSaleInvoiceItem>();
+        (invoice.DebtorInvoicingOrderItems ?? []).forEach((line) => {
+            const id = line.id ?? line.debtorInvoicingOrderItemId;
+            if (id) invoiceById.set(id, line);
+        });
+
+        return toReturnPreviewItems(data)
+            .filter((quoteItem) => {
+                if (!quoteItem.originalInvoiceItemId) return false;
+                const remaining = Number(quoteItem.remainingQuantityBeforeReturn ?? quoteItem.quantity ?? 0);
+                return remaining > 0;
+            })
+            .map((quoteItem) => {
+                const originalInvoiceItemId = quoteItem.originalInvoiceItemId as string;
+                const invoiceLine = invoiceById.get(originalInvoiceItemId);
+                const isFree = quoteItem.isFree ?? (invoiceLine ? isFreeInvoiceLine(invoiceLine) : false);
+                const remaining = Number(quoteItem.remainingQuantityBeforeReturn ?? quoteItem.quantity ?? 0);
+                const quantity = Math.max(1, Math.floor(remaining));
+                const stock = invoiceLine?.CompanyStockDetail;
+                const unitPrice = isFree ? 0 : Number(quoteItem.unitPrice ?? invoiceLine?.unitPrice ?? 0);
+                const lineTotal = isFree ? 0 : Number(quoteItem.lineTotal ?? unitPrice * quantity);
+                const taxId = quoteItem.companyTaxRateId ?? quoteItem.taxRateId ?? invoiceLine?.taxRateId ?? '';
+                return {
+                    ...(stock ?? ({} as StockDetails)),
+                    id: quoteItem.companyStockDetailId || stock?.id || '',
+                    companyStockDetailId: quoteItem.companyStockDetailId || stock?.id || '',
+                    originalInvoiceItemId,
+                    isFree,
+                    freeQuantity: invoiceLine ? Number(invoiceLine.freeQuantity || 0) : undefined,
+                    paidQuantity: invoiceLine
+                        ? typeof invoiceLine.paidQuantity === 'number'
+                            ? invoiceLine.paidQuantity
+                            : Number(invoiceLine.quantity || 0)
+                        : undefined,
+                    displayQuantity: invoiceLine ? getDisplayQuantity(invoiceLine) : remaining,
+                    maxReturnableQuantity: remaining,
+                    unitPrice,
+                    quantity,
+                    discount: isFree ? 0 : Number(quoteItem.discount ?? invoiceLine?.discount ?? 0),
+                    lineTotal,
+                    companyStockPricingId:
+                        quoteItem.companyStockPricingId ||
+                        invoiceLine?.companyStockPricingId ||
+                        invoiceLine?.selectedPricing?.id ||
+                        '',
+                    companyTaxRateId: taxId,
+                    taxRateId: taxId,
+                    type: { name: invoiceLine?.selectedPricing?.type?.name || 'No Price' },
+                    stockDispositionId: invoiceLine?.stockDispositionId,
+                    stockDispositionVersion: invoiceLine?.stockDispositionVersion,
+                } as CreditNoteCartItem;
+            });
+    };
+
+    // Applies a re-quote to the existing rows. Quantities are left untouched (the operator
+    // just changed them) - only the backend-owned values and the credit amount are updated.
+    const applyQuoteValues = (data: ReturnPreviewResponse['data']) => {
+        const byId = new Map<string, ReturnPreviewItem>();
+        toReturnPreviewItems(data).forEach((quoteItem) => {
+            if (quoteItem.originalInvoiceItemId) byId.set(quoteItem.originalInvoiceItemId, quoteItem);
+        });
+
+        setCartItems((prevItems) =>
+            prevItems.map((row) => {
+                const quoteItem = byId.get(getCartRowKey(row));
+                if (!quoteItem) return row;
+                const isFree = !!row.isFree;
+                const unitPrice = isFree ? 0 : Number(quoteItem.unitPrice ?? row.unitPrice ?? 0);
+                const lineTotal = isFree ? 0 : Number(quoteItem.lineTotal ?? unitPrice * row.quantity);
+                const remaining = Number(quoteItem.remainingQuantityBeforeReturn ?? row.maxReturnableQuantity ?? 0);
+                const taxId = quoteItem.companyTaxRateId ?? quoteItem.taxRateId ?? row.companyTaxRateId ?? '';
+                return {
+                    ...row,
+                    unitPrice,
+                    lineTotal,
+                    discount: isFree ? 0 : Number(quoteItem.discount ?? row.discount ?? 0),
+                    maxReturnableQuantity: remaining > 0 ? remaining : row.maxReturnableQuantity,
+                    companyStockDetailId: quoteItem.companyStockDetailId || row.companyStockDetailId,
+                    companyStockPricingId: quoteItem.companyStockPricingId || row.companyStockPricingId,
+                    companyTaxRateId: taxId,
+                    taxRateId: taxId,
+                };
+            }),
+        );
+
+        const credit = getReturnPreviewCreditAmount(data);
+        if (credit !== undefined) setQuoteCreditAmount(credit);
     };
 
     const handleSelectProduct = (
@@ -490,15 +633,21 @@ function QuantityCell({
     );
 
     useEffect(() => {
-        // Share of the original loyalty discount that applies to the returned units: a full
-        // return takes the whole discount, a partial return takes the matching proportion of
-        // the returned gross value. Only the credit amount is netted; the line values stay
-        // gross, exactly like a cash refund returns a net total over gross lines.
-        const loyaltyShare =
-            invoiceLoyaltyDiscount > 0 && invoiceGrossTotal > 0
-                ? invoiceLoyaltyDiscount * Math.min(1, goodsTotal / invoiceGrossTotal)
-                : 0;
-        setValue('goodsTotal', +(goodsTotal - discountAmount - loyaltyShare).toFixed(2));
+        // The return quote is the authority for the credit total when it is available: its
+        // `creditAmount` already reflects the net value of the returned units (including the
+        // original loyalty redemption). Until it resolves, fall back to the local estimate,
+        // netting the share of the source invoice's loyalty discount that belongs to the
+        // returned units (a full return takes the whole discount, a partial return takes the
+        // matching proportion of the returned gross value).
+        if (quoteCreditAmount !== null) {
+            setValue('goodsTotal', +Number(quoteCreditAmount).toFixed(2));
+        } else {
+            const loyaltyShare =
+                invoiceLoyaltyDiscount > 0 && invoiceGrossTotal > 0
+                    ? invoiceLoyaltyDiscount * Math.min(1, goodsTotal / invoiceGrossTotal)
+                    : 0;
+            setValue('goodsTotal', +(goodsTotal - discountAmount - loyaltyShare).toFixed(2));
+        }
         setValue('discountAmount', discountAmount);
         setValue('taxAmount', taxAmount);
         setValue('totalQuantity', totalQuantity);
@@ -507,6 +656,7 @@ function QuantityCell({
         discountAmount,
         taxAmount,
         totalQuantity,
+        quoteCreditAmount,
         invoiceLoyaltyDiscount,
         invoiceGrossTotal,
         setValue,
@@ -793,11 +943,21 @@ function QuantityCell({
         setSelectedRep(null);
         setSelectedAccountSale(null);
         clientDocumentIdRef.current = '';
+        setQuoteCreditAmount(null);
+        lastQuotedSignatureRef.current = null;
+        isInitialQuotePendingRef.current = false;
         setCNInvoiceCount(cnInvoiceCount + 1);
     };
 
     function onSubmit(values: CreditNoteCreateSchema) {
         if (!selectedDebtor) return;
+
+        // A loyalty credit note reverses points, which only the central backend can compute.
+        // Offline it would be queued and then rejected on sync, so block it and say why.
+        if (!isOnline && isLoyaltyAccountSale(selectedAccountSale)) {
+            toast.error(LOYALTY_OFFLINE_MESSAGE);
+            return;
+        }
 
         // Reuse the same clientDocumentId for every retry of this credit note so the
         // backend returns the original result instead of posting a duplicate.
@@ -812,6 +972,18 @@ function QuantityCell({
             onSuccess: async (data) => {
                 if (data.success) {
                     toast.success('Credit Note created successfully');
+                    // Report the actual point movement the backend applied, when it returns it.
+                    const adjustment = data.data?.loyaltyAdjustment;
+                    if (adjustment) {
+                        const parts: string[] = [];
+                        if (typeof adjustment.earnedPointsReversed === 'number')
+                            parts.push(`${adjustment.earnedPointsReversed} earned points reversed`);
+                        if (typeof adjustment.redeemedPointsRestored === 'number')
+                            parts.push(`${adjustment.redeemedPointsRestored} redeemed points restored`);
+                        if (typeof adjustment.availablePoints === 'number')
+                            parts.push(`available balance ${adjustment.availablePoints}`);
+                        if (parts.length) toast.info(`Loyalty: ${parts.join(', ')}`);
+                    }
                     if (isOnline) {
                         setPrintData({
                             creditNote: data.data,
@@ -973,6 +1145,8 @@ function QuantityCell({
                         // pricing snapshot so the row still passes credit-note validation.
                         companyStockPricingId: item.companyStockPricingId || item?.selectedPricing?.id || '',
                         companyTaxRateId: item?.taxRateId || '',
+                        taxRateId: item?.taxRateId || '',
+                        companyStockDetailId: item.CompanyStockDetail?.id || '',
                         type: { name: item?.selectedPricing?.type?.name || 'No Price' },
                         stockDispositionId: item.stockDispositionId,
                         stockDispositionVersion: item.stockDispositionVersion,
@@ -983,6 +1157,96 @@ function QuantityCell({
             setCartItems([]);
         }
     }, [selectedAccountSale]);
+
+    // Initial quote: ask for every remaining returnable line (no items) so the operator
+    // starts from what can actually be returned, not from the original invoiced quantities.
+    useEffect(() => {
+        if (!selectedAccountSale) {
+            isInitialQuotePendingRef.current = false;
+            lastQuotedSignatureRef.current = null;
+            setQuoteCreditAmount(null);
+            return;
+        }
+
+        lastQuotedSignatureRef.current = null;
+        setQuoteCreditAmount(null);
+
+        if (!isOnline) {
+            // returnPreview is online-only. A loyalty invoice cannot be credited offline, so
+            // tell the operator now instead of queueing a document the backend will reject.
+            isInitialQuotePendingRef.current = false;
+            if (isLoyaltyAccountSale(selectedAccountSale)) toast.error(LOYALTY_OFFLINE_MESSAGE);
+            return;
+        }
+
+        isInitialQuotePendingRef.current = true;
+        let cancelled = false;
+        const invoice = selectedAccountSale;
+        returnPreviewMut.mutate(
+            { originalDocumentId: invoice.id },
+            {
+                onSuccess: (data) => {
+                    if (cancelled) return;
+                    isInitialQuotePendingRef.current = false;
+                    if (!data?.success) {
+                        toast.error(data?.message || 'Could not load return quantities');
+                        return;
+                    }
+                    const rows = buildRowsFromQuote(data.data, invoice);
+                    setCartItems(rows);
+                    lastQuotedSignatureRef.current = buildSelectionSignature(rows);
+                    const credit = getReturnPreviewCreditAmount(data.data);
+                    setQuoteCreditAmount(credit ?? null);
+                },
+                onError: (error) => {
+                    if (cancelled) return;
+                    isInitialQuotePendingRef.current = false;
+                    // @ts-ignore
+                    toast.error(error?.response?.data?.message || 'Could not load return quantities');
+                },
+            },
+        );
+
+        return () => {
+            cancelled = true;
+        };
+    }, [selectedAccountSale?.id, isOnline]);
+
+    const selectionSignature = useMemo(() => buildSelectionSignature(cartItems), [cartItems]);
+
+    // Re-quote whenever the operator changes the selection or a quantity. The quote result
+    // refreshes the backend-owned values and the credit total. The initial no-items quote
+    // above seeds `lastQuotedSignatureRef` so this never fires for the loaded selection.
+    useEffect(() => {
+        if (!selectedAccountSale || !isOnline) return;
+        if (isInitialQuotePendingRef.current) return;
+
+        if (!selectionSignature || selectionSignature === '[]') {
+            lastQuotedSignatureRef.current = selectionSignature;
+            setQuoteCreditAmount(0);
+            return;
+        }
+        if (selectionSignature === lastQuotedSignatureRef.current) return;
+        lastQuotedSignatureRef.current = selectionSignature;
+
+        const selected = JSON.parse(selectionSignature) as ReturnPreviewItemInput[];
+        returnPreviewMut.mutate(
+            { originalDocumentId: selectedAccountSale.id, items: selected },
+            {
+                onSuccess: (data) => {
+                    if (!data?.success) {
+                        toast.error(data?.message || 'Could not update the return quote');
+                        return;
+                    }
+                    applyQuoteValues(data.data);
+                },
+                onError: (error) => {
+                    // @ts-ignore
+                    toast.error(error?.response?.data?.message || 'Could not update the return quote');
+                },
+            },
+        );
+    }, [selectionSignature, selectedAccountSale?.id, isOnline]);
 
     return (
         <PageLoader isLoading={isPending}>

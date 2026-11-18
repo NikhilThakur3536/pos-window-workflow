@@ -3234,6 +3234,10 @@ export const apiUrls = {
     // 3143 - Price Mismatch Credit Note
     creditNotePriceMismatch: {
         preview: { url: '/api/company/creditNote/priceMismatch/preview', method: 'post' },
+        // Quote for a standard credit-note return: remaining returnable quantity per line,
+        // the line values to display and the net credit amount. Works for loyalty invoices
+        // with or without an earlier price correction.
+        returnPreview: { url: '/api/company/creditNote/priceMismatch/returnPreview', method: 'post' },
         create: { url: '/api/company/creditNote/create', method: 'post' },
         createMt: { url: '/api/company/creditNote/mt/create', method: 'post' },
         list: { url: '/api/company/creditNote/list', method: 'post' },
