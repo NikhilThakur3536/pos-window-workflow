@@ -295,6 +295,20 @@ export const paymentSchema = z.object({
     remarks: z.string().optional(),
 });
 
+// Applied rule keys + confirmation totals returned by /promotions/evaluate, forwarded to the
+// create endpoint so the backend can validate stacking and reject a stale promotion (409).
+export const clientPromotionSchema = z
+    .object({
+        appliedRuleKeys: z.array(z.string()).optional(),
+        appliedRules: z.array(z.unknown()).optional(),
+        subtotal: z.number().optional(),
+        totalDiscount: z.number().optional(),
+        total: z.number().optional(),
+        totalAfterDiscounts: z.number().optional(),
+        basketTotal: z.number().optional(),
+    })
+    .passthrough();
+
 export const accountSaleBaseSchema = z.object({
     // Document Details
     companyDebtorId: z.string().min(1, 'Account selection is required'),
@@ -337,6 +351,8 @@ export const accountSaleBaseSchema = z.object({
     promotionName: z.string().optional(),
     promotionDiscountAmount: z.number().optional(),
     promotionApplications: z.array(promotionApplicationSchema).optional(),
+    // Applied rule keys + confirmation totals the server just returned.
+    clientPromotion: clientPromotionSchema.optional(),
     taxAmount: z.number().min(0, 'Tax amount cannot be negative'),
     totalQuantity: z.number().min(0, 'Total quantity cannot be negative'),
     totalFreeQuantity: z.number().min(0, 'Total quantity cannot be negative'),

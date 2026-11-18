@@ -26,6 +26,7 @@ import { ObjectInspectorPanel } from './ObjectInspectorPanel';
 import { ReportPreviewDialog } from './ReportPreviewDialog';
 import { ReportVersionsDialog } from './ReportVersionsDialog';
 import { cloneDefinition } from './report-designer';
+import { cn } from '@/lib/utils';
 import { Loader2, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -40,6 +41,24 @@ import { toast } from 'sonner';
 
 interface ReportDesignerPageProps {
     reportId: string;
+}
+
+/**
+ * Tracks whether the viewport is too narrow for the three-panel layout. Below this
+ * width the side panels become overlay drawers so the canvas is never hidden behind
+ * them, and the toolbar collapses its actions into a menu.
+ */
+function useIsNarrowViewport(maxWidth = 1024) {
+    const [isNarrow, setIsNarrow] = React.useState(false);
+    React.useEffect(() => {
+        if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+        const mql = window.matchMedia(`(max-width: ${maxWidth}px)`);
+        const update = () => setIsNarrow(mql.matches);
+        update();
+        mql.addEventListener('change', update);
+        return () => mql.removeEventListener('change', update);
+    }, [maxWidth]);
+    return isNarrow;
 }
 
 /**
@@ -68,6 +87,24 @@ function validateDefinitionForSave(definition: ReportDefinition): string | null 
             );
             if (args.length === 0 || !hasResolvableArg) {
                 return `Element "${el.id}" needs a valid argument for ${expr.name}().`;
+            }
+
+            // IF takes exactly three arguments (condition, true value, false value). A
+            // one-argument IF is invalid, so it is rejected here before saving.
+            if (String(expr.name).toUpperCase() === 'IF') {
+                const condition = args[0];
+                const conditionOk =
+                    !!condition &&
+                    condition.type === 'binary' &&
+                    ((condition.left?.type === 'field' && !!condition.left?.field) ||
+                        condition.left?.type === 'literal') &&
+                    !!condition.operator &&
+                    condition.right !== undefined;
+                const argOk = (arg: any) =>
+                    !!arg && ((arg.type === 'field' && !!arg.field) || arg.type === 'literal');
+                if (args.length < 3 || !conditionOk || !argOk(args[1]) || !argOk(args[2])) {
+                    return `Element "${el.id}" needs a condition, a true value and a false value for IF().`;
+                }
             }
         }
     }
@@ -167,6 +204,17 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
     // and unsaved changes are preserved (and a window resize never resets them).
     const [leftPanelOpen, setLeftPanelOpen] = React.useState(true);
     const [rightPanelOpen, setRightPanelOpen] = React.useState(true);
+
+    // On narrow viewports the panels default to closed (and overlay when opened) so the
+    // canvas and toolbar actions stay usable. Toggling within a breakpoint is preserved.
+    const isNarrow = useIsNarrowViewport();
+    const prevNarrowRef = React.useRef<boolean | null>(null);
+    React.useEffect(() => {
+        if (prevNarrowRef.current === isNarrow) return;
+        prevNarrowRef.current = isNarrow;
+        setLeftPanelOpen(!isNarrow);
+        setRightPanelOpen(!isNarrow);
+    }, [isNarrow]);
 
     // Unsaved-change tracking. `isDirtyRef` mirrors `isDirty` for use inside event
     // listeners that must not re-subscribe on every keystroke.
@@ -729,10 +777,25 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
             />
 
             {/* Three-Panel Body */}
-            <div className="flex flex-1 overflow-hidden">
+            <div className="relative flex flex-1 overflow-hidden">
                 {/* Left Panel: Data & Fields Explorer */}
                 {leftPanelOpen && (
-                    <div className="w-72 shrink-0 h-full overflow-hidden border-r border-neutral-200">
+                    <>
+                        {isNarrow && (
+                            <div
+                                className="absolute inset-0 z-20 bg-black/30"
+                                onClick={() => setLeftPanelOpen(false)}
+                                aria-hidden="true"
+                            />
+                        )}
+                        <div
+                            className={cn(
+                                'h-full overflow-hidden border-r border-neutral-200 bg-white',
+                                isNarrow
+                                    ? 'absolute inset-y-0 left-0 z-30 w-72 max-w-[85vw] shadow-xl'
+                                    : 'relative w-72 shrink-0',
+                            )}
+                        >
                         <DataTreePanel
                             definition={definition}
                             onChangeDefinition={updateDefinitionWithHistory}
@@ -755,7 +818,8 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
                                 }
                             }}
                         />
-                    </div>
+                        </div>
+                    </>
                 )}
 
                 {/* Centre Canvas */}
@@ -784,7 +848,22 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
 
                 {/* Right Panel: Properties Inspector */}
                 {rightPanelOpen && (
-                    <div className="w-80 shrink-0 h-full overflow-hidden border-l border-neutral-200">
+                    <>
+                        {isNarrow && (
+                            <div
+                                className="absolute inset-0 z-20 bg-black/30"
+                                onClick={() => setRightPanelOpen(false)}
+                                aria-hidden="true"
+                            />
+                        )}
+                        <div
+                            className={cn(
+                                'h-full overflow-hidden border-l border-neutral-200 bg-white',
+                                isNarrow
+                                    ? 'absolute inset-y-0 right-0 z-30 w-80 max-w-[85vw] shadow-xl'
+                                    : 'relative w-80 shrink-0',
+                            )}
+                        >
                         <ObjectInspectorPanel
                             definition={definition}
                             selectedBandId={selectedBandId}
@@ -797,7 +876,8 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
                             controlledFunctions={capabilitiesQuery.data?.controlledFunctions}
                             dataSourceFields={dataSourceFields}
                         />
-                    </div>
+                        </div>
+                    </>
                 )}
             </div>
 

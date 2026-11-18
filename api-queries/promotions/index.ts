@@ -592,6 +592,22 @@ export type EvaluatePromotionApplication = {
     explanation?: string;
 };
 
+// Confirmation object echoed back to the create / update endpoint so the backend records
+// exactly which rules the client confirmed and the totals it displayed. The evaluate
+// response may already return it (`data.clientPromotion`); when it does not, it is built
+// from the applied applications and the returned confirmation totals. `passthrough`-style
+// extra fields are preserved because the engine may add fields the client does not model.
+export type EvaluatePromotionClientPromotion = {
+    appliedRuleKeys?: string[];
+    appliedRules?: EvaluatePromotionApplication[];
+    subtotal?: number;
+    totalDiscount?: number;
+    total?: number;
+    totalAfterDiscounts?: number;
+    basketTotal?: number;
+    [key: string]: unknown;
+};
+
 export type EvaluatePromotionData = {
     lines: EvaluatePromotionLine[];
     applications?: EvaluatePromotionApplication[];
@@ -601,6 +617,12 @@ export type EvaluatePromotionData = {
     totalAfterDiscounts: number;
     lineTotalAfterDiscounts: number;
     freeItemOffers: EvaluatePromotionFreeItemOffer[];
+    // The payable basket total returned by the engine. It already includes every line-level
+    // and promotion / volume discount, so it is the payable base before payment-level
+    // discounts (coupons, loyalty redemption) are applied.
+    basketTotal?: number;
+    // Ready-to-send confirmation object; when present it is forwarded verbatim.
+    clientPromotion?: EvaluatePromotionClientPromotion;
     explanation?: string[];
     count?: number;
     rows?: PromotionDetails[];
@@ -612,6 +634,54 @@ export type EvaluatePromotionResponse = {
     message: string;
     data: EvaluatePromotionData;
 };
+
+// Builds the confirmation object sent on create / update. The engine's own object is
+// preferred verbatim; otherwise the applied rule keys and the confirmation totals are
+// assembled from the evaluation. Returns undefined when there is nothing to confirm.
+export function buildClientPromotion(
+    evaluation: EvaluatePromotionData | null | undefined,
+): EvaluatePromotionClientPromotion | undefined {
+    if (!evaluation) return undefined;
+
+    const explicit = evaluation.clientPromotion;
+    if (explicit && typeof explicit === 'object') return explicit;
+
+    const applications = evaluation.applications ?? [];
+    const appliedRuleKeys = Array.from(
+        new Set(
+            applications
+                .map((application) => application.ruleId || application.promotionId || application.ruleType)
+                .filter((key): key is string => Boolean(key)),
+        ),
+    );
+
+    const clientPromotion: EvaluatePromotionClientPromotion = {
+        appliedRuleKeys,
+        appliedRules: applications,
+        subtotal: evaluation.subtotal,
+        totalDiscount: evaluation.totalDiscount,
+        total: evaluation.total,
+        totalAfterDiscounts: evaluation.totalAfterDiscounts,
+    };
+    if (typeof evaluation.basketTotal === 'number') clientPromotion.basketTotal = evaluation.basketTotal;
+    return clientPromotion;
+}
+
+// The create / update endpoint rejects a stale confirmation with HTTP 409 and a
+// PROMOTION_MISMATCH code. Any 409 is treated as a promotion mismatch: the documented
+// conflict is the promotion one, and a 409 without a parseable code is assumed to be it.
+export function isPromotionMismatchError(error: unknown): boolean {
+    const response = (error as { response?: { status?: number; data?: Record<string, unknown> } })?.response;
+    if (response?.status !== 409) return false;
+
+    const data = response.data ?? {};
+    const code = String(data.code ?? data.errorCode ?? data.error ?? '').toUpperCase();
+    const message = String(data.message ?? (error as { message?: string })?.message ?? '').toUpperCase();
+
+    if (code.includes('PROMOTION_MISMATCH') || message.includes('PROMOTION_MISMATCH')) return true;
+    if (!code && !message) return true;
+    return code.includes('PROMOTION') || message.includes('PROMOTION');
+}
 
 export async function evaluatePromotion(data: EvaluatePromotionInput): Promise<EvaluatePromotionResponse> {
     return (

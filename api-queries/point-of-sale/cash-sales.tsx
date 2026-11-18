@@ -263,6 +263,21 @@ export const cartItemSchema = z.object({
         .optional(),
 });
 
+// Confirmation object the create / update endpoint receives so the backend can verify the
+// client's promotion / volume-discount result. Built by `buildClientPromotion`. Extra
+// engine fields are preserved because the payload is forwarded verbatim.
+export const clientPromotionSchema = z
+    .object({
+        appliedRuleKeys: z.array(z.string()).optional(),
+        appliedRules: z.array(z.unknown()).optional(),
+        subtotal: z.number().optional(),
+        totalDiscount: z.number().optional(),
+        total: z.number().optional(),
+        totalAfterDiscounts: z.number().optional(),
+        basketTotal: z.number().optional(),
+    })
+    .passthrough();
+
 export const cashSalesBaseSchema = z.object({
     // Totals
     companyDebtorId: z.string().optional(),
@@ -304,6 +319,9 @@ export const cashSalesBaseSchema = z.object({
     promotionId: z.string().optional(),
     promotionName: z.string().optional(),
     promotionDiscountAmount: z.number().optional(),
+    // Applied rule keys + confirmation totals the server just returned. Sent on create /
+    // update so the backend can validate stacking and detect a stale promotion (409).
+    clientPromotion: clientPromotionSchema.optional(),
 
     // Cart Items
     items: z.array(cartItemSchema),

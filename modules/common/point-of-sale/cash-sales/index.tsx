@@ -62,6 +62,8 @@ import {
     EvaluatePromotionData,
     useEvaluatePromotion,
     EvaluatePromotionFreeItemOffer,
+    buildClientPromotion,
+    isPromotionMismatchError,
 } from '@/api-queries/promotions';
 import { getApplicableDiscount } from '@/api-queries/quantity-wise-discount';
 import {
@@ -441,6 +443,9 @@ export default function POSScreen() {
     // Promotions Variables
     const [appliedPromotion, setAppliedPromotion] = useState<AppliedPromotionDetails | null>(null);
     const [appliedPromotionDiscount, setAppliedPromotionDiscount] = useState<number | 0>(0);
+    // Bumped when a create is rejected with 409 PROMOTION_MISMATCH so the payment screen
+    // re-evaluates the basket before the cashier confirms the sale again.
+    const [promotionRefreshToken, setPromotionRefreshToken] = useState(0);
     const { mutate: evaluatePromotion, isPending: isEvaluatingPromotion } = useEvaluatePromotion();
 
     // ----------------- Modals End -----------------
@@ -1700,6 +1705,9 @@ export default function POSScreen() {
             const effectivePromotionId = evaluationPromotion?.promotionId || selectedPromotion?.id;
             const effectivePromotionName =
                 evaluationPromotion?.promotionName || selectedPromotion?.promotionDescription;
+            // Applied rule keys + confirmation totals the server returned. Sent verbatim when
+            // the engine already provides it, otherwise assembled from the evaluation.
+            const clientPromotion = buildClientPromotion(promotionEvaluation);
 
             // Overlay the server-evaluated price onto each cart line (matched by lineKey) so
             // every downstream value — checkout line totals, totalPrice and the printed /
@@ -1971,6 +1979,7 @@ export default function POSScreen() {
                           promotionDiscountAmount: effectivePromotionDiscount,
                       }
                     : {}),
+                ...(clientPromotion ? { clientPromotion } : {}),
             } as unknown as CashSaleCreateSchema);
 
             // Retry replays the original request and only swaps in the granted tokens.
@@ -2209,6 +2218,17 @@ export default function POSScreen() {
 
                     const dispositionHandled = handleDispositionSaleError(error);
                     if (dispositionHandled) return;
+
+                    // The server rejected a stale promotion / volume-discount confirmation.
+                    // Refresh the evaluation so the cashier confirms against the current
+                    // basket instead of resubmitting a mismatched payload.
+                    if (isPromotionMismatchError(error)) {
+                        setPromotionRefreshToken((token) => token + 1);
+                        toast.info(
+                            'The promotion changed while you were paying. The basket has been re-evaluated — please confirm the sale again.',
+                        );
+                        return;
+                    }
 
                     const approvalInfo = isApprovalRequiredError(error);
                     if (approvalInfo) {
@@ -3062,6 +3082,7 @@ export default function POSScreen() {
                         customerId={loyaltyCustomer?.id}
                         manualDiscount={formDiscount}
                         evaluationEnabled={!isSaleSubmitted}
+                        promotionRefreshToken={promotionRefreshToken}
                     />
                 ) : (
                     <div

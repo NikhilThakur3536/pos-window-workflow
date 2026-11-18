@@ -1680,6 +1680,8 @@ import {
     EvaluatePromotionData,
     EvaluatePromotionLine,
     useEvaluatePromotion,
+    buildClientPromotion,
+    isPromotionMismatchError,
 } from '@/api-queries/promotions';
 
 // ADDED: mirrors the shape used by the (now removed) inline COD block in InvoiceDetailsForm
@@ -1752,6 +1754,9 @@ const AccountSales = () => {
     const [skippedLines, setSkippedLines] = useState<
         Array<{ lineKey: string; reason: string; stockDispositionId?: string }>
     >([]);
+    // Bumped when a create / update is rejected with 409 PROMOTION_MISMATCH so the basket is
+    // re-evaluated even though the cart composition did not change.
+    const [promotionRefreshToken, setPromotionRefreshToken] = useState(0);
 
     function useDocumentForm(asType: keyof typeof accountSaleSchemaMap) {
         const schema = accountSaleSchemaMap[asType];
@@ -1901,7 +1906,16 @@ const AccountSales = () => {
             })),
         [cartItems],
     );
-    const evaluateItemsKey = useMemo(() => JSON.stringify(evaluateItems), [evaluateItems]);
+    const evaluateItemsKey = useMemo(
+        () =>
+            JSON.stringify({
+                items: evaluateItems,
+                // A price override must re-evaluate even when the manual discount payload is
+                // unchanged, so the line prices are part of the trigger key.
+                unitPrices: cartItems.map((item) => item.unitPrice),
+            }),
+        [evaluateItems, cartItems],
+    );
     const loyaltyCardNumber = loyaltyPointRes?.loyaltyCardNumber || '';
 
     useEffect(() => {
@@ -1937,7 +1951,14 @@ const AccountSales = () => {
         }, 300);
 
         return () => clearTimeout(timer);
-    }, [evaluateItemsKey, companyDebtorId, loyaltyCardNumber, isOnline, authUser?.warehouseId]);
+    }, [
+        evaluateItemsKey,
+        companyDebtorId,
+        loyaltyCardNumber,
+        isOnline,
+        authUser?.warehouseId,
+        promotionRefreshToken,
+    ]);
 
     const evaluationLineByKey = useMemo(
         () => new Map((evaluation?.lines ?? []).map((line) => [line.lineKey, line])),
@@ -1949,6 +1970,10 @@ const AccountSales = () => {
     const evaluationPromotionId = evaluationOffer?.promotionId || evaluationApplications[0]?.promotionId;
     const evaluationPromotionName = evaluationOffer?.promotionName || evaluationApplications[0]?.promotionName;
     const hasFreeRewards = (evaluation?.freeItemOffers?.length ?? 0) > 0;
+    // The engine's payable basket total already includes every line-level, volume and
+    // promotion discount, so it is the payable base before payment-level loyalty redemption.
+    const evaluationBasketTotal =
+        typeof evaluation?.basketTotal === 'number' ? evaluation.basketTotal : undefined;
 
     // The server's total discount is authoritative; the manual dialog no longer feeds totals.
     useEffect(() => {
@@ -2876,10 +2901,14 @@ const AccountSales = () => {
 
     useEffect(() => {
         const loyaltyDiscountAmount = getLoyaltyDiscount(loyaltyPointRes);
-        // Manual line discounts and the server-evaluated promotion discount stack
-        // additively. Clamp at zero so a promotion plus a manual discount can never
-        // produce a negative payable amount.
-        const payable = Math.max(0, goodsTotal - discountAmount - loyaltyDiscountAmount - appliedPromotionDiscount);
+        // When the engine returns its payable basket total it is authoritative: it already
+        // includes the line, volume and promotion discounts, so only the separately applied
+        // loyalty redemption is deducted. Without it, the client-side line/promotion
+        // discounts stack additively as before. Clamp at zero either way.
+        const payable =
+            typeof evaluationBasketTotal === 'number'
+                ? Math.max(0, evaluationBasketTotal - loyaltyDiscountAmount)
+                : Math.max(0, goodsTotal - discountAmount - loyaltyDiscountAmount - appliedPromotionDiscount);
         setValue('goodsTotal', +payable.toFixed(2));
         setValue('discountAmount', discountAmount);
         setValue('loyaltyDiscountAmount', loyaltyDiscountAmount);
@@ -2895,6 +2924,7 @@ const AccountSales = () => {
         totalFreeQuantity,
         setValue,
         appliedPromotionDiscount,
+        evaluationBasketTotal,
     ]);
 
     useEffect(() => {
@@ -3582,6 +3612,19 @@ const AccountSales = () => {
         [cartItems],
     );
 
+    // The create / update endpoint rejects a stale promotion / volume-discount confirmation
+    // with HTTP 409 PROMOTION_MISMATCH. The basket is re-evaluated (via promotionRefreshToken)
+    // so the operator confirms against the current promotion result instead of resubmitting a
+    // mismatched payload. No automatic retry: the operator re-confirms explicitly.
+    const handlePromotionMismatchError = (error: any) => {
+        if (!isPromotionMismatchError(error)) return false;
+        setPromotionRefreshToken((token) => token + 1);
+        toast.info(
+            'The promotion changed while you were confirming. The basket has been re-evaluated — please confirm the sale again.',
+        );
+        return true;
+    };
+
     function onSubmit(values: AnyAccountSale) {
         if (!selectedDebtor) return;
 
@@ -3590,8 +3633,11 @@ const AccountSales = () => {
 
         // The server evaluation is authoritative. The manual "Apply Promotion" dialog is
         // display-only and must never contribute a second discount or promotion to the payload.
-        const selectedPromotionPayload =
-            evaluationPromotionId || evaluationDiscount || evaluationApplications.length
+        // The confirmation object (applied rule keys + returned totals) is forwarded so the
+        // backend can validate stacking and reject a stale promotion with 409.
+        const clientPromotion = buildClientPromotion(evaluation);
+        const selectedPromotionPayload = {
+            ...(evaluationPromotionId || evaluationDiscount || evaluationApplications.length
                 ? {
                       ...(evaluationPromotionId ? { promotionId: evaluationPromotionId } : {}),
                       ...(evaluationPromotionName ? { promotionName: evaluationPromotionName } : {}),
@@ -3600,7 +3646,11 @@ const AccountSales = () => {
                           ? { promotionApplications: evaluationApplications as any }
                           : {}),
                   }
-                : {};
+                : {}),
+            // Sent whenever the basket was evaluated, even with no promotion applied, so the
+            // backend can detect a promotion that appeared after the confirmation.
+            ...(clientPromotion ? { clientPromotion: clientPromotion as any } : {}),
+        };
 
         // goodsTotal is the GROSS basket sum (pre-discount). The discounts travel in their own
         // header fields (discountAmount / loyaltyDiscountAmount / promotionDiscountAmount) so the
@@ -3855,6 +3905,8 @@ const AccountSales = () => {
                 // Discounted-stock rejections (price changed / not stackable with a
                 // promotion / unavailable) are recovered in-basket instead of toasted raw.
                 if (handleDispositionSaleError(error)) return;
+                // A stale promotion confirmation is refreshed and the operator re-confirms.
+                if (handlePromotionMismatchError(error)) return;
                 const approvalInfo = isApprovalRequiredError(error);
                 if (approvalInfo) {
                     pendingApprovalRef.current = {
@@ -3904,6 +3956,7 @@ const AccountSales = () => {
                         }
                     },
                     onError: (error) => {
+                        if (handlePromotionMismatchError(error)) return;
                         // @ts-ignore
                         toast.error(error?.response?.data?.message || 'Internal Server Error!');
                     },
@@ -3937,6 +3990,7 @@ const AccountSales = () => {
                         }
                     },
                     onError: (error) => {
+                        if (handlePromotionMismatchError(error)) return;
                         // @ts-ignore
                         toast.error(error?.response?.data?.message || 'Internal Server Error!');
                     },
@@ -3991,6 +4045,11 @@ const AccountSales = () => {
                 },
                 onError: (error: any) => {
                     if (handleDispositionSaleError(error)) {
+                        pendingApprovalRef.current = null;
+                        closeApproval();
+                        return;
+                    }
+                    if (handlePromotionMismatchError(error)) {
                         pendingApprovalRef.current = null;
                         closeApproval();
                         return;

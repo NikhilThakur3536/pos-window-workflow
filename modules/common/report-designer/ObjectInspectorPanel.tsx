@@ -38,6 +38,7 @@ import type {
     ReportElement,
     ReportBand,
     ReportPageConfig,
+    ReportExpression,
     ReportField,
     ReportTableColumn,
 } from '@/api-queries/report-designer';
@@ -240,6 +241,191 @@ export function ObjectInspectorPanel({
         reader.readAsDataURL(file);
     };
 
+    /**
+     * Renders the controlled-expression editor. IF needs exactly three arguments
+     * (condition, true value, false value), so it gets dedicated controls instead of the
+     * single-argument form that always produced an invalid expression.
+     */
+    const renderExpressionEditor = () => {
+        if (!selectedInfo) return null;
+        const expr = selectedInfo.element.expression;
+        const fn = expr?.name || 'COUNT';
+        const args = Array.isArray(expr?.args) ? expr!.args! : [];
+
+        const applyExpression = (next: ReportExpression) => {
+            onUpdateElement(selectedInfo.band.id, selectedInfo.element.id, { expression: next });
+        };
+
+        const handleFunctionChange = (nextFn: string) => {
+            const currentArg = args[0]?.field || allFieldOptions[0]?.value || '';
+            if (nextFn === 'IF') {
+                applyExpression({
+                    type: 'function',
+                    name: 'IF',
+                    args: [
+                        {
+                            type: 'binary',
+                            operator: '=',
+                            left: { type: 'field', field: currentArg },
+                            right: { type: 'literal', value: '' },
+                        },
+                        { type: 'field', field: '' },
+                        { type: 'field', field: '' },
+                    ],
+                });
+                return;
+            }
+            applyExpression({
+                type: 'function',
+                name: nextFn,
+                args: [{ type: 'field', field: currentArg }],
+            });
+        };
+
+        const functionSelect = (
+            <div className="space-y-1">
+                <Label className="text-[10px] text-neutral-500">Function</Label>
+                <Select value={fn} onValueChange={handleFunctionChange}>
+                    <SelectTrigger className="h-7 text-xs bg-white">
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        {controlledFunctions.map((name) => (
+                            <SelectItem key={name} value={name}>
+                                {name}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+            </div>
+        );
+
+        if (fn === 'IF') {
+            const condition = args[0]?.type === 'binary' ? args[0] : undefined;
+            const leftField = condition?.left?.field || '';
+            const operator = condition?.operator || '=';
+            const rightValue = condition?.right?.value ?? '';
+            const trueField = args[1]?.field || '';
+            const falseField = args[2]?.field || '';
+
+            const buildIf = (parts: {
+                leftField?: string;
+                operator?: string;
+                value?: any;
+                trueField?: string;
+                falseField?: string;
+            }): ReportExpression => ({
+                type: 'function',
+                name: 'IF',
+                args: [
+                    {
+                        type: 'binary',
+                        operator: parts.operator ?? operator,
+                        left: { type: 'field', field: parts.leftField ?? leftField },
+                        right: { type: 'literal', value: parts.value ?? rightValue },
+                    },
+                    { type: 'field', field: parts.trueField ?? trueField },
+                    { type: 'field', field: parts.falseField ?? falseField },
+                ],
+            });
+
+            return (
+                <div className="space-y-2 p-2 bg-neutral-50 border rounded-md">
+                    <span className="text-[11px] font-semibold text-neutral-700 flex items-center gap-1">
+                        <Calculator className="h-3 w-3 text-blue-600" />
+                        IF (condition, true value, false value)
+                    </span>
+                    {functionSelect}
+                    <div className="space-y-1">
+                        <Label className="text-[10px] text-neutral-500">Condition — Field</Label>
+                        {renderFieldSelect(
+                            leftField,
+                            (next) => applyExpression(buildIf({ leftField: next })),
+                            'h-7 text-xs bg-white font-mono',
+                        )}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                        <div className="space-y-1">
+                            <Label className="text-[10px] text-neutral-500">Operator</Label>
+                            <Select
+                                value={operator}
+                                onValueChange={(op) => applyExpression(buildIf({ operator: op }))}
+                            >
+                                <SelectTrigger className="h-7 text-xs bg-white">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {['=', '!=', '>', '<', '>=', '<='].map((op) => (
+                                        <SelectItem key={op} value={op}>
+                                            {op}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        </div>
+                        <div className="space-y-1">
+                            <Label className="text-[10px] text-neutral-500">Compare Value</Label>
+                            <Input
+                                value={rightValue ?? ''}
+                                onChange={(e) => applyExpression(buildIf({ value: e.target.value }))}
+                                className="h-7 text-xs bg-white"
+                            />
+                        </div>
+                    </div>
+                    <div className="space-y-1">
+                        <Label className="text-[10px] text-neutral-500">True Result — Field</Label>
+                        {renderFieldSelect(
+                            trueField,
+                            (next) => applyExpression(buildIf({ trueField: next })),
+                            'h-7 text-xs bg-white font-mono',
+                        )}
+                    </div>
+                    <div className="space-y-1">
+                        <Label className="text-[10px] text-neutral-500">False Result — Field</Label>
+                        {renderFieldSelect(
+                            falseField,
+                            (next) => applyExpression(buildIf({ falseField: next })),
+                            'h-7 text-xs bg-white font-mono',
+                        )}
+                    </div>
+                    {(!leftField || !trueField || !falseField) && (
+                        <p className="text-[10px] text-rose-600">
+                            Select a condition field and both result fields before saving.
+                        </p>
+                    )}
+                </div>
+            );
+        }
+
+        return (
+            <div className="space-y-2 p-2 bg-neutral-50 border rounded-md">
+                <span className="text-[11px] font-semibold text-neutral-700 block flex items-center gap-1">
+                    <Calculator className="h-3 w-3 text-blue-600" />
+                    Controlled Expression
+                </span>
+                {functionSelect}
+                <div className="space-y-1">
+                    <Label className="text-[10px] text-neutral-500">Argument Field</Label>
+                    {renderFieldSelect(
+                        args[0]?.field,
+                        (next) =>
+                            applyExpression({
+                                type: 'function',
+                                name: fn,
+                                args: [{ type: 'field', field: next }],
+                            }),
+                        'h-7 text-xs bg-white font-mono',
+                    )}
+                </div>
+                {!args[0]?.field && (
+                    <p className="text-[10px] text-rose-600">
+                        Select a function and an argument field before saving.
+                    </p>
+                )}
+            </div>
+        );
+    };
+
     return (
         <div className="flex h-full flex-col bg-white border-l border-neutral-200">
             {/* Header */}
@@ -309,66 +495,7 @@ export function ObjectInspectorPanel({
                             </div>
                         )}
 
-                        {selectedInfo.element.type === 'expression' && (
-                            <div className="space-y-2 p-2 bg-neutral-50 border rounded-md">
-                                <span className="text-[11px] font-semibold text-neutral-700 block flex items-center gap-1">
-                                    <Calculator className="h-3 w-3 text-blue-600" />
-                                    Controlled Expression
-                                </span>
-                                <div className="space-y-1">
-                                    <Label className="text-[10px] text-neutral-500">Function</Label>
-                                    <Select
-                                        value={selectedInfo.element.expression?.name || 'COUNT'}
-                                        onValueChange={(fn) => {
-                                            const currentArg =
-                                                selectedInfo.element.expression?.args?.[0]?.field ||
-                                                allFieldOptions[0]?.value ||
-                                                '';
-                                            onUpdateElement(selectedInfo.band.id, selectedInfo.element.id, {
-                                                expression: {
-                                                    type: 'function',
-                                                    name: fn,
-                                                    args: [{ type: 'field', field: currentArg }],
-                                                },
-                                            });
-                                        }}
-                                    >
-                                        <SelectTrigger className="h-7 text-xs bg-white">
-                                            <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            {controlledFunctions.map((fn) => (
-                                                <SelectItem key={fn} value={fn}>
-                                                    {fn}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
-                                </div>
-                                <div className="space-y-1">
-                                    <Label className="text-[10px] text-neutral-500">Argument Field</Label>
-                                    {renderFieldSelect(
-                                        selectedInfo.element.expression?.args?.[0]?.field,
-                                        (next) => {
-                                            const fn = selectedInfo.element.expression?.name || 'COUNT';
-                                            onUpdateElement(selectedInfo.band.id, selectedInfo.element.id, {
-                                                expression: {
-                                                    type: 'function',
-                                                    name: fn,
-                                                    args: [{ type: 'field', field: next }],
-                                                },
-                                            });
-                                        },
-                                        'h-7 text-xs bg-white font-mono',
-                                    )}
-                                </div>
-                                {!(selectedInfo.element.expression?.name && selectedInfo.element.expression?.args?.[0]?.field) && (
-                                    <p className="text-[10px] text-rose-600">
-                                        Select a function and an argument field before saving.
-                                    </p>
-                                )}
-                            </div>
-                        )}
+                        {selectedInfo.element.type === 'expression' && renderExpressionEditor()}
 
                         {selectedInfo.element.type === 'table' && (
                             <div className="space-y-2 p-2 bg-neutral-50 border rounded-md">

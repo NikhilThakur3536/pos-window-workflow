@@ -726,6 +726,12 @@ export const useRollbackReportTemplate = () => {
 export interface DesignerPreviewPayload {
     definitionJson: ReportDefinition;
     parameters?: Record<string, any>;
+    /**
+     * Runtime filter overrides keyed by the filter's declared id. The backend merges
+     * these over the literal values in `definitionJson`, so preview and export always
+     * run against the same effective criteria.
+     */
+    filters?: Record<string, any>;
     limit?: number;
     offset?: number;
 }

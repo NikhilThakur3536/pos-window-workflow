@@ -29,6 +29,7 @@ import {
     downloadDesignerExport,
     type ReportDefinition,
     type ReportParameter,
+    type ReportFilter,
     type ReportField,
     type ReportExecutionResult,
     type ReportPreviewColumn,
@@ -99,6 +100,89 @@ function formatPreviewValue(value: any): string {
         }
     }
     return String(value);
+}
+
+/** Applies a display-only numeric format (e.g. "0.00", "currency") to a cell value. */
+function applyDisplayFormat(value: any, displayFormat?: string): string {
+    const base = formatPreviewValue(value);
+    if (!displayFormat || displayFormat === 'default') return base;
+    if (value === null || value === undefined || value === '') return base;
+    const numeric = typeof value === 'number' ? value : Number(value);
+    if (!Number.isFinite(numeric)) return base;
+    if (displayFormat === 'currency') return numeric.toFixed(2);
+    if (displayFormat === 'number') return String(numeric);
+    if (/^0(\.0+)?$/.test(displayFormat)) {
+        const decimals = displayFormat.includes('.') ? displayFormat.split('.')[1].length : 0;
+        return numeric.toFixed(decimals);
+    }
+    return base;
+}
+
+/** True when a filter value is a parameter reference `{ parameter: 'id' }`. */
+function isFilterParameterRef(value: any): value is { parameter: string } {
+    return (
+        !!value &&
+        typeof value === 'object' &&
+        !Array.isArray(value) &&
+        typeof value.parameter === 'string'
+    );
+}
+
+/**
+ * Seeds the runtime filter controls from the saved literal values so a user sees the
+ * exact criteria the report runs with. Parameter references are skipped (their values
+ * come from the parameter controls) and falsy literals (`false`, `0`, `''`) are kept.
+ */
+function buildInitialFilterOverrides(filters: ReportFilter[]): Record<string, any> {
+    const initial: Record<string, any> = {};
+    for (const filter of filters) {
+        const value = filter?.value;
+        if (value === undefined) continue;
+        if (isFilterParameterRef(value)) continue;
+        initial[filter.id] = value;
+    }
+    return initial;
+}
+
+/** Renders an IN / NOT_IN value array as editable comma-separated text. */
+function listTextFromValue(value: any): string {
+    if (Array.isArray(value)) return value.join(', ');
+    if (value === undefined || value === null) return '';
+    return String(value);
+}
+
+/** Parses comma-separated text into a typed value array (numbers for numeric fields). */
+function parseListValue(raw: string, fieldType: SimpleFieldType): any[] {
+    return raw
+        .split(',')
+        .map((s) => s.trim())
+        .filter((s) => s !== '')
+        .map((s) => (fieldType === 'number' ? Number(s) : s));
+}
+
+/** Resolves the printable image source from a rendered element, including its data URL. */
+function resolveRenderedImageSrc(el: any): string | undefined {
+    if (!el) return undefined;
+    const candidates = [el.src, el.imageData, el.value, el.renderedValue, el.dataUrl, el.url];
+    for (const candidate of candidates) {
+        if (typeof candidate === 'string' && candidate.trim()) return candidate;
+        if (candidate && typeof candidate === 'object') {
+            const nested = candidate.src || candidate.dataUrl || candidate.url || candidate.value;
+            if (typeof nested === 'string' && nested.trim()) return nested;
+        }
+    }
+    return undefined;
+}
+
+/** Reads layout geometry from a rendered element, honouring a nested `geometry` object. */
+function readRenderedGeometry(el: any): { x: number; y: number; width: number; height: number } {
+    const geometry = el?.geometry || el?.layout || el;
+    return {
+        x: Number(geometry?.x ?? 0),
+        y: Number(geometry?.y ?? 0),
+        width: Number(geometry?.width ?? 60),
+        height: Number(geometry?.height ?? 7),
+    };
 }
 
 /** Typed value control that never loses `false`, `0` or empty values. */
@@ -193,7 +277,10 @@ function RenderedTable({ el }: { el: any }) {
             : [];
     if (columns.length === 0) return null;
 
-    const readCell = (row: any, col: any): any => {
+    // The backend renders each row as an array of cell values in column order. Older
+    // responses may key rows by field, so both shapes are supported.
+    const readCell = (row: any, col: any, colIndex: number): any => {
+        if (Array.isArray(row)) return row[colIndex];
         if (!row || typeof row !== 'object') return row;
         const key = col.field || col.key || col.id;
         if (key && key in row) return row[key];
@@ -215,6 +302,9 @@ function RenderedTable({ el }: { el: any }) {
                             style={{
                                 textAlign: col.style?.alignment || col.alignment || 'left',
                                 width: `${((Number(col.width) || 1) / totalWeight) * 100}%`,
+                                fontWeight: col.style?.bold ? 'bold' : 'semibold',
+                                fontStyle: col.style?.italic ? 'italic' : 'normal',
+                                fontSize: col.style?.fontSize ? `${col.style.fontSize}pt` : undefined,
                             }}
                         >
                             {col.header ?? col.label ?? col.id}
@@ -229,9 +319,14 @@ function RenderedTable({ el }: { el: any }) {
                             <td
                                 key={col.id || col.key || cIdx}
                                 className="border border-neutral-300 px-1 py-0.5"
-                                style={{ textAlign: col.style?.alignment || col.alignment || 'left' }}
+                                style={{
+                                    textAlign: col.style?.alignment || col.alignment || 'left',
+                                    fontWeight: col.style?.bold ? 'bold' : 'normal',
+                                    fontStyle: col.style?.italic ? 'italic' : 'normal',
+                                    fontSize: col.style?.fontSize ? `${col.style.fontSize}pt` : undefined,
+                                }}
                             >
-                                {formatPreviewValue(readCell(row, col))}
+                                {applyDisplayFormat(readCell(row, col, cIdx), col.displayFormat)}
                             </td>
                         ))}
                     </tr>
@@ -310,11 +405,12 @@ function PrintPreviewPane({ result }: { result: ReportExecutionResult | null }) 
                                         style={{ height: bandHeightPx }}
                                     >
                                         {elements.map((el, elIdx) => {
+                                            const geometry = readRenderedGeometry(el);
                                             const commonStyle: React.CSSProperties = {
-                                                left: mmToPx(el?.x ?? 0, PRINT_ZOOM),
-                                                top: mmToPx(el?.y ?? 0, PRINT_ZOOM),
-                                                width: mmToPx(el?.width ?? 60, PRINT_ZOOM),
-                                                height: mmToPx(el?.height ?? 7, PRINT_ZOOM),
+                                                left: mmToPx(geometry.x, PRINT_ZOOM),
+                                                top: mmToPx(geometry.y, PRINT_ZOOM),
+                                                width: mmToPx(geometry.width, PRINT_ZOOM),
+                                                height: mmToPx(geometry.height, PRINT_ZOOM),
                                                 fontSize: ((el?.fontSize || 10) * PRINT_ZOOM) / 100,
                                                 fontWeight: el?.bold ? 'bold' : 'normal',
                                                 fontStyle: el?.italic ? 'italic' : 'normal',
@@ -329,7 +425,9 @@ function PrintPreviewPane({ result }: { result: ReportExecutionResult | null }) 
                                             };
 
                                             if (el?.type === 'image') {
-                                                const src = el?.src || el?.imageData;
+                                                // The rendered value carries the embedded data URL;
+                                                // older revisions may still expose src/imageData.
+                                                const src = resolveRenderedImageSrc(el);
                                                 if (!src) return null;
                                                 return (
                                                     <div
@@ -399,6 +497,9 @@ export function ReportPreviewDialog({
     const [offset, setOffset] = React.useState(0);
     const [parameterValues, setParameterValues] = React.useState<Record<string, any>>({});
     const [filterOverrides, setFilterOverrides] = React.useState<Record<string, any>>({});
+    // Raw text for IN / NOT_IN controls so a trailing comma (e.g. "12,5000") is not lost
+    // while the parsed array is stored in `filterOverrides`.
+    const [listFilterText, setListFilterText] = React.useState<Record<string, string>>({});
     const [viewMode, setViewMode] = React.useState<'data' | 'print'>('data');
 
     const [result, setResult] = React.useState<ReportExecutionResult | null>(null);
@@ -469,11 +570,13 @@ export function ReportPreviewDialog({
                 const res = await designerPreviewMutation.mutateAsync({
                     definitionJson,
                     parameters: params,
+                    // Send the effective filter overrides so preview matches export.
+                    filters: Object.keys(filters).length ? filters : undefined,
                     limit: currentLimit,
                     offset: currentOffset,
                 });
                 setResult(res.data ?? (res as any));
-                setPreviewSignature(JSON.stringify(definitionJson));
+                setPreviewSignature(JSON.stringify({ definitionJson, filters }));
             } else if (mode === 'DRAFT_PREVIEW') {
                 if (!templateId) return;
                 const res = await draftPreviewMutation.mutateAsync({
@@ -531,14 +634,18 @@ export function ReportPreviewDialog({
     React.useEffect(() => {
         if (open && !prevOpenRef.current) {
             const initialParams = buildInitialParams(definitionJson?.parameters ?? []);
+            // Seed the filter controls from the saved literal values so preview and
+            // export use the same effective criteria.
+            const initialFilters = buildInitialFilterOverrides(definitionJson?.filters ?? []);
             setOffset(0);
             setParameterValues(initialParams);
-            setFilterOverrides({});
+            setFilterOverrides(initialFilters);
+            setListFilterText({});
             setResult(null);
             setError(null);
             setPreviewSignature(null);
             setViewMode('data');
-            executeRun(0, limit, { parameters: initialParams, filters: {} });
+            executeRun(0, limit, { parameters: initialParams, filters: initialFilters });
         }
         prevOpenRef.current = open;
     }, [open]);
@@ -561,6 +668,27 @@ export function ReportPreviewDialog({
             return changed ? next : prev;
         });
     }, [open, definitionJson, result, buildInitialParams]);
+
+    // Seed filter controls from the returned definition (draft/published runs have no
+    // local definition). Never clears a value the user has already changed.
+    React.useEffect(() => {
+        if (!open) return;
+        const resolved = definitionJson?.filters ?? result?.definition?.filters ?? [];
+        if (resolved.length === 0) return;
+        setFilterOverrides((prev) => {
+            let changed = false;
+            const next = { ...prev };
+            for (const filt of resolved) {
+                const value = filt.value;
+                if (value === undefined || isFilterParameterRef(value)) continue;
+                if (!(filt.id in next)) {
+                    next[filt.id] = value;
+                    changed = true;
+                }
+            }
+            return changed ? next : prev;
+        });
+    }, [open, definitionJson, result]);
 
     const isRunning =
         designerPreviewMutation.isPending ||
@@ -611,7 +739,7 @@ export function ReportPreviewDialog({
         !!result &&
         !!definitionJson &&
         previewSignature !== null &&
-        previewSignature !== JSON.stringify(definitionJson);
+        previewSignature !== JSON.stringify({ definitionJson, filters: filterOverrides });
 
     // Any parameter / filter change invalidates the current page window, so reset to page 1.
     const handleParameterChange = (id: string, value: any) => {
@@ -783,22 +911,27 @@ export function ReportPreviewDialog({
                                                 />
                                             </div>
                                         ) : isListOp ? (
-                                            <TypedValueInput
-                                                type={fieldType}
-                                                value={Array.isArray(currentValue) ? currentValue.join(',') : ''}
-                                                onChange={(next) =>
+                                            // Always a text control so numeric list values
+                                            // such as "12,5000" can be entered and parsed.
+                                            <Input
+                                                type="text"
+                                                value={
+                                                    listFilterText[filt.id] ??
+                                                    listTextFromValue(currentValue)
+                                                }
+                                                onChange={(e) => {
+                                                    const raw = e.target.value;
+                                                    setListFilterText((prev) => ({
+                                                        ...prev,
+                                                        [filt.id]: raw,
+                                                    }));
                                                     handleFilterChange(
                                                         filt.id,
-                                                        String(next)
-                                                            .split(',')
-                                                            .map((s) => s.trim())
-                                                            .filter((s) => s !== '')
-                                                            .map((s) =>
-                                                                fieldType === 'number' ? Number(s) : s,
-                                                            ),
-                                                    )
-                                                }
+                                                        parseListValue(raw, fieldType),
+                                                    );
+                                                }}
                                                 placeholder="A,B,C"
+                                                className="h-8 text-xs bg-white"
                                             />
                                         ) : (
                                             <TypedValueInput
@@ -816,7 +949,7 @@ export function ReportPreviewDialog({
                             {isStale && (
                                 <span className="text-[11px] text-amber-700 flex items-center gap-1">
                                     <AlertCircle className="h-3 w-3" />
-                                    Design changed since this preview
+                                    Design or filters changed since this preview
                                 </span>
                             )}
                             <Button

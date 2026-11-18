@@ -921,6 +921,9 @@ interface PaymentScreenProps {
     // When false (the sale has been submitted) the promotion-evaluate API must not be
     // called again; the last evaluation is kept as is.
     evaluationEnabled?: boolean;
+    // Bumped by the parent when a create / update is rejected with 409 PROMOTION_MISMATCH,
+    // so the evaluation is refreshed even though the basket itself did not change.
+    promotionRefreshToken?: number;
 }
 
 interface PaymentEntryState {
@@ -949,6 +952,7 @@ export default function PaymentScreen({
     companyDebtorId,
     customerId,
     evaluationEnabled = true,
+    promotionRefreshToken = 0,
 }: PaymentScreenProps) {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
@@ -981,6 +985,10 @@ export default function PaymentScreen({
     // Result of the server-side promotion evaluation for the whole cart. When present it is
     // the source of truth for the promotion discount and the free-item offers.
     const [evaluateData, setEvaluateData] = useState<EvaluatePromotionData | null>(null);
+    // Local refresh counter: bumped when the cashier removes the promotion so the
+    // evaluation re-runs (keeping eligible volume discounts) even though the basket itself
+    // is unchanged.
+    const [evaluationRefreshNonce, setEvaluationRefreshNonce] = useState(0);
     const [skippedLines, setSkippedLines] = useState<
         Array<{ lineKey: string; reason: string; stockDispositionId?: string }>
     >([]);
@@ -1235,10 +1243,18 @@ export default function PaymentScreen({
         onApplyPromotion(appliedPromo);
     }
 
+    // "No Promotion": drop the manually applied offer but keep the server evaluation
+    // running, so eligible volume discounts still apply. Evaluation is never suppressed
+    // here, and the local refresh nonce forces a fresh evaluation even though the basket
+    // did not change.
     function handleRemovePromotion() {
         setAppliedPromotion(null);
-        clearPromotionEvaluation();
-        toast.info('Promotion removed. You can apply another eligible promotion.');
+        promotionsSuppressedRef.current = false;
+        setPromotionsSuppressed(false);
+        setEvaluateData(null);
+        setSkippedLines([]);
+        setEvaluationRefreshNonce((nonce) => nonce + 1);
+        toast.info('Promotion removed. Eligible volume discounts still apply.');
     }
 
     useEffect(() => {
@@ -1345,7 +1361,17 @@ export default function PaymentScreen({
             ),
         [cartItems],
     );
-    const evaluateItemsKey = useMemo(() => JSON.stringify(evaluateItems), [evaluateItems]);
+    const evaluateItemsKey = useMemo(
+        () =>
+            JSON.stringify({
+                items: evaluateItems,
+                // A price override must re-evaluate even when the automatic discount amount
+                // happens to be unchanged (for example a line that only carries a manual
+                // discount), so the line prices are part of the trigger key.
+                unitPrices: cartItems?.map((item) => item.unitPrice) ?? [],
+            }),
+        [evaluateItems, cartItems],
+    );
     const loyaltyCardNumber = loyaltyPointRes?.loyaltyCardNumber || '';
 
     // Discounted-stock (NST) lines are already priced by their allocation and must never be
@@ -1366,6 +1392,14 @@ export default function PaymentScreen({
         setAppliedDiscounts([]);
         setManualDiscount(0);
     }, [evaluateCompositionKey]);
+
+    // A 409 PROMOTION_MISMATCH refresh must re-run the evaluation even when the cashier had
+    // manually applied a promotion; the server result becomes authoritative again.
+    useEffect(() => {
+        if (promotionRefreshToken <= 0) return;
+        promotionsSuppressedRef.current = false;
+        setPromotionsSuppressed(false);
+    }, [promotionRefreshToken]);
 
     useEffect(() => {
         // The sale has already been submitted: keep the last evaluation as is and do not
@@ -1398,7 +1432,16 @@ export default function PaymentScreen({
                 },
             },
         );
-    }, [evaluateItemsKey, loyaltyCardNumber, companyDebtorId, isOnline, promotionsSuppressed, evaluationEnabled]);
+    }, [
+        evaluateItemsKey,
+        loyaltyCardNumber,
+        companyDebtorId,
+        isOnline,
+        promotionsSuppressed,
+        evaluationEnabled,
+        promotionRefreshToken,
+        evaluationRefreshNonce,
+    ]);
 
     const handleRemoveApplied = useCallback((idToRemove: string) => {
         setAppliedDiscounts((prev) => prev.filter((discount) => discount.id !== idToRemove));

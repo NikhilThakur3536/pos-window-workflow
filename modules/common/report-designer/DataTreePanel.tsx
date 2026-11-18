@@ -74,6 +74,14 @@ function fieldBelongsToSource(ref: string | undefined, bindingId: string): boole
     return !!ref && ref.startsWith(`${bindingId}.`);
 }
 
+/** True when a `binding.field` reference points at any of the given source bindings. */
+function fieldBelongsToAnySource(ref: string | undefined, bindingIds: Set<string>): boolean {
+    if (!ref) return false;
+    const dot = ref.indexOf('.');
+    if (dot <= 0) return false;
+    return bindingIds.has(ref.slice(0, dot));
+}
+
 /** True when an expression (including binary operands) references the removed source. */
 function expressionReferencesSource(expr: any, bindingId: string): boolean {
     if (!expr || typeof expr !== 'object') return false;
@@ -127,37 +135,67 @@ function collectSourceReferences(definition: ReportDefinition, bindingId: string
 }
 
 /**
- * Recursively removes field references that belong to a removed source from an
+ * Recursively removes field references that belong to the removed sources from an
  * expression. Returns null when the whole expression no longer has any valid
  * argument, so the caller can drop the element.
  */
-function pruneExpressionForSource(expr: any, bindingId: string): any | null {
+function pruneExpressionForSource(expr: any, bindingIds: Set<string>): any | null {
     if (!expr || typeof expr !== 'object') return expr ?? null;
     if (expr.type === 'field') {
-        return fieldBelongsToSource(expr.field, bindingId) ? null : expr;
+        return fieldBelongsToAnySource(expr.field, bindingIds) ? null : expr;
     }
     if (expr.type === 'binary') {
-        const left = pruneExpressionForSource(expr.left, bindingId);
-        const right = pruneExpressionForSource(expr.right, bindingId);
+        const left = pruneExpressionForSource(expr.left, bindingIds);
+        const right = pruneExpressionForSource(expr.right, bindingIds);
         if (!left || !right) return null;
         return { ...expr, left, right };
     }
     if (expr.type === 'function') {
         const args = Array.isArray(expr.args) ? expr.args : [];
         const pruned = args
-            .map((arg: any) => pruneExpressionForSource(arg, bindingId))
+            .map((arg: any) => pruneExpressionForSource(arg, bindingIds))
             .filter((arg: any) => arg !== null);
+        // IF requires exactly three arguments (condition, true value, false value). If
+        // pruning removes one, the expression is invalid and the element must be dropped
+        // rather than saved as a one-argument IF.
+        if (String(expr.name).toUpperCase() === 'IF' && pruned.length < 3) return null;
         if (pruned.length === 0) return null;
         return { ...expr, args: pruned };
     }
     return expr;
 }
 
+/**
+ * Operators that make sense for each field type. The final list offered in the UI is the
+ * intersection of this and the operators the backend advertises, so a filter can never be
+ * built with an operator the field type does not support.
+ */
+const OPERATORS_BY_FIELD_TYPE: Record<string, string[]> = {
+    string: ['=', '!=', 'CONTAINS', 'IN', 'NOT_IN', 'IS_NULL', 'IS_NOT_NULL'],
+    number: ['=', '!=', '>', '<', '>=', '<=', 'BETWEEN', 'IN', 'NOT_IN', 'IS_NULL', 'IS_NOT_NULL'],
+    currency: ['=', '!=', '>', '<', '>=', '<=', 'BETWEEN', 'IN', 'NOT_IN', 'IS_NULL', 'IS_NOT_NULL'],
+    boolean: ['=', '!=', 'IS_NULL', 'IS_NOT_NULL'],
+    date: ['=', '!=', '>', '<', '>=', '<=', 'BETWEEN', 'IS_NULL', 'IS_NOT_NULL'],
+};
+
 export function DataTreePanel({
     definition,
     onChangeDefinition,
     onAddFieldToCanvas,
-    filterOperators = ['=', '!=', '>', '<', '>=', '<=', 'CONTAINS', 'BETWEEN', 'IN'],
+    filterOperators = [
+        '=',
+        '!=',
+        '>',
+        '<',
+        '>=',
+        '<=',
+        'CONTAINS',
+        'BETWEEN',
+        'IN',
+        'NOT_IN',
+        'IS_NULL',
+        'IS_NOT_NULL',
+    ],
     dataSourceFields,
     onRefreshMetadata,
 }: DataTreePanelProps) {
@@ -184,12 +222,14 @@ export function DataTreePanel({
         [definition.dataSources[0]?.sourceId || 'STOCK']: true,
     });
 
-    // Source removal confirmation. Holds the affected references so the user can see
-    // exactly what will be removed before confirming.
+    // Source removal confirmation. Holds the affected references and any sources that
+    // would become unreachable (disconnected descendants) so the user can see exactly
+    // what will be removed before confirming.
     const [pendingRemoval, setPendingRemoval] = React.useState<{
         bindingId: string;
         sourceId: string;
         references: string[];
+        descendants: { id: string; sourceId: string }[];
     } | null>(null);
 
     const handleOpenRelatedModal = async () => {
@@ -256,28 +296,30 @@ export function DataTreePanel({
         toast.success(`Added related source ${candidate?.name || selectedRelatedId}`);
     };
 
-    const applySourceRemoval = (bindingId: string, sourceId: string) => {
-        // Remove the source and every dependent field, filter, expression, sort and
+    const applySourceRemoval = (bindings: { id: string; sourceId: string }[]) => {
+        const bindingIds = new Set(bindings.map((b) => b.id));
+        // Remove the sources and every dependent field, filter, expression, sort and
         // group reference so the definition never points at a removed binding.
         onChangeDefinition((prev) => ({
             ...prev,
-            dataSources: prev.dataSources.filter((d) => d.id !== bindingId),
+            dataSources: prev.dataSources.filter((d) => !bindingIds.has(d.id)),
             bands: prev.bands
-                .filter((b) => b.dataSourceId !== bindingId)
+                .filter((b) => !(b.dataSourceId && bindingIds.has(b.dataSourceId)))
                 .map((b) => ({
                     ...b,
                     elements: b.elements
                         .map((el) => {
                             const next: any = { ...el };
-                            if (fieldBelongsToSource(next.field, bindingId)) {
+                            if (fieldBelongsToAnySource(next.field, bindingIds)) {
                                 delete next.field;
                             }
                             if (next.expression) {
-                                next.expression = pruneExpressionForSource(next.expression, bindingId) ?? undefined;
+                                next.expression =
+                                    pruneExpressionForSource(next.expression, bindingIds) ?? undefined;
                             }
                             if (Array.isArray(next.columns)) {
                                 next.columns = next.columns.filter(
-                                    (c: any) => !fieldBelongsToSource(c.field, bindingId),
+                                    (c: any) => !fieldBelongsToAnySource(c.field, bindingIds),
                                 );
                             }
                             return next;
@@ -291,36 +333,88 @@ export function DataTreePanel({
                             return true;
                         }),
                 })),
-            filters: prev.filters.filter((f) => !fieldBelongsToSource(f.field, bindingId)),
-            sorting: prev.sorting.filter((s) => !fieldBelongsToSource(s.field, bindingId)),
-            groups: prev.groups.filter((g) => !fieldBelongsToSource(g.field, bindingId)),
+            filters: prev.filters.filter((f) => !fieldBelongsToAnySource(f.field, bindingIds)),
+            sorting: prev.sorting.filter((s) => !fieldBelongsToAnySource(s.field, bindingIds)),
+            groups: prev.groups.filter((g) => !fieldBelongsToAnySource(g.field, bindingIds)),
         }));
         setExpandedSources((prev) => {
             const next = { ...prev };
-            delete next[sourceId];
+            for (const b of bindings) delete next[b.sourceId];
             return next;
         });
     };
 
-    const handleRemoveSource = (bindingId: string, sourceId: string) => {
+    /**
+     * Uses the backend relationship graph to find sources that would no longer be
+     * reachable from the primary source once `remaining` becomes the full selection.
+     * The graph is discovered by repeatedly asking for the sources related to the
+     * sources already known to be reachable, until the reachable set stops growing.
+     */
+    const findDisconnectedSources = async (
+        remaining: { id: string; sourceId: string }[],
+    ): Promise<{ id: string; sourceId: string }[]> => {
+        if (remaining.length <= 1) return [];
+        const primary = remaining[0];
+        // Only sources that remain selected can act as a join path, so traversal is
+        // restricted to them. This is what makes removing a bridge source correctly
+        // report its descendants as disconnected.
+        const remainingSet = new Set(remaining.map((d) => d.sourceId));
+        const reachable = new Set<string>([primary.sourceId]);
+        try {
+            for (let guard = 0; guard <= remaining.length + 1; guard++) {
+                const res = await availableMutation.mutateAsync({
+                    selectedDataSources: Array.from(reachable),
+                });
+                const raw = res.data;
+                const items = Array.isArray(raw)
+                    ? raw
+                    : Array.isArray((raw as any)?.dataSources)
+                      ? (raw as any).dataSources
+                      : [];
+                let grew = false;
+                for (const item of items) {
+                    const sid = item?.id;
+                    if (sid && remainingSet.has(sid) && !reachable.has(sid)) {
+                        reachable.add(sid);
+                        grew = true;
+                    }
+                }
+                if (!grew) break;
+            }
+        } catch {
+            // If the graph cannot be queried, fall back to reference-only removal rather
+            // than blocking the user. The backend still validates the saved definition.
+            return [];
+        }
+        return remaining.filter((d) => !reachable.has(d.sourceId));
+    };
+
+    const handleRemoveSource = async (bindingId: string, sourceId: string) => {
         if (definition.dataSources.length <= 1) {
             toast.error('At least one data source is required.');
             return;
         }
         const references = collectSourceReferences(definition, bindingId);
-        if (references.length > 0) {
-            // Show the affected references and require the user to resolve them before
-            // the source is removed, so no broken bindings are left behind.
-            setPendingRemoval({ bindingId, sourceId, references });
+        const remaining = definition.dataSources.filter((d) => d.id !== bindingId);
+        const descendants = await findDisconnectedSources(remaining);
+
+        if (references.length > 0 || descendants.length > 0) {
+            // Show the affected references and disconnected descendants, and require the
+            // user to confirm before anything is removed, so no broken bindings remain.
+            setPendingRemoval({ bindingId, sourceId, references, descendants });
             return;
         }
-        applySourceRemoval(bindingId, sourceId);
+        applySourceRemoval([{ id: bindingId, sourceId }]);
         toast.success('Removed source.');
     };
 
     const confirmRemoveSource = () => {
         if (!pendingRemoval) return;
-        applySourceRemoval(pendingRemoval.bindingId, pendingRemoval.sourceId);
+        const bindings = [
+            { id: pendingRemoval.bindingId, sourceId: pendingRemoval.sourceId },
+            ...pendingRemoval.descendants,
+        ];
+        applySourceRemoval(bindings);
         setPendingRemoval(null);
         toast.success('Removed source and its dependent references.');
     };
@@ -398,6 +492,23 @@ export function DataTreePanel({
         }
     }, [allApprovedFields, filterField]);
 
+    // Operators offered for the selected field's type, intersected with the operators the
+    // backend advertises so an unsupported operator is never offered or sent.
+    const availableFilterOperators = React.useMemo(() => {
+        const type = String(selectedFilterFieldMeta?.type || 'string').toLowerCase();
+        const allowed = OPERATORS_BY_FIELD_TYPE[type] || OPERATORS_BY_FIELD_TYPE.string;
+        const supported = new Set(filterOperators.map((op) => op.toUpperCase()));
+        const list = allowed.filter((op) => supported.has(op));
+        return list.length > 0 ? list : allowed;
+    }, [selectedFilterFieldMeta, filterOperators]);
+
+    // Reset the selected operator when the newly selected field type does not support it.
+    React.useEffect(() => {
+        if (!availableFilterOperators.includes(filterOp.toUpperCase())) {
+            setFilterOp(availableFilterOperators[0] || '=');
+        }
+    }, [availableFilterOperators, filterOp]);
+
     // Operators that never take a value.
     const isNullOperator = (op: string) => op === 'IS_NULL' || op === 'IS_NOT_NULL';
     const isBetweenOperator = (op: string) => op === 'BETWEEN';
@@ -440,15 +551,23 @@ export function DataTreePanel({
             }
             value = [coerceFilterValue(filterLiteral), coerceFilterValue(filterLiteralTo)];
         } else if (isListOperator(op)) {
-            if (!filterLiteral.trim()) {
-                toast.error('IN requires at least one value (comma-separated).');
-                return;
-            }
-            value = filterLiteral
+            const tokens = filterLiteral
                 .split(',')
                 .map((s) => s.trim())
-                .filter((s) => s !== '')
-                .map((s) => coerceFilterValue(s));
+                .filter((s) => s !== '');
+            if (tokens.length === 0) {
+                toast.error(`${op} requires at least one value (comma-separated).`);
+                return;
+            }
+            const t = String(selectedFilterFieldMeta?.type || 'string').toLowerCase();
+            if (t === 'number' || t === 'currency') {
+                const invalid = tokens.filter((tok) => Number.isNaN(Number(tok)));
+                if (invalid.length > 0) {
+                    toast.error(`Invalid numeric value(s): ${invalid.join(', ')}.`);
+                    return;
+                }
+            }
+            value = tokens.map((tok) => coerceFilterValue(tok));
         } else {
             if (filterLiteral === '') {
                 toast.error('Enter a value for the filter.');
@@ -565,8 +684,17 @@ export function DataTreePanel({
             );
         }
 
-        const inputType =
-            t === 'date' ? 'date' : t === 'number' || t === 'currency' ? 'number' : 'text';
+        // IN / NOT_IN always use a text control so a comma-separated numeric list such as
+        // "12,5000" can be typed (a number input would block the comma). The tokens are
+        // parsed and validated by type in `handleAddFilter`.
+        const isList = isListOperator(filterOp.toUpperCase());
+        const inputType = isList
+            ? 'text'
+            : t === 'date'
+              ? 'date'
+              : t === 'number' || t === 'currency'
+                ? 'number'
+                : 'text';
 
         return (
             <Input
@@ -674,7 +802,7 @@ export function DataTreePanel({
                                                     className="h-5 w-5 p-0 text-neutral-400 hover:text-red-600"
                                                     onClick={(e) => {
                                                         e.stopPropagation();
-                                                        handleRemoveSource(ds.id, ds.sourceId);
+                                                        void handleRemoveSource(ds.id, ds.sourceId);
                                                     }}
                                                     title="Remove source"
                                                 >
@@ -845,7 +973,7 @@ export function DataTreePanel({
                                         <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        {filterOperators.map((op) => (
+                                        {availableFilterOperators.map((op) => (
                                             <SelectItem key={op} value={op}>
                                                 {op}
                                             </SelectItem>
@@ -1171,20 +1299,41 @@ export function DataTreePanel({
                     <DialogHeader>
                         <DialogTitle className="text-amber-700 flex items-center gap-2">
                             <AlertCircle className="h-5 w-5" />
-                            Resolve references before removing
+                            Confirm removing this source
                         </DialogTitle>
                         <DialogDescription>
-                            This source is used by the following parts of the report. Removing it will also remove
-                            these references so no broken bindings remain.
+                            Removing this source also removes the references below so no broken bindings remain.
+                            {pendingRemoval && pendingRemoval.descendants.length > 0
+                                ? ' The sources listed as disconnected are only reachable through this one, so they will be removed with it.'
+                                : ''}
                         </DialogDescription>
                     </DialogHeader>
-                    <div className="py-2 max-h-64 overflow-auto">
-                        {pendingRemoval && (
-                            <ul className="space-y-1 text-xs text-neutral-700 list-disc pl-5">
-                                {pendingRemoval.references.map((ref, idx) => (
-                                    <li key={idx}>{ref}</li>
-                                ))}
-                            </ul>
+                    <div className="py-2 max-h-64 overflow-auto space-y-3">
+                        {pendingRemoval && pendingRemoval.references.length > 0 && (
+                            <div>
+                                <p className="text-[11px] font-semibold text-neutral-700 mb-1">
+                                    References that will be removed
+                                </p>
+                                <ul className="space-y-1 text-xs text-neutral-700 list-disc pl-5">
+                                    {pendingRemoval.references.map((ref, idx) => (
+                                        <li key={idx}>{ref}</li>
+                                    ))}
+                                </ul>
+                            </div>
+                        )}
+                        {pendingRemoval && pendingRemoval.descendants.length > 0 && (
+                            <div>
+                                <p className="text-[11px] font-semibold text-rose-700 mb-1">
+                                    Sources that become disconnected and will also be removed
+                                </p>
+                                <ul className="space-y-1 text-xs text-neutral-700 list-disc pl-5">
+                                    {pendingRemoval.descendants.map((d) => (
+                                        <li key={d.id}>
+                                            {d.id} <span className="text-neutral-500">({d.sourceId})</span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
                         )}
                     </div>
                     <DialogFooter>
@@ -1195,7 +1344,7 @@ export function DataTreePanel({
                             className="bg-rose-600 hover:bg-rose-700 text-white"
                             onClick={confirmRemoveSource}
                         >
-                            Remove Source & References
+                            Remove Source & Dependents
                         </Button>
                     </DialogFooter>
                 </DialogContent>

@@ -24,6 +24,7 @@ import {
     Loader2,
     PanelLeft,
     PanelRight,
+    MoreHorizontal,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -118,9 +119,9 @@ export function DesignerToolbar({
     return (
         <div className="flex flex-col border-b border-neutral-200 bg-white shadow-xs">
             {/* Top Row: Navigation, Report Title & Main Actions */}
-            <div className="flex items-center justify-between px-3 py-1.5 border-b border-neutral-100 gap-3">
+            <div className="flex flex-wrap items-center justify-between px-3 py-1.5 border-b border-neutral-100 gap-2">
                 {/* Left: Back & Title */}
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 min-w-0">
                     <Button
                         variant="ghost"
                         size="sm"
@@ -139,23 +140,34 @@ export function DesignerToolbar({
                             value={reportName}
                             onChange={(e) => onChangeReportName(e.target.value)}
                             disabled={!canUpdate}
-                            className="h-7 text-xs font-semibold max-w-[220px] bg-transparent hover:bg-neutral-50 border-transparent hover:border-neutral-200 focus:border-blue-500 focus:bg-white"
+                            className="h-7 text-xs font-semibold w-[120px] sm:w-[180px] lg:max-w-[220px] bg-transparent hover:bg-neutral-50 border-transparent hover:border-neutral-200 focus:border-blue-500 focus:bg-white"
                         />
                         {reportCode && (
                             <Badge variant="outline" className="text-[10px] py-0 px-1 font-mono text-neutral-500">
                                 {reportCode}
                             </Badge>
                         )}
-                        <Badge
-                            variant={isPublished ? 'default' : 'outline'}
-                            className={
-                                isPublished
-                                    ? 'bg-emerald-600 text-white text-[10px] py-0'
-                                    : 'text-neutral-500 border-neutral-300 text-[10px] py-0'
-                            }
-                        >
-                            {isPublished ? `PUBLISHED (v${publishedRevision ?? 1})` : `DRAFT (v${currentRevision})`}
-                        </Badge>
+                        {/* Show the current draft and the published revision separately so a
+                            newer draft is never hidden behind the publication status. */}
+                        {isPublished && publishedRevision != null && currentRevision === publishedRevision ? (
+                            <Badge className="bg-emerald-600 text-white text-[10px] py-0 whitespace-nowrap">
+                                Published v{publishedRevision}
+                            </Badge>
+                        ) : (
+                            <>
+                                <Badge
+                                    variant="outline"
+                                    className="text-neutral-600 border-neutral-300 text-[10px] py-0 whitespace-nowrap"
+                                >
+                                    Draft v{currentRevision}
+                                </Badge>
+                                {isPublished && publishedRevision != null && (
+                                    <Badge className="bg-emerald-600 text-white text-[10px] py-0 whitespace-nowrap">
+                                        Published v{publishedRevision}
+                                    </Badge>
+                                )}
+                            </>
+                        )}
                         {hasUnsavedChanges && (
                             <Badge
                                 variant="outline"
@@ -168,8 +180,8 @@ export function DesignerToolbar({
                     </div>
                 </div>
 
-                {/* Right: Primary Toolbar Actions */}
-                <div className="flex items-center gap-1.5">
+                {/* Right: Primary Toolbar Actions (inline on wide screens) */}
+                <div className="hidden lg:flex items-center gap-1.5 shrink-0">
                     {/* Undo / Redo */}
                     <div className="flex items-center gap-0.5 mr-1">
                         <Button
@@ -322,12 +334,90 @@ export function DesignerToolbar({
                         </DropdownMenu>
                     )}
                 </div>
+
+                {/* Narrow screens: keep the main actions reachable in a compact menu so
+                    Publish, Versions, Run and Export never fall off the visible width. */}
+                <div className="flex lg:hidden items-center gap-1.5 shrink-0">
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-7 text-xs text-neutral-700"
+                        onClick={onOpenPreview}
+                    >
+                        <Play className="h-3.5 w-3.5 mr-1 text-blue-600" />
+                        Preview
+                    </Button>
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button variant="outline" size="sm" className="h-7 text-xs">
+                                <MoreHorizontal className="h-4 w-4 mr-1" />
+                                Actions
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-52 text-xs">
+                            {canUpdate && (
+                                <DropdownMenuItem onClick={onSaveDraft} disabled={isSaving}>
+                                    <Save className="h-3.5 w-3.5 mr-2" />
+                                    {isSaving ? 'Saving…' : 'Save Draft'}
+                                </DropdownMenuItem>
+                            )}
+                            {canPublish && (
+                                <DropdownMenuItem onClick={onOpenPublish} disabled={isPublishing}>
+                                    <CheckCircle2 className="h-3.5 w-3.5 mr-2 text-emerald-600" />
+                                    Publish
+                                </DropdownMenuItem>
+                            )}
+                            <DropdownMenuItem onClick={onOpenVersions}>
+                                <History className="h-3.5 w-3.5 mr-2" />
+                                Versions
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={onOpenRun} disabled={!isPublished}>
+                                <Play className="h-3.5 w-3.5 mr-2 text-emerald-600" />
+                                Run Published
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={onUndo} disabled={!canUndo}>
+                                <Undo2 className="h-3.5 w-3.5 mr-2" />
+                                Undo
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={onRedo} disabled={!canRedo}>
+                                <Redo2 className="h-3.5 w-3.5 mr-2" />
+                                Redo
+                            </DropdownMenuItem>
+                            {canExport && (
+                                <>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuItem
+                                        onClick={() => onExport('pdf')}
+                                        disabled={isExporting}
+                                    >
+                                        <FileText className="h-3.5 w-3.5 mr-2 text-rose-500" />
+                                        Export PDF
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem
+                                        onClick={() => onExport('xlsx')}
+                                        disabled={isExporting}
+                                    >
+                                        <FileSpreadsheet className="h-3.5 w-3.5 mr-2 text-emerald-600" />
+                                        Export Excel
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem
+                                        onClick={() => onExport('csv')}
+                                        disabled={isExporting}
+                                    >
+                                        <FileSpreadsheet className="h-3.5 w-3.5 mr-2 text-teal-600" />
+                                        Export CSV
+                                    </DropdownMenuItem>
+                                </>
+                            )}
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                </div>
             </div>
 
             {/* Bottom Row: Design Tools & Canvas Controls */}
-            <div className="flex items-center justify-between px-3 py-1 bg-neutral-50/70 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 py-1 bg-neutral-50/70 text-xs">
                 {/* Element Tools */}
-                <div className="flex items-center gap-1">
+                <div className="flex flex-wrap items-center gap-1">
                     <span className="text-[11px] font-semibold text-neutral-500 mr-1">Add:</span>
                     <Button
                         size="sm"
@@ -443,7 +533,7 @@ export function DesignerToolbar({
                 </div>
 
                 {/* Zoom & Panel Controls */}
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                     <Button
                         size="sm"
                         variant="outline"
