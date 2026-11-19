@@ -1,4 +1,4 @@
-import { axiosInstance } from '@/api-queries';
+import { axiosInstance, apiUrls } from '@/api-queries';
 import { useMutation } from '@tanstack/react-query';
 import { UserDetails } from '../user';
 import { Company } from '../company-details';
@@ -73,5 +73,16 @@ export const userLoginFn = async (data: LoginFnPayload): Promise<UserLoginRespon
 export const useUserLogin = () => {
     return useMutation({
         mutationFn: userLoginFn,
+    });
+};
+
+// Ends the backend session. The axios request interceptor attaches the current
+// Authorization token and Company-Id headers automatically. Clearing local storage is the
+// caller's responsibility (`logoutUser` in lib/auth-session).
+export const userLogoutFn = async (): Promise<void> => {
+    await axiosInstance({
+        url: apiUrls.auth.company.users.logout.url,
+        method: apiUrls.auth.company.users.logout.method,
+        data: {},
     });
 };

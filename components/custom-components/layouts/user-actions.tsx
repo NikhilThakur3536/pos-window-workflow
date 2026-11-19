@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuthUser } from '@/stores/auth-user.store';
-import { AUTH_TOKEN_KEY } from '@/lib/constant';
 import ConfirmDialog from '@/components/confirm-dialog';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Button } from '@/components/ui/button';
@@ -9,7 +8,6 @@ import { ArrowLeftRight, Home, Laptop, LogOut, Wifi, WifiOff } from 'lucide-reac
 import { Separator } from '@/components/ui/separator';
 import { CompanySelection } from './company-selection';
 import { Company } from '@/api-queries/company-details';
-import { clearDB } from '@/offline/db';
 import { GetTerminalId } from '@/components/system-settings/terminal-id';
 import {
     Dialog,
@@ -20,8 +18,7 @@ import {
 } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
-import { useTillSessionState } from '@/stores/till-session.store';
-import { queryClient } from '@/components/query-client';
+import { clearLocalAuthSession, logoutUser } from '@/lib/auth-session';
 
 const UserActions = () => {
     const isElectronApp = process.env.NEXT_PUBLIC_IS_ELECTRON_APP === 'true';
@@ -62,14 +59,11 @@ const UserActions = () => {
     };
 
     // Step 2: called when user confirms they want to relogin
-    const handleConfirmRelogin = () => {
+    const handleConfirmRelogin = async () => {
         setRelicoginConfirmOpen(false);
-        clearDB();
-        localStorage.removeItem(AUTH_TOKEN_KEY);
-        localStorage.removeItem('companyContext');
-        useTillSessionState.getState().clearTillSession();
-        queryClient.clear();
-        authStore.logout();
+        // Switching system mode changes the API target, so the previous session's token,
+        // user, company / group and cached permissions must all be dropped before relogin.
+        await clearLocalAuthSession();
         router.push('/auth/login');
     };
 
@@ -86,20 +80,9 @@ const UserActions = () => {
     };
 
     async function handleLogout() {
-        try {
-            const { axiosInstance } = await import('@/api-queries');
-            await axiosInstance.post('/api/company/users/logout', {});
-        } catch (error) {
-            console.error('Logout request failed:', error);
-            toast.error('The server logout request failed. Local session data was still cleared.');
-        }
-        clearDB();
-        localStorage.removeItem(AUTH_TOKEN_KEY);
-        localStorage.removeItem('companyContext');
-        useTillSessionState.getState().clearTillSession();
-        queryClient.clear();
-        authStore.logout();
-        window.location.reload();
+        // Revokes the backend session, then clears the token, user, selected company / group,
+        // cached permissions, the till session and the offline DB, and redirects to login.
+        await logoutUser();
     }
 
     const firstLetter = userDetails?.firstName?.charAt(0)?.toUpperCase() || 'A';

@@ -1,6 +1,7 @@
 import { getApiBaseUrl } from '@/lib/constant';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { useNetworkStore } from '@/stores/network.store';
+import { recordApiFailure } from '@/lib/api-health';
 import axios, { AxiosError } from 'axios';
 import { toast } from 'sonner';
 
@@ -86,6 +87,17 @@ axiosFormDataInstance.interceptors.request.use((config) => {
     return config;
 });
 
+// Record backend connectivity failures (network error / timeout / 5xx) so the startup
+// watchdog in AppOfflineWrapper can detect a backend that is down. Business 4xx errors
+// are ignored by recordApiFailure.
+const recordFailure = (error: unknown) => {
+    recordApiFailure(error);
+    return Promise.reject(error);
+};
+axiosInstance.interceptors.response.use((response) => response, recordFailure);
+axiosNetworkInstance.interceptors.response.use((response) => response, recordFailure);
+axiosFormDataInstance.interceptors.response.use((response) => response, recordFailure);
+
 // Handle Error
 
 export const handleError = (message: string, error: unknown) => {
@@ -112,6 +124,10 @@ export const apiUrls = {
             users: {
                 login: {
                     url: '/api/company/users/login',
+                    method: 'post',
+                },
+                logout: {
+                    url: '/api/company/users/logout',
                     method: 'post',
                 },
             },

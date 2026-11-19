@@ -9,6 +9,14 @@ import { useInvoiceCountState } from '@/stores/invoice-count.store';
 import { generateUniqueInvoiceId, generateUniqueUUID } from '@/utils/helpers';
 import { useTerminalConfigsState } from '@/stores/terminal.store';
 import { getApiBaseUrl } from '@/lib/constant';
+import { getLastApiFailureAt, resetApiFailureState } from '@/lib/api-health';
+import { logoutUser } from '@/lib/auth-session';
+import { toast } from 'sonner';
+
+// A startup that stays in the loading overlay this long while the backend is failing is
+// treated as stuck: the user is signed out and local storage is cleared.
+const STUCK_LOADING_TIMEOUT_MS = 60_000;
+const STUCK_LOADING_POLL_MS = 5_000;
 
 const AppOfflineWrapper = ({ children }: { children: React.ReactNode }) => {
     const { online, setOnline } = useNetworkStore();
@@ -17,6 +25,8 @@ const AppOfflineWrapper = ({ children }: { children: React.ReactNode }) => {
 
     const { isLoggedIn } = useAuthUser();
     const pollingInterval = useRef<NodeJS.Timeout | null>(null);
+    const loadingStartedAtRef = useRef<number | null>(null);
+    const stuckWatchdogRef = useRef<NodeJS.Timeout | null>(null);
 
     const isElectron = typeof window !== 'undefined' && (window as any).electronAPI;
 
@@ -115,6 +125,56 @@ const AppOfflineWrapper = ({ children }: { children: React.ReactNode }) => {
             }
         }
     }, []);
+
+    // Stuck-loading watchdog. The startup overlay covers the app while the initial lists
+    // are fetched and offline data is synced. If that overlay stays up for a full minute
+    // *and* the backend is failing (network error / timeout / 5xx), the session is treated
+    // as unusable: the user is signed out and local storage is cleared so they can retry
+    // from a clean login instead of staring at a spinner forever.
+    const isLoadingOverlay = online && isLoggedIn && (isSyncing || isLoading);
+
+    useEffect(() => {
+        if (!isLoadingOverlay) {
+            loadingStartedAtRef.current = null;
+            if (stuckWatchdogRef.current) {
+                clearInterval(stuckWatchdogRef.current);
+                stuckWatchdogRef.current = null;
+            }
+            return;
+        }
+
+        if (loadingStartedAtRef.current === null) {
+            loadingStartedAtRef.current = Date.now();
+            // Ignore failures from before this loading cycle started.
+            resetApiFailureState();
+        }
+
+        if (stuckWatchdogRef.current) return;
+
+        stuckWatchdogRef.current = setInterval(() => {
+            const startedAt = loadingStartedAtRef.current;
+            if (startedAt === null) return;
+            if (Date.now() - startedAt < STUCK_LOADING_TIMEOUT_MS) return;
+            // Only a failing backend justifies signing out; a slow-but-healthy backend
+            // is left to finish loading.
+            if (getLastApiFailureAt() < startedAt) return;
+
+            if (stuckWatchdogRef.current) {
+                clearInterval(stuckWatchdogRef.current);
+                stuckWatchdogRef.current = null;
+            }
+            loadingStartedAtRef.current = null;
+            toast.error('Unable to reach the server. Signing you out.');
+            logoutUser();
+        }, STUCK_LOADING_POLL_MS);
+
+        return () => {
+            if (stuckWatchdogRef.current) {
+                clearInterval(stuckWatchdogRef.current);
+                stuckWatchdogRef.current = null;
+            }
+        };
+    }, [isLoadingOverlay]);
 
     if (!online && !isLoggedIn) {
         return (

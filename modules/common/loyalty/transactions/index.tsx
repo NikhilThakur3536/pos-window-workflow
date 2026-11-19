@@ -12,6 +12,7 @@ import {
 } from '@/api-queries/loyalty/transactions';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
+import { CustomerLoyaltyCardSelect, DebtorLoyaltyCardSelect } from '@/components/custom-components/loyalty-card-select';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -27,6 +28,12 @@ const TRANSACTION_TYPE_FILTERS = [
     { label: 'Redeemed', value: 'REDEEM' },
     { label: 'Other', value: 'OTHER' },
     { label: 'Adjustment', value: 'ADJUST' },
+];
+
+const HOLDER_TYPE_FILTERS = [
+    { label: 'All holders', value: 'ALL' },
+    { label: 'Customer', value: 'CUSTOMER' },
+    { label: 'Debtor', value: 'DEBTOR' },
 ];
 
 const typeStyles: Record<string, string> = {
@@ -68,6 +75,9 @@ const LoyaltyTransactions = () => {
     const initialFilters = {
         search: '',
         transactionType: 'ALL',
+        holderType: 'ALL',
+        customerLoyaltyCardId: '',
+        debtorLoyaltyCardId: '',
     };
 
     const {
@@ -81,12 +91,26 @@ const LoyaltyTransactions = () => {
         setPagination,
     } = useTableFilters<FilterProps & { transactionType: string }>(initialFilters);
 
+    // The holder-type filter decides which card filter is meaningful. It is applied through
+    // `handleFilters`, so the visible state (`filters`) and the applied state stay in sync.
+    const appliedHolderType = appliedFilters?.holderType || 'ALL';
+    const visibleHolderType = filters.holderType || 'ALL';
+    const showCustomerCard = visibleHolderType === 'ALL' || visibleHolderType === 'CUSTOMER';
+    const showDebtorCard = visibleHolderType === 'ALL' || visibleHolderType === 'DEBTOR';
+
     const query = useGetLoyaltyTransactions({
         limit: pagination.pageSize,
         offset: pagination.pageIndex * pagination.pageSize,
         ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
         ...(appliedFilters?.transactionType && appliedFilters.transactionType !== 'ALL'
             ? { status: appliedFilters.transactionType }
+            : {}),
+        ...(appliedHolderType !== 'ALL' ? { holderType: appliedHolderType } : {}),
+        ...((appliedHolderType === 'ALL' || appliedHolderType === 'CUSTOMER') && appliedFilters?.customerLoyaltyCardId
+            ? { customerLoyaltyCardId: appliedFilters.customerLoyaltyCardId }
+            : {}),
+        ...((appliedHolderType === 'ALL' || appliedHolderType === 'DEBTOR') && appliedFilters?.debtorLoyaltyCardId
+            ? { debtorLoyaltyCardId: appliedFilters.debtorLoyaltyCardId }
             : {}),
     });
     const { data: loyaltyTransactions, isLoading } = query;
@@ -267,7 +291,7 @@ const LoyaltyTransactions = () => {
                     totalRowCount={totalRowCount}
                 >
                     <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex w-full items-center gap-2">
+                        <div className="flex w-full flex-wrap items-center gap-2">
                             <Input
                                 placeholder="Search by holder, membership, card name or card number"
                                 value={filters.search || ''}
@@ -290,6 +314,41 @@ const LoyaltyTransactions = () => {
                                     ))}
                                 </SelectContent>
                             </Select>
+                            <Select
+                                value={filters.holderType || 'ALL'}
+                                onValueChange={(value) =>
+                                    handleFilters({
+                                        ...filters,
+                                        holderType: value,
+                                        // Drop the card filter that no longer belongs to the chosen holder type.
+                                        ...(value === 'CUSTOMER' ? { debtorLoyaltyCardId: '' } : {}),
+                                        ...(value === 'DEBTOR' ? { customerLoyaltyCardId: '' } : {}),
+                                    })
+                                }
+                            >
+                                <SelectTrigger className="w-[150px]">
+                                    <SelectValue placeholder="Holder" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {HOLDER_TYPE_FILTERS.map((option) => (
+                                        <SelectItem key={option.value} value={option.value}>
+                                            {option.label}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                            {showCustomerCard && (
+                                <CustomerLoyaltyCardSelect
+                                    value={filters.customerLoyaltyCardId || ''}
+                                    onChange={(id) => handleFilters({ ...filters, customerLoyaltyCardId: id })}
+                                />
+                            )}
+                            {showDebtorCard && (
+                                <DebtorLoyaltyCardSelect
+                                    value={filters.debtorLoyaltyCardId || ''}
+                                    onChange={(id) => handleFilters({ ...filters, debtorLoyaltyCardId: id })}
+                                />
+                            )}
                             <FilterActionButtons
                                 onApplyFilters={handleApplyFilters}
                                 onClearClick={handleClearSearch}

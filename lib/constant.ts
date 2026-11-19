@@ -19,8 +19,10 @@ export const getApiBaseUrl = () => {
 // export const getApiBaseUrl() = getApiBaseUrl();
 
 const AUTH_TOKEN_KEY = 'pos_auth_token';
+// Cached company context (incl. the user's permissions) fetched right after login.
+const COMPANY_CONTEXT_KEY = 'companyContext';
 
-export { AUTH_TOKEN_KEY };
+export { AUTH_TOKEN_KEY, COMPANY_CONTEXT_KEY };
 
 // Tenders Type
 

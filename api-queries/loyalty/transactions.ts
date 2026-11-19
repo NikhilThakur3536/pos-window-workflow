@@ -19,6 +19,12 @@ export type FilterProps = {
     debtorId?: string;
     startDate?: string;
     endDate?: string;
+    /** Restricts the list to a single holder type. Omit to include both. */
+    holderType?: 'CUSTOMER' | 'DEBTOR' | string;
+    /** Restricts the list to one customer loyalty card account. */
+    customerLoyaltyCardId?: string;
+    /** Restricts the list to one debtor loyalty card account. */
+    debtorLoyaltyCardId?: string;
 };
 
 export type LoyaltyTransactionType = 'EARN' | 'REDEEM' | 'OTHER' | 'ADJUST' | 'REVERSAL' | string;
