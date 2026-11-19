@@ -87,11 +87,10 @@ axiosFormDataInstance.interceptors.request.use((config) => {
     return config;
 });
 
-// Record backend connectivity failures (network error / timeout / 5xx) so the startup
-// watchdog in AppOfflineWrapper can detect a backend that is down. Business 4xx errors
-// are ignored by recordApiFailure.
+// Record any failed request so the startup watchdog in AppOfflineWrapper can detect a
+// backend that is down or erroring (network error / timeout / any HTTP error response).
 const recordFailure = (error: unknown) => {
-    recordApiFailure(error);
+    recordApiFailure();
     return Promise.reject(error);
 };
 axiosInstance.interceptors.response.use((response) => response, recordFailure);

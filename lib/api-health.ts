@@ -1,26 +1,16 @@
-// Tracks backend connectivity failures so the app can tell a genuinely slow startup
-// apart from a backend that is down and refusing requests.
+// Tracks backend failures so the app can tell a genuinely slow startup apart from one
+// that is stuck because requests are failing.
 //
-// Only transport-level failures (no response at all, e.g. network error / timeout) and
-// 5xx responses are recorded. Ordinary 4xx business errors are ignored because they do
-// not indicate an unhealthy backend.
+// Every failed request counts: transport errors / timeouts (no response at all) and any
+// HTTP error response (4xx or 5xx). The watchdog only evaluates this while the app is
+// stuck on the loading overlay, so ordinary in-app business errors are not affected.
 
 let lastApiFailureAt = 0;
 
-type MaybeAxiosError = { response?: { status?: number } };
-
-export function recordApiFailure(error: unknown): void {
-    const status = (error as MaybeAxiosError)?.response?.status;
-    const isTransportFailure = status === undefined || status === 0;
-    const isServerFailure = typeof status === 'number' && status >= 500;
-    if (!isTransportFailure && !isServerFailure) return;
+export function recordApiFailure(): void {
     lastApiFailureAt = Date.now();
 }
 
 export function getLastApiFailureAt(): number {
     return lastApiFailureAt;
-}
-
-export function resetApiFailureState(): void {
-    lastApiFailureAt = 0;
 }

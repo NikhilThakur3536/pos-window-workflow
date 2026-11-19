@@ -9,12 +9,13 @@ import { useInvoiceCountState } from '@/stores/invoice-count.store';
 import { generateUniqueInvoiceId, generateUniqueUUID } from '@/utils/helpers';
 import { useTerminalConfigsState } from '@/stores/terminal.store';
 import { getApiBaseUrl } from '@/lib/constant';
-import { getLastApiFailureAt, resetApiFailureState } from '@/lib/api-health';
+import { getLastApiFailureAt } from '@/lib/api-health';
 import { logoutUser } from '@/lib/auth-session';
+import { useIsFetching, useIsMutating } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
-// A startup that stays in the loading overlay this long while the backend is failing is
-// treated as stuck: the user is signed out and local storage is cleared.
+// Whenever an API request has failed and the app has stayed in a loading state for this
+// long, the session is treated as stuck: the user is signed out and local storage cleared.
 const STUCK_LOADING_TIMEOUT_MS = 60_000;
 const STUCK_LOADING_POLL_MS = 5_000;
 
@@ -27,6 +28,10 @@ const AppOfflineWrapper = ({ children }: { children: React.ReactNode }) => {
     const pollingInterval = useRef<NodeJS.Timeout | null>(null);
     const loadingStartedAtRef = useRef<number | null>(null);
     const stuckWatchdogRef = useRef<NodeJS.Timeout | null>(null);
+
+    // Global loading signals: any in-flight query or mutation, on top of the startup overlay.
+    const isFetching = useIsFetching();
+    const isMutating = useIsMutating();
 
     const isElectron = typeof window !== 'undefined' && (window as any).electronAPI;
 
@@ -126,15 +131,16 @@ const AppOfflineWrapper = ({ children }: { children: React.ReactNode }) => {
         }
     }, []);
 
-    // Stuck-loading watchdog. The startup overlay covers the app while the initial lists
-    // are fetched and offline data is synced. If that overlay stays up for a full minute
-    // *and* the backend is failing (network error / timeout / 5xx), the session is treated
-    // as unusable: the user is signed out and local storage is cleared so they can retry
-    // from a clean login instead of staring at a spinner forever.
-    const isLoadingOverlay = online && isLoggedIn && (isSyncing || isLoading);
+    // Stuck-loading watchdog. Runs for the whole app (not just the startup overlay):
+    // "loading" means the startup overlay is up, or any query/mutation is in flight. If
+    // that loading state lasts over a minute *and* an API request failed since it began,
+    // the session is treated as stuck and the user is signed out with local storage
+    // cleared, instead of staring at a spinner forever.
+    const isAppLoading =
+        online && isLoggedIn && (isSyncing || isLoading || isFetching > 0 || isMutating > 0);
 
     useEffect(() => {
-        if (!isLoadingOverlay) {
+        if (!isAppLoading) {
             loadingStartedAtRef.current = null;
             if (stuckWatchdogRef.current) {
                 clearInterval(stuckWatchdogRef.current);
@@ -145,8 +151,6 @@ const AppOfflineWrapper = ({ children }: { children: React.ReactNode }) => {
 
         if (loadingStartedAtRef.current === null) {
             loadingStartedAtRef.current = Date.now();
-            // Ignore failures from before this loading cycle started.
-            resetApiFailureState();
         }
 
         if (stuckWatchdogRef.current) return;
@@ -155,8 +159,8 @@ const AppOfflineWrapper = ({ children }: { children: React.ReactNode }) => {
             const startedAt = loadingStartedAtRef.current;
             if (startedAt === null) return;
             if (Date.now() - startedAt < STUCK_LOADING_TIMEOUT_MS) return;
-            // Only a failing backend justifies signing out; a slow-but-healthy backend
-            // is left to finish loading.
+            // A failed request must have happened during this loading window; a
+            // slow-but-healthy load is left to finish.
             if (getLastApiFailureAt() < startedAt) return;
 
             if (stuckWatchdogRef.current) {
@@ -174,7 +178,7 @@ const AppOfflineWrapper = ({ children }: { children: React.ReactNode }) => {
                 stuckWatchdogRef.current = null;
             }
         };
-    }, [isLoadingOverlay]);
+    }, [isAppLoading]);
 
     if (!online && !isLoggedIn) {
         return (
