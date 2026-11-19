@@ -495,6 +495,11 @@ export const evaluatePromotionItemSchema = z.object({
     // Manual discount entered by the cashier. The backend applies this after promotions.
     manualDiscountAmount: z.number().nonnegative().optional(),
     discountPercentage: z.number().min(0).max(100).optional(),
+    // Free / reward lines the offer already entitles the customer to. A B1G1 offer only
+    // prices its free quantity when the free line is part of the evaluated basket, so the
+    // client echoes it back with the quantity it was granted under `freeQuantity`.
+    isFree: z.boolean().optional(),
+    freeQuantity: z.number().min(0).optional(),
 });
 
 // The selection the cashier confirmed on the payment screen. The same object is sent to
@@ -676,9 +681,17 @@ export function buildClientPromotion(
 
     const explicit = evaluation.clientPromotion;
     if (explicit && typeof explicit === 'object') {
-        // Keep the engine's confirmation object (its totals are authoritative), but make sure
-        // the rule keys use the `TYPE:uuid` form the create endpoint validates.
-        return appliedRuleKeys.length ? { ...explicit, appliedRuleKeys } : explicit;
+        // Keep the engine's confirmation object for any extra fields it carries, but the
+        // confirmation totals must be the evaluated totals of the basket the create endpoint
+        // will receive (including any free line), and the rule keys must use the `TYPE:uuid`
+        // form the create endpoint validates.
+        return {
+            ...explicit,
+            ...(appliedRuleKeys.length ? { appliedRuleKeys } : {}),
+            subtotal: evaluation.subtotal,
+            totalDiscount: evaluation.totalDiscount,
+            total: evaluation.total,
+        };
     }
 
     const clientPromotion: EvaluatePromotionClientPromotion = {
@@ -693,6 +706,79 @@ export function buildClientPromotion(
     };
     if (typeof evaluation.basketTotal === 'number') clientPromotion.basketTotal = evaluation.basketTotal;
     return clientPromotion;
+}
+
+// Free / reward items an evaluated offer entitles the customer to. Only lines that are
+// actually free (or carry a free quantity) are returned; a percentage offer's discounted
+// item is already a normal priced basket line and must not be duplicated.
+export function collectPromotionRewardItems(
+    offers: EvaluatePromotionFreeItemOffer[] | undefined,
+): EvaluatePromotionRewardItem[] {
+    return (offers ?? []).flatMap((offer) =>
+        (offer.rewardItems ?? []).filter((reward) => reward.isFree || (reward.freeQuantity || 0) > 0),
+    );
+}
+
+// Stable value fingerprint of a reward-item list. Two evaluations that describe the same
+// free lines must not produce a new array reference, otherwise the list would feed back
+// into the evaluate trigger key and loop forever.
+function promotionRewardItemsFingerprint(items: EvaluatePromotionRewardItem[]): string {
+    return JSON.stringify(
+        items.map((item) => ({
+            id: item.companyStockDetailId,
+            pricing: item.companyStockPricingId ?? '',
+            pricingType: item.companyStockPricingTypeId ?? '',
+            tax: item.companyTaxRateId ?? '',
+            free: item.freeQuantity || 0,
+            unit: item.unitPrice || 0,
+            discount: item.discountAmount || 0,
+        })),
+    );
+}
+
+// Grow-only merge of reward lines for one cart composition. A response that no longer
+// lists the offer (because the free line is already in the request) keeps the lines we
+// already sent, so the request never oscillates between "with free line" and "without".
+export function mergePromotionRewardItems(
+    previous: EvaluatePromotionRewardItem[],
+    next: EvaluatePromotionRewardItem[],
+): EvaluatePromotionRewardItem[] {
+    if (!next.length) return previous;
+
+    const keyOf = (item: EvaluatePromotionRewardItem) =>
+        `${item.companyStockDetailId}::${item.companyStockPricingId ?? ''}`;
+    const merged = new Map(previous.map((item) => [keyOf(item), item]));
+    for (const item of next) merged.set(keyOf(item), item);
+    const mergedList = Array.from(merged.values());
+
+    return promotionRewardItemsFingerprint(mergedList) === promotionRewardItemsFingerprint(previous)
+        ? previous
+        : mergedList;
+}
+
+// A reward line as an evaluate request item: priced at quantity 0 with the granted free
+// quantity carried in `freeQuantity`, so the engine includes it in the basket total.
+export function toEvaluateRewardItem(
+    reward: EvaluatePromotionRewardItem,
+    lineKey: string,
+): {
+    lineKey: string;
+    companyStockDetailId: string;
+    quantity: number;
+    freeQuantity: number;
+    isFree: true;
+    companyStockPricingId?: string;
+    companyStockPricingTypeId?: string;
+} {
+    return {
+        lineKey,
+        companyStockDetailId: reward.companyStockDetailId,
+        quantity: 0,
+        freeQuantity: reward.freeQuantity || 0,
+        isFree: true,
+        ...(reward.companyStockPricingId ? { companyStockPricingId: reward.companyStockPricingId } : {}),
+        ...(reward.companyStockPricingTypeId ? { companyStockPricingTypeId: reward.companyStockPricingTypeId } : {}),
+    };
 }
 
 // The create / update endpoint rejects a stale confirmation with HTTP 409 and a

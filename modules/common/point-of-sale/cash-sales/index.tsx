@@ -62,6 +62,7 @@ import {
     EvaluatePromotionData,
     useEvaluatePromotion,
     EvaluatePromotionFreeItemOffer,
+    EvaluatePromotionRewardItem,
     buildClientPromotion,
     isPromotionMismatchError,
     getPromotionMismatchEvaluation,
@@ -149,6 +150,10 @@ export interface PaymentSuccessType {
     // Full server-side promotion evaluation for the cart. When present it is the source of
     // truth for the promotion discount and the free / reward lines appended to the order.
     promotionEvaluation?: EvaluatePromotionData | null;
+    // The exact free lines that were part of the evaluated basket (already priced at
+    // quantity 0 with their granted free quantity), so the create payload records the same
+    // reward rows the confirmation covered.
+    promotionRewardLines?: EvaluatePromotionRewardItem[];
     // The exact rule selection that was sent to the evaluate endpoint, echoed back on create
     // so the backend can confirm the client priced the basket with the same rule set.
     promotionSelection?: PromotionSelection;
@@ -1692,24 +1697,30 @@ export default function POSScreen() {
             // its free-item offers are the reward lines that must be recorded on the order.
             const evaluationDiscount = promotionEvaluation ? Number(promotionEvaluation.totalDiscount) || 0 : 0;
             const evaluationPromotion = promotionEvaluation?.freeItemOffers?.[0];
-            const rewardLines: CashSaleCreateSchema['items'] = promotionEvaluation
-                ? (promotionEvaluation.freeItemOffers ?? []).flatMap((offer) =>
-                      offer.rewardItems
-                          .filter((reward) => reward.isFree || (reward.freeQuantity || 0) > 0)
-                          .map((reward) => ({
-                              companyStockDetailId: reward.companyStockDetailId,
-                              companyStockPricingId: reward.companyStockPricingId || '',
-                              companyTaxRateId: reward.companyTaxRateId,
-                              ...(reward.description ? { description: reward.description } : {}),
-                              quantity: 0,
-                              freeQuantity: reward.freeQuantity,
-                              isFree: true,
-                              unitPrice: reward.unitPrice,
-                              discount: reward.discountAmount,
-                              lineTotal: 0,
-                          })),
-                  )
-                : [];
+            // The payment screen evaluated the basket WITH its free lines, so it hands back
+            // the exact reward rows that were priced. Fall back to the evaluation's offers
+            // when an older caller did not supply them.
+            const evaluatedRewardItems: EvaluatePromotionRewardItem[] = paymentArgs.promotionRewardLines?.length
+                ? paymentArgs.promotionRewardLines
+                : promotionEvaluation
+                  ? (promotionEvaluation.freeItemOffers ?? []).flatMap((offer) =>
+                        offer.rewardItems.filter(
+                            (reward) => reward.isFree || (reward.freeQuantity || 0) > 0,
+                        ),
+                    )
+                  : [];
+            const rewardLines: CashSaleCreateSchema['items'] = evaluatedRewardItems.map((reward) => ({
+                companyStockDetailId: reward.companyStockDetailId,
+                companyStockPricingId: reward.companyStockPricingId || '',
+                companyTaxRateId: reward.companyTaxRateId,
+                ...(reward.description ? { description: reward.description } : {}),
+                quantity: 0,
+                freeQuantity: reward.freeQuantity,
+                isFree: true,
+                unitPrice: reward.unitPrice,
+                discount: reward.discountAmount,
+                lineTotal: 0,
+            }));
             const effectivePromotionDiscount = promotionEvaluation
                 ? evaluationDiscount
                 : Number(appliedPromotionDiscount) || 0;

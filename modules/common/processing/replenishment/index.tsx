@@ -154,6 +154,9 @@ const ReplenishmentScreen = () => {
         }
         setSavedRunId(null);
         setExpandedSku(null);
+        // A new preview is a new save intent: the next Save must use a fresh clientDocumentId
+        // so it never returns the run already stored under a previous selection.
+        saveDocIdRef.current = null;
         setPreviewArgs({
             asOfDate,
             limit: 200,
@@ -181,6 +184,12 @@ const ReplenishmentScreen = () => {
             {
                 ...scopeLocations(scope),
                 asOfDate: previewArgs.asOfDate,
+                // /save recalculates server-side, so it needs the same filters /recommend was
+                // given — otherwise it saves the whole location instead of the selected SKUs.
+                limit: previewArgs.limit,
+                ...(previewArgs.companyStockDetailIds.length
+                    ? { companyStockDetailIds: previewArgs.companyStockDetailIds }
+                    : {}),
                 clientDocumentId: docId,
                 notes: notes.trim() ? notes.trim() : undefined,
                 timezone: moment.tz.guess(),

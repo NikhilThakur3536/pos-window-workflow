@@ -1679,8 +1679,12 @@ import {
     AppliedPromotionDetails,
     EvaluatePromotionData,
     EvaluatePromotionLine,
+    EvaluatePromotionRewardItem,
     useEvaluatePromotion,
     buildClientPromotion,
+    collectPromotionRewardItems,
+    mergePromotionRewardItems,
+    toEvaluateRewardItem,
     isPromotionMismatchError,
     getPromotionMismatchEvaluation,
     PromotionSelection,
@@ -1882,13 +1886,37 @@ const AccountSales = () => {
     }, [companyDebtorId]);
 
     // --------------------------------------- SERVER PROMOTION EVALUATION ---------------------------------------
-    // Each cart row is sent under a stable lineKey so the evaluated lines, applications and
-    // free-item offers can be mapped back onto the matching cart row. Only the composition
-    // (id, quantity, pricing type) is part of the key, so overlaying evaluated display values
-    // onto the cart never re-triggers the request.
-    const evaluateItems = useMemo(
+    // Composition of the paid basket (id, quantity, pricing type, allocation). It is the
+    // evaluate trigger key and the key the evaluated free lines are held under, so a basket
+    // change drops them immediately instead of pricing them against the new basket.
+    const evaluateCompositionKey = useMemo(
         () =>
-            cartItems.map((item, index) => ({
+            JSON.stringify(
+                cartItems.map((item) => ({
+                    id: item.id,
+                    quantity: item.quantity,
+                    companyStockPricingId: item.companyStockPricingId || item.selectedPricing?.id,
+                    companyStockPricingTypeId: item.companyStockPricingTypeId,
+                    stockDispositionId: item.stockDispositionId,
+                    stockDispositionVersion: item.stockDispositionVersion,
+                })),
+            ),
+        [cartItems],
+    );
+
+    const [rewardState, setRewardState] = useState<{
+        compositionKey: string;
+        lines: EvaluatePromotionRewardItem[];
+    }>({ compositionKey: '', lines: [] });
+    const rewardLines = rewardState.compositionKey === evaluateCompositionKey ? rewardState.lines : [];
+
+    // Every paid cart row plus the free lines the offer entitles the customer to. The free
+    // lines travel as their own `isFree` rows (quantity 0, granted quantity in
+    // `freeQuantity`) because a B1G1 offer only prices its free quantity once that line is
+    // part of the evaluated basket.
+    const evaluateItems = useMemo(
+        () => [
+            ...cartItems.map((item, index) => ({
                 lineKey: `line-${index + 1}`,
                 companyStockDetailId: item.id,
                 quantity: item.quantity,
@@ -1906,7 +1934,9 @@ const AccountSales = () => {
                     : {}),
                 ...toManualDiscountPayload(item),
             })),
-        [cartItems],
+            ...rewardLines.map((reward, index) => toEvaluateRewardItem(reward, `line-free-${index + 1}`)),
+        ],
+        [cartItems, rewardLines],
     );
     const evaluateItemsKey = useMemo(
         () =>
@@ -1932,10 +1962,17 @@ const AccountSales = () => {
     useEffect(() => {
         if (!isOnline || !companyDebtorId || evaluateItems.length === 0) {
             setEvaluation(null);
+            // No evaluation means no free lines: drop the reward rows for this composition.
+            setRewardState((prev) =>
+                prev.compositionKey === evaluateCompositionKey && prev.lines.length === 0
+                    ? prev
+                    : { compositionKey: evaluateCompositionKey, lines: [] },
+            );
             return;
         }
 
         const requestId = ++evaluateRequestIdRef.current;
+        const compositionKey = evaluateCompositionKey;
         const timer = setTimeout(() => {
             evaluatePromotions(
                 {
@@ -1949,10 +1986,22 @@ const AccountSales = () => {
                 {
                     onSuccess: (data: any) => {
                         if (requestId !== evaluateRequestIdRef.current) return;
-                        setEvaluation(data?.data ?? null);
-                        if (data?.data?.skippedLines) {
-                            setSkippedLines(data.data.skippedLines);
+                        const result: EvaluatePromotionData | null = data?.data ?? null;
+                        setEvaluation(result);
+                        if (result?.skippedLines) {
+                            setSkippedLines(result.skippedLines);
                         }
+                        // Append the offer's free lines to the next evaluate request so the
+                        // engine prices them; keep them for this composition even when the
+                        // next response no longer lists the offer.
+                        const derived = collectPromotionRewardItems(result?.freeItemOffers);
+                        setRewardState((prev) => {
+                            const previousLines = prev.compositionKey === compositionKey ? prev.lines : [];
+                            const merged = mergePromotionRewardItems(previousLines, derived);
+                            return merged === previousLines && prev.compositionKey === compositionKey
+                                ? prev
+                                : { compositionKey, lines: merged };
+                        });
                     },
                     onError: () => {
                         if (requestId !== evaluateRequestIdRef.current) return;
@@ -1965,6 +2014,7 @@ const AccountSales = () => {
         return () => clearTimeout(timer);
     }, [
         evaluateItemsKey,
+        evaluateCompositionKey,
         companyDebtorId,
         loyaltyCardNumber,
         isOnline,
@@ -1982,7 +2032,7 @@ const AccountSales = () => {
     const evaluationOffer = evaluation?.freeItemOffers?.[0];
     const evaluationPromotionId = evaluationOffer?.promotionId || evaluationApplications[0]?.promotionId;
     const evaluationPromotionName = evaluationOffer?.promotionName || evaluationApplications[0]?.promotionName;
-    const hasFreeRewards = (evaluation?.freeItemOffers?.length ?? 0) > 0;
+    const hasFreeRewards = rewardLines.length > 0 || (evaluation?.freeItemOffers?.length ?? 0) > 0;
     // The engine's payable basket total already includes every line-level, volume and
     // promotion discount, so it is the payable base before payment-level loyalty redemption.
     const evaluationBasketTotal =
@@ -2017,44 +2067,40 @@ const AccountSales = () => {
     // NOT free: their reward items stay normal cart lines priced by /promotions/evaluate.
     const freeRewardDisplayItems = useMemo<AccountSaleDisplayItem[]>(
         () =>
-            (evaluation?.freeItemOffers ?? []).flatMap((offer) =>
-                (offer.rewardItems ?? [])
-                    .filter((reward) => reward.isFree || (reward.freeQuantity || 0) > 0)
-                    .map(
-                        (reward, index) =>
-                            ({
-                                id: `free-${offer.promotionId}-${reward.companyStockDetailId}-${index}`,
-                                itemCode: reward.itemCode || '',
-                                description: reward.description || '',
-                                barcode: '',
-                                supplierCode: '',
-                                packSize: undefined,
-                                onhand: 0,
-                                stockOnHand: 0,
-                                hasSerialNumber: false,
-                                quantity: reward.freeQuantity || 0,
-                                freeQuantity: reward.freeQuantity || 0,
-                                isFree: true,
-                                isFreeRewardRow: true,
-                                unitPrice: reward.unitPrice || 0,
-                                discount: reward.discountAmount || 0,
-                                lineTotal: 0,
-                                companyStockPricingId: reward.companyStockPricingId || '',
-                                companyStockPricingTypeId: reward.companyStockPricingTypeId || '',
-                                companyTaxRateId: reward.companyTaxRateId || '',
-                                type: { name: 'Promotion' },
-                                selectedPricing: {
-                                    id: reward.companyStockPricingId || '',
-                                    companyStockPricingTypeId: reward.companyStockPricingTypeId || '',
-                                    priceInclusive: reward.unitPrice || 0,
-                                    priceExclusive: reward.unitPrice || 0,
-                                    type: { name: 'Promotion' },
-                                },
-                                evaluatedFreeQuantity: reward.freeQuantity || 0,
-                            }) as unknown as AccountSaleDisplayItem,
-                    ),
+            rewardLines.map(
+                (reward, index) =>
+                    ({
+                        id: `free-${reward.companyStockDetailId}-${index}`,
+                        itemCode: reward.itemCode || '',
+                        description: reward.description || '',
+                        barcode: '',
+                        supplierCode: '',
+                        packSize: undefined,
+                        onhand: 0,
+                        stockOnHand: 0,
+                        hasSerialNumber: false,
+                        quantity: reward.freeQuantity || 0,
+                        freeQuantity: reward.freeQuantity || 0,
+                        isFree: true,
+                        isFreeRewardRow: true,
+                        unitPrice: reward.unitPrice || 0,
+                        discount: reward.discountAmount || 0,
+                        lineTotal: 0,
+                        companyStockPricingId: reward.companyStockPricingId || '',
+                        companyStockPricingTypeId: reward.companyStockPricingTypeId || '',
+                        companyTaxRateId: reward.companyTaxRateId || '',
+                        type: { name: 'Promotion' },
+                        selectedPricing: {
+                            id: reward.companyStockPricingId || '',
+                            companyStockPricingTypeId: reward.companyStockPricingTypeId || '',
+                            priceInclusive: reward.unitPrice || 0,
+                            priceExclusive: reward.unitPrice || 0,
+                            type: { name: 'Promotion' },
+                        },
+                        evaluatedFreeQuantity: reward.freeQuantity || 0,
+                    }) as unknown as AccountSaleDisplayItem,
             ),
-        [evaluation],
+        [rewardLines],
     );
     // --------------------------------------- END SERVER PROMOTION EVALUATION ---------------------------------------
 
@@ -2275,20 +2321,18 @@ const AccountSales = () => {
                 },
             ]);
 
-            const rewardLinesForResolve = (evaluation?.freeItemOffers ?? []).flatMap((offer) =>
-                offer.rewardItems.map((reward) => ({
-                    companyStockDetailId: reward.companyStockDetailId,
-                    ...(reward.companyStockPricingId ? { companyStockPricingId: reward.companyStockPricingId } : {}),
-                    ...(reward.companyStockPricingTypeId
-                        ? { companyStockPricingTypeId: reward.companyStockPricingTypeId }
-                        : {}),
-                    quantity: 0,
-                    freeQuantity: reward.freeQuantity,
-                    isFree: true,
-                    unitPrice: reward.unitPrice || 0,
-                    discount: reward.discountAmount || 0,
-                })),
-            );
+            const rewardLinesForResolve = rewardLines.map((reward) => ({
+                companyStockDetailId: reward.companyStockDetailId,
+                ...(reward.companyStockPricingId ? { companyStockPricingId: reward.companyStockPricingId } : {}),
+                ...(reward.companyStockPricingTypeId
+                    ? { companyStockPricingTypeId: reward.companyStockPricingTypeId }
+                    : {}),
+                quantity: 0,
+                freeQuantity: reward.freeQuantity,
+                isFree: true,
+                unitPrice: reward.unitPrice || 0,
+                discount: reward.discountAmount || 0,
+            }));
 
             const resolveItems = [...cartItemsForResolve, ...rewardLinesForResolve];
 
@@ -3638,6 +3682,18 @@ const AccountSales = () => {
         if (refreshed) {
             setEvaluation(refreshed);
             setSkippedLines(refreshed.skippedLines ?? []);
+            // Fold any free lines the server names into the reward rows the create payload
+            // will record, so the resubmission covers the same free lines the server priced.
+            const derived = collectPromotionRewardItems(refreshed.freeItemOffers);
+            if (derived.length) {
+                setRewardState((prev) => {
+                    const previousLines = prev.compositionKey === evaluateCompositionKey ? prev.lines : [];
+                    const merged = mergePromotionRewardItems(previousLines, derived);
+                    return merged === previousLines && prev.compositionKey === evaluateCompositionKey
+                        ? prev
+                        : { compositionKey: evaluateCompositionKey, lines: merged };
+                });
+            }
         }
         toast.info(
             'The promotion changed while you were confirming. The basket has been re-evaluated — please confirm the sale again.',
@@ -3703,28 +3759,25 @@ const AccountSales = () => {
                 ];
             });
 
-            // Free reward lines the evaluated offers entitle the customer to. They are recorded
-            // at zero payable and never added into goodsTotal or the payable header discount.
-            // BIAGDPB's discounted item is already a normal basket line, so it is excluded here.
-            const rewardLines: AccountSaleCreateSchema['items'] = (evaluation?.freeItemOffers ?? []).flatMap((offer) =>
-                offer.rewardItems
-                    .filter((reward) => reward.isFree || (reward.freeQuantity || 0) > 0)
-                    .map((reward) => ({
-                        companyStockDetailId: reward.companyStockDetailId,
-                        companyStockPricingId: reward.companyStockPricingId || '',
-                        companyStockPricingTypeId: reward.companyStockPricingTypeId || '',
-                        companyTaxRateId: reward.companyTaxRateId || '',
-                        ...(reward.description ? { description: reward.description } : {}),
-                        quantity: 0,
-                        freeQuantity: reward.freeQuantity,
-                        isFree: true,
-                        unitPrice: reward.unitPrice,
-                        discount: reward.discountAmount,
-                        lineTotal: 0,
-                    })),
-            );
+            // Free reward lines the evaluated offers entitle the customer to. They are the same
+            // lines that were part of the evaluated basket, recorded at zero payable and never
+            // added into goodsTotal or the payable header discount. BIAGDPB's discounted item is
+            // already a normal basket line, so it is not part of the reward set.
+            const rewardLinesPayload: AccountSaleCreateSchema['items'] = rewardLines.map((reward) => ({
+                companyStockDetailId: reward.companyStockDetailId,
+                companyStockPricingId: reward.companyStockPricingId || '',
+                companyStockPricingTypeId: reward.companyStockPricingTypeId || '',
+                companyTaxRateId: reward.companyTaxRateId || '',
+                ...(reward.description ? { description: reward.description } : {}),
+                quantity: 0,
+                freeQuantity: reward.freeQuantity,
+                isFree: true,
+                unitPrice: reward.unitPrice,
+                discount: reward.discountAmount,
+                lineTotal: 0,
+            }));
 
-            return [...baseItems, ...rewardLines];
+            return [...baseItems, ...rewardLinesPayload];
         }
 
         if ('invoiceDate' in values) {

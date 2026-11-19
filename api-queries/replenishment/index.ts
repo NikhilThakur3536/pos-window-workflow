@@ -39,8 +39,7 @@ export const REPLENISHMENT_ACTION_CODES = {
     CONVERT: 'REPLENISHMENT_CONVERT',
 } as const;
 
-// Scope types supported by the policy create API (COMPANY / STORE / WAREHOUSE).
-// Store Group policies are shown by the list + resolve chain but are not created here.
+// Scope types supported by the policy create API (COMPANY / STORE_GROUP / STORE / WAREHOUSE).
 export const POLICY_SCOPE_TYPES = ['COMPANY', 'STORE_GROUP', 'STORE', 'WAREHOUSE'] as const;
 export type PolicyScopeType = (typeof POLICY_SCOPE_TYPES)[number];
 
@@ -55,6 +54,9 @@ export interface ReplenishmentPolicy {
     companyDebtorId?: string;
     companyDebtorGroupId?: string;
     warehouseId?: string;
+    // Resolve envelope fields folded onto the policy so the UI can show its origin.
+    policyId?: string;
+    scopeKey?: string;
     storeName?: string;
     groupName?: string;
     warehouseName?: string;
@@ -129,11 +131,23 @@ const policyRangeChecks = (val: PolicyRangeValues, ctx: z.RefinementCtx) => {
 };
 
 const policyLocationChecks = (
-    val: { scopeType?: PolicyScopeType; companyDebtorId?: string; warehouseId?: string },
+    val: {
+        scopeType?: PolicyScopeType;
+        companyDebtorId?: string;
+        companyDebtorGroupId?: string;
+        warehouseId?: string;
+    },
     ctx: z.RefinementCtx,
 ) => {
     if (val.scopeType === 'STORE' && !val.companyDebtorId) {
         ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['companyDebtorId'], message: 'Select a store for a store policy.' });
+    }
+    if (val.scopeType === 'STORE_GROUP' && !val.companyDebtorGroupId) {
+        ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['companyDebtorGroupId'],
+            message: 'Select a store group for a store group policy.',
+        });
     }
     if (val.scopeType === 'WAREHOUSE' && !val.warehouseId) {
         ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['warehouseId'], message: 'Select a warehouse for a warehouse policy.' });
@@ -144,6 +158,7 @@ export const replenishmentPolicyCreateSchema = z
     .object({
         scopeType: z.enum(POLICY_SCOPE_TYPES),
         companyDebtorId: z.string().optional(),
+        companyDebtorGroupId: z.string().optional(),
         warehouseId: z.string().optional(),
         ...policyValueShape,
         notes: z.string().optional(),
@@ -162,6 +177,7 @@ export const replenishmentPolicyUpdateSchema = z
         id: z.string().min(1, 'Policy id is required'),
         scopeType: z.enum(POLICY_SCOPE_TYPES).optional(),
         companyDebtorId: z.string().optional(),
+        companyDebtorGroupId: z.string().optional(),
         warehouseId: z.string().optional(),
         ...policyValueShape,
         notes: z.string().optional(),
@@ -304,18 +320,58 @@ export interface ReplenishmentPolicyResolveProps {
     asOfDate?: string;
 }
 
+// The resolve endpoint wraps the effective policy and reports where it came from:
+//   { success, data: { policy: {...}, source: 'STORE', policyId: '<uuid>' } }
+// `source` is the scope the policy was resolved at (STORE / STORE_GROUP / COMPANY /
+// WAREHOUSE / DEFAULT). Older payloads may return the policy bare or as an array, so the
+// response type keeps all three shapes.
+export interface ReplenishmentPolicyResolveResult {
+    policy?: ReplenishmentPolicy | null;
+    source?: string;
+    policyId?: string;
+    [key: string]: unknown;
+}
+
 export interface GetReplenishmentPolicyResponse {
     success?: boolean;
     message?: string;
-    data?: ReplenishmentPolicy | ReplenishmentPolicy[];
+    data?: ReplenishmentPolicyResolveResult | ReplenishmentPolicy | ReplenishmentPolicy[];
 }
 
-export const getEffectiveReplenishmentPolicy = (
-    res?: GetReplenishmentPolicyResponse,
-): ReplenishmentPolicy | null => {
+// True when the object already carries the policy value fields, so it is a policy and not
+// the `{ policy, source, policyId }` resolve wrapper.
+const isPolicyShaped = (value: unknown): value is ReplenishmentPolicy => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+    const record = value as Record<string, unknown>;
+    return (
+        'lookbackDays' in record ||
+        'coverDays' in record ||
+        'scopeType' in record ||
+        'scopeKey' in record ||
+        'seasonalUpliftPercent' in record
+    );
+};
+
+// The effective policy for the requested location. Unwraps the resolve envelope so callers
+// get the policy itself, and folds the envelope's `source` / `policyId` onto it so the
+// summary can show where the policy came from (the policy body carries neither).
+export const getEffectiveReplenishmentPolicy = (res?: GetReplenishmentPolicyResponse): ReplenishmentPolicy | null => {
     const data = res?.data;
-    if (Array.isArray(data)) return data[0] || null;
-    return data || null;
+    if (!data) return null;
+    if (Array.isArray(data)) {
+        const first = data[0];
+        return first ? { ...first } : null;
+    }
+    if (isPolicyShaped(data)) return data;
+
+    const envelope = data as ReplenishmentPolicyResolveResult;
+    const policy = envelope.policy;
+    if (!policy) return null;
+    return {
+        ...policy,
+        source: policy.source ?? envelope.source,
+        policyId: policy.policyId ?? envelope.policyId ?? policy.id,
+    };
 };
 
 export const useResolveReplenishmentPolicy = (props: ReplenishmentPolicyResolveProps | null) => {
@@ -765,6 +821,11 @@ export interface SaveReplenishmentRunInput {
     companyDebtorGroupId?: string;
     warehouseId?: string;
     asOfDate: string;
+    // /save recalculates on the server, so it must be given the same filters that were sent
+    // to /recommend. Without these the run covers the whole location instead of the selected
+    // SKUs. `limit` mirrors the recommend page size; `companyStockDetailIds` is the SKU filter.
+    limit?: number;
+    companyStockDetailIds?: string[];
     clientDocumentId: string;
     notes?: string;
     timezone?: string;

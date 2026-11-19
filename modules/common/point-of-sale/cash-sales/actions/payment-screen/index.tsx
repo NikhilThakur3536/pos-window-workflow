@@ -901,7 +901,11 @@ import LoyaltyPointsRedemption from '@/modules/common/hoc/loyalty-points-redempt
 import {
     AppliedPromotionDetails,
     EvaluatePromotionData,
+    EvaluatePromotionRewardItem,
     PromotionSelection,
+    collectPromotionRewardItems,
+    mergePromotionRewardItems,
+    toEvaluateRewardItem,
     useEvaluatePromotion,
 } from '@/api-queries/promotions';
 import { EligiblePromotionsList } from '@/modules/common/hoc/eligible-promotions';
@@ -1013,6 +1017,7 @@ export default function PaymentScreen({
         setPromotionsSuppressed(true);
         setEvaluateData(null);
         setSkippedLines([]);
+        setRewardState({ compositionKey: '', lines: [] });
     }, []);
 
     const promotionDiscount = useMemo(() => {
@@ -1329,11 +1334,51 @@ export default function PaymentScreen({
 
     const { mutate: evaluatePromotions, isPending: isEvaluatePromotionPending } = useEvaluatePromotion();
 
-    // Every cart row is sent under a stable lineKey so the server's evaluated lines and
-    // free-item offers can be mapped back onto the cart.
-    const evaluateItems = useMemo(
+    // Manual line values are part of the evaluate request but not part of the basket
+    // composition. Only a real basket change should clear the header-level manual discount.
+    const evaluateCompositionKey = useMemo(
         () =>
-            cartItems?.map((item, index) => ({
+            JSON.stringify(
+                cartItems?.map((item) => ({
+                    id: item.id,
+                    quantity: item.quantity,
+                    companyStockPricingId: item.companyStockPricingId || item.selectedPricing?.id,
+                    companyStockPricingTypeId: item.selectedPricing?.companyStockPricingTypeId,
+                    stockDispositionId: item.stockDispositionId,
+                    stockDispositionVersion: item.stockDispositionVersion,
+                })) ?? [],
+            ),
+        [cartItems],
+    );
+
+    // Free / reward lines the evaluated offers entitle the customer to. They are keyed by the
+    // paid-cart composition so a basket change drops the previous reward lines immediately
+    // instead of pricing them against the new basket.
+    const [rewardState, setRewardState] = useState<{
+        compositionKey: string;
+        lines: EvaluatePromotionRewardItem[];
+    }>({ compositionKey: '', lines: [] });
+    const rewardLines = rewardState.compositionKey === evaluateCompositionKey ? rewardState.lines : [];
+    // Latest composition key, readable from callbacks/effects without making them re-run when
+    // the basket changes (a 409 refresh must only be adopted once per server evaluation).
+    const evaluateCompositionKeyRef = useRef(evaluateCompositionKey);
+    evaluateCompositionKeyRef.current = evaluateCompositionKey;
+
+    // The evaluate request key whose result is currently displayed. Checkout compares it with
+    // the live key so the cashier cannot confirm a basket while a fresh evaluation (for example
+    // one pricing a just-discovered free line) is still in flight.
+    const [settledEvaluationKey, setSettledEvaluationKey] = useState<string | null>(null);
+    // Monotonic request id so an out-of-order evaluate response never overwrites a newer one.
+    const evaluateRequestIdRef = useRef(0);
+
+    // Every cart row is sent under a stable lineKey so the server's evaluated lines and
+    // free-item offers can be mapped back onto the cart. The evaluated free lines are
+    // appended as their own `isFree` rows: a B1G1 offer only prices its free quantity once
+    // that free line is part of the basket, so the confirmation totals must be evaluated
+    // against the same cart the create endpoint will receive.
+    const evaluateItems = useMemo(
+        () => [
+            ...(cartItems?.map((item, index) => ({
                 lineKey: `line-${index + 1}`,
                 companyStockDetailId: item.id,
                 quantity: item.quantity,
@@ -1351,8 +1396,12 @@ export default function PaymentScreen({
                     : {}),
                 discount: getAutomaticDiscountAmount(item, (item.unitPrice || 0) * item.quantity),
                 ...toManualDiscountPayload(item),
-            })) ?? [],
-        [cartItems],
+            })) ?? []),
+            ...rewardLines.map((reward, index) =>
+                toEvaluateRewardItem(reward, `line-free-${index + 1}`),
+            ),
+        ],
+        [cartItems, rewardLines],
     );
 
     // The rule selection the cashier confirmed. The POS has no per-rule picker yet, so the
@@ -1364,22 +1413,6 @@ export default function PaymentScreen({
         [],
     );
 
-    // Manual line values are part of the evaluate request but not part of the basket
-    // composition. Only a real basket change should clear the header-level manual discount.
-    const evaluateCompositionKey = useMemo(
-        () =>
-            JSON.stringify(
-                cartItems?.map((item) => ({
-                    id: item.id,
-                    quantity: item.quantity,
-                    companyStockPricingId: item.companyStockPricingId || item.selectedPricing?.id,
-                    companyStockPricingTypeId: item.selectedPricing?.companyStockPricingTypeId,
-                    stockDispositionId: item.stockDispositionId,
-                    stockDispositionVersion: item.stockDispositionVersion,
-                })) ?? [],
-            ),
-        [cartItems],
-    );
     const evaluateItemsKey = useMemo(
         () =>
             JSON.stringify({
@@ -1391,6 +1424,10 @@ export default function PaymentScreen({
             }),
         [evaluateItems, cartItems],
     );
+    // True while the displayed evaluation does not match the live basket, i.e. a fresh request
+    // is still in flight. With no payable lines there is nothing to confirm, so it is false.
+    const isPromotionPricingPending =
+        evaluationEnabled && isOnline && evaluateItems.length > 0 && settledEvaluationKey !== evaluateItemsKey;
     const loyaltyCardNumber = loyaltyPointRes?.loyaltyCardNumber || '';
 
     // Discounted-stock (NST) lines are already priced by their allocation and must never be
@@ -1421,13 +1458,26 @@ export default function PaymentScreen({
     }, [promotionRefreshToken]);
 
     // The 409 body may carry the server's fresh evaluation. Adopt it immediately (clear any
-    // manual suppression) so the cashier sees the current numbers before confirming again.
+    // manual suppression) so the cashier sees the current numbers before confirming again,
+    // and fold any free lines it names into the reward rows the create payload will record.
     useEffect(() => {
         if (!promotionRefreshEvaluation) return;
         promotionsSuppressedRef.current = false;
         setPromotionsSuppressed(false);
-        setEvaluateData(promotionRefreshEvaluation.evaluation);
-        setSkippedLines(promotionRefreshEvaluation.evaluation.skippedLines ?? []);
+        const { evaluation } = promotionRefreshEvaluation;
+        setEvaluateData(evaluation);
+        setSkippedLines(evaluation.skippedLines ?? []);
+        const derived = collectPromotionRewardItems(evaluation.freeItemOffers);
+        if (derived.length) {
+            const compositionKey = evaluateCompositionKeyRef.current;
+            setRewardState((prev) => {
+                const previousLines = prev.compositionKey === compositionKey ? prev.lines : [];
+                const merged = mergePromotionRewardItems(previousLines, derived);
+                return merged === previousLines && prev.compositionKey === compositionKey
+                    ? prev
+                    : { compositionKey, lines: merged };
+            });
+        }
     }, [promotionRefreshEvaluation]);
 
     useEffect(() => {
@@ -1437,9 +1487,19 @@ export default function PaymentScreen({
 
         if (!isOnline || promotionsSuppressed || evaluateItems.length === 0) {
             setEvaluateData(null);
+            setSettledEvaluationKey(null);
+            // No evaluation means no free lines: drop the reward rows for this composition.
+            setRewardState((prev) =>
+                prev.compositionKey === evaluateCompositionKey && prev.lines.length === 0
+                    ? prev
+                    : { compositionKey: evaluateCompositionKey, lines: [] },
+            );
             return;
         }
 
+        const compositionKey = evaluateCompositionKey;
+        const itemsKey = evaluateItemsKey;
+        const requestId = ++evaluateRequestIdRef.current;
         evaluatePromotions(
             {
                 transactionType: 'POS',
@@ -1450,20 +1510,37 @@ export default function PaymentScreen({
             },
             {
                 onSuccess: (data: any) => {
-                    if (promotionsSuppressedRef.current) return;
-                    setEvaluateData(data?.data ?? null);
-                    if (data?.data?.skippedLines) {
-                        setSkippedLines(data.data.skippedLines);
+                    if (promotionsSuppressedRef.current || requestId !== evaluateRequestIdRef.current) return;
+                    setSettledEvaluationKey(itemsKey);
+                    const result: EvaluatePromotionData | null = data?.data ?? null;
+                    setEvaluateData(result);
+                    if (result?.skippedLines) {
+                        setSkippedLines(result.skippedLines);
                     }
+                    // The offer's free lines are appended to the next evaluate request so the
+                    // engine prices them; they are kept for this composition even when the
+                    // next response no longer lists the offer.
+                    const derived = collectPromotionRewardItems(result?.freeItemOffers);
+                    setRewardState((prev) => {
+                        const previousLines = prev.compositionKey === compositionKey ? prev.lines : [];
+                        const merged = mergePromotionRewardItems(previousLines, derived);
+                        return merged === previousLines && prev.compositionKey === compositionKey
+                            ? prev
+                            : { compositionKey, lines: merged };
+                    });
                 },
                 onError: () => {
-                    if (promotionsSuppressedRef.current) return;
+                    if (promotionsSuppressedRef.current || requestId !== evaluateRequestIdRef.current) return;
+                    // A failed evaluation carries no confirmation object, so the create payload
+                    // will simply omit it: let the cashier proceed instead of blocking forever.
+                    setSettledEvaluationKey(itemsKey);
                     setEvaluateData(null);
                 },
             },
         );
     }, [
         evaluateItemsKey,
+        evaluateCompositionKey,
         loyaltyCardNumber,
         companyDebtorId,
         isOnline,
@@ -1480,6 +1557,14 @@ export default function PaymentScreen({
     }, []);
 
     const handleCheckout = useCallback(() => {
+        // The create payload echoes the evaluated promotion totals, so the evaluation must be
+        // settled first. A request still pricing a newly discovered free line would otherwise
+        // send a stale confirmation and be rejected with 409 PROMOTION_MISMATCH.
+        if (isPromotionPricingPending) {
+            toast.info('Promotion pricing is still being confirmed. Please wait a moment.');
+            return;
+        }
+
         if (checkedTenderIds.length === 0) {
             toast.error('Please select a payment method.');
             return;
@@ -1561,6 +1646,9 @@ export default function PaymentScreen({
             ...(loyaltyPointRes ? { loyaltyPointRes } : {}),
             promotionEvaluation: evaluateData,
             promotionSelection,
+            // The exact free lines that were part of the evaluated basket, so the create
+            // payload records the same reward rows the confirmation priced.
+            promotionRewardLines: rewardLines,
             isSplitPayment: isMultiPayment,
             payments,
         });
@@ -1576,7 +1664,9 @@ export default function PaymentScreen({
         loyaltyPointRes,
         evaluateData,
         promotionSelection,
+        rewardLines,
         isMultiPayment,
+        isPromotionPricingPending,
         onPaymentSuccess,
     ]);
 
@@ -2059,7 +2149,12 @@ export default function PaymentScreen({
             </div>
 
             <div className="flex h-[73px] w-full flex-none gap-2 border-t p-4">
-                <Button className="flex-1" size="lg" onClick={handleCheckout}>
+                <Button
+                    className="flex-1"
+                    size="lg"
+                    onClick={handleCheckout}
+                    disabled={isPromotionPricingPending}
+                >
                     Checkout
                 </Button>
                 <Button variant="outline" className="flex-1" size="lg" onClick={onBack}>

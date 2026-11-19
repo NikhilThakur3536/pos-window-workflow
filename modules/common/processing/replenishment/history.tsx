@@ -387,11 +387,11 @@ const ReplenishmentHistoryScreen = () => {
                 // The list response has no `runNumber`; the client document id is the run's
                 // human-readable reference. Fall back to the row id only if it is missing.
                 const reference =
-                    row.original.clientDocumentId || row.original.runNumber || row.original.id.slice(0, 8);
+                    row.original.runReference || row.original.runNumber || row.original.id.slice(0, 8);
                 return (
                     <div className="space-y-0.5">
-                        <div className="font-medium" title={reference}>
-                            {reference}
+                        <div className="font-medium" title={reference as string}>
+                            {reference as string}
                         </div>
                         <div className="text-xs text-muted-foreground">{runLocationLabel(row.original)}</div>
                     </div>

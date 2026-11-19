@@ -37,7 +37,7 @@ import {
     useUpdateReplenishmentPolicy,
 } from '@/api-queries/replenishment';
 import { ReplenishmentTabs } from './components';
-import { getLoginScope } from './scope';
+import { getLoginScope, scopeLabel } from './scope';
 
 const MONTH_OPTIONS = [
     { value: 1, label: 'January' },
@@ -80,6 +80,7 @@ interface PolicyFormValues {
     id?: string;
     scopeType: PolicyScopeType;
     companyDebtorId?: string;
+    companyDebtorGroupId?: string;
     warehouseId?: string;
     lookbackDays: number;
     coverDays: number;
@@ -103,6 +104,7 @@ interface PolicyFormDialogProps {
 const PolicyFormDialog = ({ editing, allowedTypes, fixedStoreId, fixedWarehouseId, onClose }: PolicyFormDialogProps) => {
     const isEdit = !!editing;
     const stores = useDebtorList({ limit: 500 })?.data?.data?.rows;
+    const groups = useGetDebtorGroups({ limit: 500 })?.data?.data?.rows;
     const warehousesRes = useGetWarehouses({ limit: 500 })?.data?.data;
     const warehouses: { id: string; name: string }[] = Array.isArray(warehousesRes) ? warehousesRes : [];
 
@@ -125,6 +127,7 @@ const PolicyFormDialog = ({ editing, allowedTypes, fixedStoreId, fixedWarehouseI
             id: editing?.id,
             scopeType: initialScope,
             companyDebtorId: editing?.companyDebtorId || fixedStoreId || '',
+            companyDebtorGroupId: editing?.companyDebtorGroupId || '',
             warehouseId: editing?.warehouseId || fixedWarehouseId || '',
             lookbackDays: editing?.lookbackDays ?? 45,
             coverDays: editing?.coverDays ?? (initialScope === 'STORE' ? 14 : 45),
@@ -145,6 +148,7 @@ const PolicyFormDialog = ({ editing, allowedTypes, fixedStoreId, fixedWarehouseI
     const handleScopeTypeChange = (next: PolicyScopeType) => {
         form.setValue('scopeType', next);
         form.setValue('companyDebtorId', next === 'STORE' ? fixedStoreId || '' : '');
+        form.setValue('companyDebtorGroupId', '');
         form.setValue('warehouseId', next === 'WAREHOUSE' ? fixedWarehouseId || '' : '');
         if (next === 'WAREHOUSE') {
             form.setValue('lookbackDays', 45);
@@ -178,6 +182,7 @@ const PolicyFormDialog = ({ editing, allowedTypes, fixedStoreId, fixedWarehouseI
                 id: values.id as string,
                 scopeType: values.scopeType,
                 companyDebtorId: values.companyDebtorId,
+                companyDebtorGroupId: values.companyDebtorGroupId,
                 warehouseId: values.warehouseId,
                 lookbackDays: values.lookbackDays,
                 coverDays: values.coverDays,
@@ -195,6 +200,7 @@ const PolicyFormDialog = ({ editing, allowedTypes, fixedStoreId, fixedWarehouseI
         const payload: ReplenishmentPolicyCreateSchema = {
             scopeType: values.scopeType,
             ...(values.scopeType === 'STORE' ? { companyDebtorId: values.companyDebtorId } : {}),
+            ...(values.scopeType === 'STORE_GROUP' ? { companyDebtorGroupId: values.companyDebtorGroupId } : {}),
             ...(values.scopeType === 'WAREHOUSE' ? { warehouseId: values.warehouseId } : {}),
             lookbackDays: values.lookbackDays,
             coverDays: values.coverDays,
@@ -230,7 +236,7 @@ const PolicyFormDialog = ({ editing, allowedTypes, fixedStoreId, fixedWarehouseI
                             >
                                 {allowedTypes.map((t) => (
                                     <option key={t} value={t}>
-                                        {t === 'COMPANY' ? 'Company' : t === 'STORE' ? 'Store' : 'Warehouse / DC'}
+                                        {scopeLabel(t)}
                                     </option>
                                 ))}
                             </select>
@@ -260,6 +266,35 @@ const PolicyFormDialog = ({ editing, allowedTypes, fixedStoreId, fixedWarehouseI
                                 {fieldError(apiErrors, 'companyDebtorId', form.formState.errors.companyDebtorId) && (
                                     <p className="mt-1 text-xs text-red-600">
                                         {fieldError(apiErrors, 'companyDebtorId', form.formState.errors.companyDebtorId)}
+                                    </p>
+                                )}
+                            </div>
+                        )}
+
+                        {scopeType === 'STORE_GROUP' && (
+                            <div>
+                                <Label className="text-xs text-muted-foreground">Store Group</Label>
+                                <Controller
+                                    control={form.control}
+                                    name="companyDebtorGroupId"
+                                    render={({ field }) => (
+                                        <SelectPopover
+                                            title="Store Group"
+                                            options={(groups || []).map((g) => ({ value: g.id, label: debtorGroupLabel(g) }))}
+                                            selectedValue={field.value || null}
+                                            onSelect={(v) => field.onChange(v || '')}
+                                            selectClass="h-8 text-sm"
+                                            wrapperClass="mt-1"
+                                        />
+                                    )}
+                                />
+                                {fieldError(apiErrors, 'companyDebtorGroupId', form.formState.errors.companyDebtorGroupId) && (
+                                    <p className="mt-1 text-xs text-red-600">
+                                        {fieldError(
+                                            apiErrors,
+                                            'companyDebtorGroupId',
+                                            form.formState.errors.companyDebtorGroupId,
+                                        )}
                                     </p>
                                 )}
                             </div>
