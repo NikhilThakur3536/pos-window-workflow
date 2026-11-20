@@ -19,7 +19,8 @@ import { useAuthUser } from '@/stores/auth-user.store';
 import UserActions from './user-actions';
 import { APP_VERSION, SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
-import { hasPermission } from '@/components/permission-guards';
+import ViewAccessDenied, { hasPermission } from '@/components/permission-guards';
+import { useCompanyRoleStatus } from '@/hooks/use-company-role';
 import { useGetInboxSummary } from '@/api-queries/security';
 import { PageLoader } from '../PageLoader';
 import ConfirmDialog from '@/components/confirm-dialog';
@@ -32,6 +33,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
     const authUserType = useAuthUser((state) => state.user?.userType);
     const userGroupPermissions = useUsersPermissions();
+
+    // Role resolution runs once in _app; menus and permissions wait for it here.
+    const { isReady: isRoleReady, isDenied } = useCompanyRoleStatus();
 
     // Supervisor Desk badge (3241): only users with desk access may call the inbox
     // summary, and it refreshes quietly so the pending count stays live.
@@ -137,8 +141,27 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
     const deviceType = process.env.NEXT_PUBLIC_APP_TYPE;
 
+    // company-context reported no role for the selected company: don't open its menus.
+    if (isDenied) {
+        return (
+            <div className="min-h-screen bg-gray-100">
+                <div className="border-b border-gray-300 bg-white">
+                    <div className="flex justify-end bg-slate-600 px-4 py-2 text-white">
+                        <UserActions />
+                    </div>
+                </div>
+                <ViewAccessDenied
+                    options={{
+                        title: 'Access Denied',
+                        description: "You don't have access to this company.",
+                    }}
+                />
+            </div>
+        );
+    }
+
     return (
-        <PageLoader isLoading={!hasMounted || !MENU_DATA}>
+        <PageLoader isLoading={!hasMounted || !isRoleReady || !MENU_DATA}>
             <div className="min-h-screen bg-gray-100">
                 <div className="border-b border-gray-300 bg-white">
                     <div className="flex items-center justify-between bg-slate-600 px-4 py-2 text-white">

@@ -1727,6 +1727,9 @@ const AccountSales = () => {
     const terminalId = useAuthUser((state) => (state as any)?.terminalId);
 
     const authUser = useAuthUser((state) => state.user);
+    // Pricing rules are role-based, so use the group resolved for the *selected*
+    // company (company-context after a switch), never the stale login group.
+    const activeGroupId = useAuthUser((state) => state.activeCompanyUserGroupId);
 
     const { mutate: createAccountSale, isPending: isAccountSalePending } = useCreateAccountSale(isOnline);
     const { mutate: createSaleOrder, isPending: isSaleOrderPending } = useCreateSaleOrder(isOnline);
@@ -2342,9 +2345,7 @@ const AccountSales = () => {
                 buyer: { companyDebtorId: debtorId },
                 ...(authUser?.warehouseId ? { companyWarehouseId: authUser.warehouseId } : {}),
                 ...(authUser?.id ? { userId: authUser.id } : {}),
-                ...(authUser?.companyUserGroups?.[0]?.groupId
-                    ? { groupId: authUser.companyUserGroups[0].groupId }
-                    : {}),
+                ...(activeGroupId ? { groupId: activeGroupId } : {}),
                 // Promotions travel in their own payload fields. Keep the manual header
                 // discount separate so it is never sent as a combined promotion value.
                 discountAmount: items.reduce(

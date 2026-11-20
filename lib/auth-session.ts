@@ -1,4 +1,4 @@
-import { AUTH_TOKEN_KEY, COMPANY_CONTEXT_KEY } from '@/lib/constant';
+import { AUTH_TOKEN_KEY, COMPANY_CONTEXT_KEY, COMPANY_ROLE_CACHE_KEY } from '@/lib/constant';
 
 export const LOGIN_PATH = '/auth/login';
 
@@ -26,6 +26,7 @@ export async function clearLocalAuthSession(): Promise<void> {
     if (typeof window !== 'undefined') {
         window.localStorage.removeItem(AUTH_TOKEN_KEY);
         window.localStorage.removeItem(COMPANY_CONTEXT_KEY);
+        window.localStorage.removeItem(COMPANY_ROLE_CACHE_KEY);
     }
 
     useTillSessionState.getState().clearTillSession();

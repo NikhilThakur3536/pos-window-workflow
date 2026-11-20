@@ -10,6 +10,7 @@ import { useRouter } from 'next/router';
 import { CompanyCreditor } from '@/types';
 import { WarehouseDetails } from '../warehouse';
 import { useAuthUser } from '@/stores/auth-user.store';
+import { useSelectedCompanyId } from '@/hooks/use-selected-company';
 
 const validTimezones = moment.tz.names();
 
@@ -282,6 +283,7 @@ export type PermissionFilterProps = {
 export async function getUsersPermissions(
     companyUserGroupId: string,
     online: boolean,
+    companyId?: string | null,
 ): Promise<GetUserGroupPermissionResponse> {
     if (online) {
         const response = await axiosNetworkInstance({
@@ -290,10 +292,19 @@ export async function getUsersPermissions(
             params: { companyUserGroupId },
         });
 
-        await setDBData(`db_${getApiKey(apiUrls.userGroupPermissions)}`, response.data);
+        // Scope the offline copy by company so a switch can never serve the previous
+        // company's rows. The unscoped key stays as a fallback for existing sessions.
+        const legacyKey = getIDBKey(apiUrls.userGroupPermissions);
+        const scopedKey = `${legacyKey}_${companyId ?? 'unknown'}`;
+        await setDBData(scopedKey, response.data);
+        await setDBData(legacyKey, response.data);
         return response.data;
     } else {
-        const cached = await getDBData<GetUserGroupPermissionResponse>(getIDBKey(apiUrls.userGroupPermissions));
+        const legacyKey = getIDBKey(apiUrls.userGroupPermissions);
+        const scopedKey = `${legacyKey}_${companyId ?? 'unknown'}`;
+        const cached =
+            (await getDBData<GetUserGroupPermissionResponse>(scopedKey)) ??
+            (await getDBData<GetUserGroupPermissionResponse>(legacyKey));
 
         if (!cached) {
             throw new Error('No cached data available');
@@ -304,12 +315,18 @@ export async function getUsersPermissions(
 
 export const useGetUsersPermissions = (online: boolean, enabled: boolean = true) => {
     const router = useRouter();
-    const companyUserGroupId = useAuthUser.getState().user?.companyUserGroups?.[0]?.groupId || '';
+    const companyId = useSelectedCompanyId();
+    // The role for the selected company, resolved from company-context. The login
+    // company's group id is never reused here after a switch.
+    const companyUserGroupId = useAuthUser((state) => state.activeCompanyUserGroupId) ?? '';
+    const resolvedCompanyId = useAuthUser((state) => state.resolvedCompanyId);
+    const roleReady = !!companyId && resolvedCompanyId === companyId && !!companyUserGroupId;
 
     return useQuery({
-        queryKey: [getApiKey(apiUrls.userGroupPermissions), companyUserGroupId, online, router.asPath],
-        queryFn: async () => await getUsersPermissions(companyUserGroupId, online),
+        queryKey: [getApiKey(apiUrls.userGroupPermissions), companyId, companyUserGroupId, online, router.asPath],
+        queryFn: async () => await getUsersPermissions(companyUserGroupId, online, companyId),
         networkMode: 'always',
-        enabled,
+        // No request with an unresolved or cross-company group id.
+        enabled: enabled && roleReady,
     });
 };

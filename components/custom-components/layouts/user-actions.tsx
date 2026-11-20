@@ -19,6 +19,9 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
 import { clearLocalAuthSession, logoutUser } from '@/lib/auth-session';
+import { getCompanyContextFn } from '@/api-queries/child-company-context';
+import { COMPANY_CONTEXT_KEY } from '@/lib/constant';
+import { cacheCompanyRole } from '@/hooks/use-company-role';
 
 const UserActions = () => {
     const isElectronApp = process.env.NEXT_PUBLIC_IS_ELECTRON_APP === 'true';
@@ -72,11 +75,31 @@ const UserActions = () => {
         router.push('/');
     };
 
-    const handleSelectedCompany = (company: Company) => {
-        if (company) {
-            authStore.setCompany(company);
-            window.location.reload();
+    const handleSelectedCompany = async (nextCompany: Company) => {
+        if (!nextCompany) return;
+
+        // Update the selected company first: the axios interceptor reads Company-Id
+        // from the store at request time, so every call below uses the new company.
+        authStore.setCompany(nextCompany);
+
+        try {
+            // Never reuse the login-time group id after a switch — resolve the roles
+            // for the new company from company-context.
+            const response = await getCompanyContextFn({ companyId: nextCompany.id });
+            const groups = response?.data?.companyUserGroups ?? [];
+            const groupId = groups.find((group) => !!group?.groupId)?.groupId ?? null;
+            authStore.setCompanyRole({ companyId: nextCompany.id, groupId, denied: !groupId });
+            if (groupId && userDetails?.id) cacheCompanyRole(userDetails.id, nextCompany.id, groupId);
+            if (response?.data) {
+                localStorage.setItem(COMPANY_CONTEXT_KEY, JSON.stringify(response.data));
+            }
+        } catch (error) {
+            // The role resolver retries after the reload. Do not fall back to the
+            // login company's group id, which would 404 under the new Company-Id.
+            console.error('Failed to resolve roles for the selected company', error);
         }
+
+        window.location.reload();
     };
 
     async function handleLogout() {

@@ -13,6 +13,12 @@ export interface PermissionGroup {
     [key: string]: any;
 }
 
+export interface CompanyContextUserGroup {
+    groupId: string;
+    group?: PermissionGroup;
+    [key: string]: any;
+}
+
 export interface CompanyContext {
     companyId?: string;
     inventoryCompanyId?: string;
@@ -21,6 +27,9 @@ export interface CompanyContext {
     parentCompanyName?: string;
     childPermissionGroupId?: string;
     permissionGroup?: PermissionGroup;
+    // Roles the user holds in the company selected by the Company-Id header.
+    // This is the authoritative source for the group id after a company switch.
+    companyUserGroups?: CompanyContextUserGroup[];
     [key: string]: any;
 }
 

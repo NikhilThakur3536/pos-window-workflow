@@ -14,12 +14,17 @@ import AuthLayout from '@/components/custom-components/layouts/auth-layout';
 import DashboardLayout from '@/components/custom-components/layouts/dashboard-layout';
 import AppOfflineWrapper from '@/offline/app-offline-wrapper';
 import AuthSessionExpiry from '@/components/custom-components/auth-session-expiry';
+import { useResolveCompanyRole } from '@/hooks/use-company-role';
 
 type AppPropsWithLayout = AppProps & {
     Component: NextPageWithLayout;
 };
 
 export default function MyApp({ Component, pageProps }: AppPropsWithLayout) {
+    // Resolve the selected company's role once for the whole app, so menus,
+    // permission guards and action permissions all use the same fresh group id.
+    useResolveCompanyRole();
+
     const layoutType = Component.layoutType;
 
     let Layout: ComponentType<{ children: React.ReactNode }> | React.FC<{ children: React.ReactNode }> | null = null;

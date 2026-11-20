@@ -104,8 +104,24 @@ export const isGroupNotFoundError = (error: unknown): boolean => {
  */
 export const useCurrentUserGroupId = () => {
     const membershipGroupId = useAuthUser((state) => state.user?.companyUserGroups?.[0]?.groupId ?? null);
+    // company-context is authoritative for the selected company after a switch.
+    const activeGroupId = useAuthUser((state) => state.activeCompanyUserGroupId);
+    const resolvedCompanyId = useAuthUser((state) => state.resolvedCompanyId);
+    const companyId = useSelectedCompanyId();
     const groupsQuery = useGetUserGroups({ limit: 1000, offset: 0 });
     const groups = groupsQuery.data?.data;
+
+    // Once the role has been resolved for this company, never fall back to the
+    // login-time group id — it belongs to a different company.
+    if (activeGroupId && resolvedCompanyId === companyId) {
+        return { groupId: activeGroupId, isLoading: false, error: null };
+    }
+
+    // The role for the selected company has not resolved yet (e.g. right after a
+    // switch). Withhold the login-time id rather than risk using it cross-company.
+    if (resolvedCompanyId !== companyId) {
+        return { groupId: null, isLoading: true, error: null };
+    }
 
     let groupId: string | null = null;
     if (membershipGroupId) {

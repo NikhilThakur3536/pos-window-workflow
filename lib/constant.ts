@@ -21,8 +21,10 @@ export const getApiBaseUrl = () => {
 const AUTH_TOKEN_KEY = 'pos_auth_token';
 // Cached company context (incl. the user's permissions) fetched right after login.
 const COMPANY_CONTEXT_KEY = 'companyContext';
+// Roles resolved from company-context per user + selected company.
+const COMPANY_ROLE_CACHE_KEY = 'companyUserRoles';
 
-export { AUTH_TOKEN_KEY, COMPANY_CONTEXT_KEY };
+export { AUTH_TOKEN_KEY, COMPANY_CONTEXT_KEY, COMPANY_ROLE_CACHE_KEY };
 
 // Tenders Type
 
