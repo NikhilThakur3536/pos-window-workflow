@@ -240,6 +240,12 @@ export const SYSTEM_MODULES = {
             ATTENDANCE_CLOCK: { code: '11104' },
             ATTENDANCE_REPORTS: { code: '11105' },
         },
+        // Report Designer is also granted under Utilities -> Report (11070/11073) in
+        // the backend module tree, alongside the legacy REPORTS (70500/70510) codes.
+        REPORT: {
+            code: '11070',
+            REPORT_DESIGNER: { code: '11073' },
+        },
     },
     STOCK: {
         code: '30000',
@@ -330,6 +336,7 @@ export const SYSTEM_MODULES = {
         SYNCHRONIZATION: {
             code: '90100',
             SYNC_MONITORING: { code: '90110' },
+            SYNC_NODES: { code: '90120' },
         },
         CASH_OFFICE: {
             code: '90050',

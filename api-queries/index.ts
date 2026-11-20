@@ -3264,6 +3264,15 @@ export const apiUrls = {
         overview: { url: '/api/company/sync/overview', method: 'post' },
         list: { url: '/api/company/sync/list', method: 'post' },
     },
+    // 3257 - Sync Nodes. Company is taken from the Company-Id header on every call;
+    // never send companyId in the body.
+    syncNodes: {
+        all: { url: '/api/company/syncNodes/all', method: 'post' },
+        get: { url: '/api/company/syncNodes/get', method: 'post' },
+        create: { url: '/api/company/syncNodes/create', method: 'post' },
+        update: { url: '/api/company/syncNodes/update', method: 'post' },
+        fullSync: { url: '/api/company/syncNodes/fullSync', method: 'post' },
+    },
     // 3200-3208 - Cash Office Management
     cashOffice: {
         configurationCreate: { url: '/api/company/cashOffice/configuration/create', method: 'post' },

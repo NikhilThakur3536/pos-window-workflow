@@ -73,16 +73,26 @@ export function useReportDesignerPermissions(): ReportDesignerPermissions {
             };
         }
 
-        const designerCode = SYSTEM_MODULES.REPORTS?.REPORT_DESIGNER?.code ?? '70510';
-        const reportsCode = SYSTEM_MODULES.REPORTS?.code ?? '70500';
+        // Report Designer may be granted under REPORTS (70500/70510) or under
+        // Utilities -> Report (11070/11073). Honour both so the designer keeps its
+        // actions regardless of which module tree the backend uses.
+        const designerCodes = [
+            SYSTEM_MODULES.REPORTS?.REPORT_DESIGNER?.code,
+            SYSTEM_MODULES.UTILITIES?.REPORT?.REPORT_DESIGNER?.code,
+            'REPORT_DESIGNER',
+        ].filter(Boolean) as string[];
+        const reportsCodes = [SYSTEM_MODULES.REPORTS?.code, SYSTEM_MODULES.UTILITIES?.REPORT?.code, 'REPORTS'].filter(
+            Boolean,
+        ) as string[];
 
         const findModule = (code: string) => userGroupPermissions.find((p) => p.moduleCode === code);
+        const findAnyModule = (codes: string[]) => codes.map(findModule).find(Boolean);
 
-        const designerModule = findModule(designerCode) ?? findModule('REPORT_DESIGNER');
-        // The reports parent module (70500) grants list/run/export access. When a
-        // company group only carries the parent module, inherit its create/update/delete
-        // flags so the designer actions stay available instead of silently disappearing.
-        const reportsModule = findModule(reportsCode) ?? findModule('REPORTS');
+        const designerModule = findAnyModule(designerCodes);
+        // The reports parent module grants list/run/export access. When a company
+        // group only carries the parent module, inherit its create/update/delete flags
+        // so the designer actions stay available instead of silently disappearing.
+        const reportsModule = findAnyModule(reportsCodes);
 
         const canAccess =
             Boolean(designerModule?.canAccess || reportsModule?.canAccess) ||

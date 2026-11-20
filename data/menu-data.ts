@@ -139,24 +139,38 @@ export const getMenuData = (
     const SYNCHRONIZATION_SUBMENU_CODES = [
         SYSTEM_MODULES.OPERATIONS.SYNCHRONIZATION.code,
         SYSTEM_MODULES.OPERATIONS.SYNCHRONIZATION.SYNC_MONITORING.code,
+        SYSTEM_MODULES.OPERATIONS.SYNCHRONIZATION.SYNC_NODES.code,
     ];
     const isSynchronizationMenuPermission = () => isAnyMenuPermission(...SYNCHRONIZATION_SUBMENU_CODES);
 
+    // Report Designer is granted under both REPORTS (70510) and Utilities -> Report
+    // (11073). Accept either so the menu works with the current backend module tree.
+    const REPORT_DESIGNER_CODES: string[] = [
+        SYSTEM_MODULES.REPORTS.REPORT_DESIGNER.code,
+        SYSTEM_MODULES.UTILITIES.REPORT.REPORT_DESIGNER.code,
+    ];
     const isReportDesignerPermission = () => {
         if (!userGroupPermissions || userGroupPermissions.length === 0) return true;
         return (
-            hasPermission(userGroupPermissions, SYSTEM_MODULES.REPORTS.REPORT_DESIGNER.code, [SYSTEM_PERMISSIONS.SHOW_IN_MENU]) ||
-            hasPermission(userGroupPermissions, SYSTEM_MODULES.REPORTS.REPORT_DESIGNER.code, [SYSTEM_PERMISSIONS.READ]) ||
+            REPORT_DESIGNER_CODES.some((code) =>
+                hasPermission(userGroupPermissions, code, [SYSTEM_PERMISSIONS.SHOW_IN_MENU]),
+            ) ||
+            REPORT_DESIGNER_CODES.some((code) =>
+                hasPermission(userGroupPermissions, code, [SYSTEM_PERMISSIONS.READ]),
+            ) ||
             userGroupPermissions.some(
                 (p) =>
                     (p.moduleCode === 'REPORT_DESIGNER' ||
-                        p.moduleCode === '70510' ||
+                        REPORT_DESIGNER_CODES.includes(p.moduleCode) ||
                         p.moduleName?.toLowerCase().includes('report designer')) &&
                     p.showInMenu !== false &&
                     p.canAccess !== false,
             )
         );
     };
+    const reportDesignerMenuItem: SubmenuAction[] = isReportDesignerPermission()
+        ? [{ label: 'Report Designer', href: '/report-designer', icon: FileBarChart }]
+        : [];
 
     const isOperationsMenuPermission = () =>
         isMenuPermission(SYSTEM_MODULES.OPERATIONS.code) ||
@@ -221,6 +235,9 @@ export const getMenuData = (
     const syncSubmenu: SubmenuAction[] = [
         ...(isMenuPermission(SYSTEM_MODULES.OPERATIONS.SYNCHRONIZATION.SYNC_MONITORING.code)
             ? [{ label: 'Sync Monitoring', href: '/operations/sync-monitoring', icon: RefreshCw }]
+            : []),
+        ...(isMenuPermission(SYSTEM_MODULES.OPERATIONS.SYNCHRONIZATION.SYNC_NODES.code)
+            ? [{ label: 'Sync Nodes', href: '/operations/sync-nodes', icon: Database }]
             : []),
     ];
 
@@ -1304,6 +1321,7 @@ export const getMenuData = (
                                       label: 'Pos-Report',
                                       href: '/utilities/reports/pos-report',
                                   },
+                                  ...reportDesignerMenuItem,
                               ],
                           },
                       ],
@@ -2708,6 +2726,7 @@ export const getMenuData = (
                                                           label: 'Pos-Report',
                                                           href: '/utilities/reports/pos-report',
                                                       },
+                                                      ...reportDesignerMenuItem,
                                                   ],
                                               },
                                           ]
