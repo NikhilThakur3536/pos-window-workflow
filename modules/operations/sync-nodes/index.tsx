@@ -47,7 +47,10 @@ const setupSnippet = (node: SyncNode) => `SYNC_NODE_CODE=${node.nodeCode}\nSYNC_
 
 interface SyncNodeFormValues {
     nodeCode: string;
-    nodeName: string;
+    // A form field literally named `nodeName` collides with the DOM Node.nodeName
+    // property in React 19 and crashes with "nodeName.toLowerCase is not a function".
+    // The API payload still uses `nodeName` (mapped in submit/resolver).
+    nodeDisplayName: string;
     nodeType: SyncNodeType;
     syncEnabled: boolean;
 }
@@ -62,18 +65,42 @@ interface SyncNodeFormDialogProps {
 
 const SyncNodeFormDialog = ({ editing, onClose, onCreated }: SyncNodeFormDialogProps) => {
     const isEdit = !!editing;
-    const resolver = useMemo(
-        () =>
-            (isEdit
-                ? zodResolver(syncNodeEditSchema)
-                : zodResolver(syncNodeCreateSchema)) as unknown as Resolver<SyncNodeFormValues>,
+    const apiResolver = useMemo(
+        () => (isEdit ? zodResolver(syncNodeEditSchema) : zodResolver(syncNodeCreateSchema)),
         [isEdit],
+    );
+    // Translate between the safe form field name and the API schema's `nodeName` key.
+    const resolver = useMemo<Resolver<SyncNodeFormValues>>(
+        () => async (values, context, options) => {
+            const result = await apiResolver(
+                { ...values, nodeName: values.nodeDisplayName } as never,
+                context as never,
+                options as never,
+            );
+            const errors = result.errors as Record<string, unknown> | undefined;
+            if (errors?.nodeName) {
+                errors.nodeDisplayName = errors.nodeName;
+                delete errors.nodeName;
+            }
+            // Zod strips `nodeDisplayName` from the parsed values, so put the
+            // (trimmed) name back under the form field name before RHF submits.
+            const parsed = result.values as Record<string, unknown> | undefined;
+            return {
+                ...result,
+                values: {
+                    ...values,
+                    ...parsed,
+                    nodeDisplayName: (parsed?.nodeName as string) ?? values.nodeDisplayName,
+                },
+            } as unknown as Awaited<ReturnType<Resolver<SyncNodeFormValues>>>;
+        },
+        [apiResolver],
     );
     const form = useForm<SyncNodeFormValues>({
         resolver,
         defaultValues: {
             nodeCode: editing?.nodeCode || '',
-            nodeName: editing?.nodeName || '',
+            nodeDisplayName: editing?.nodeName || '',
             nodeType: editing?.nodeType || 'LOCAL_POS',
             syncEnabled: editing?.syncEnabled ?? true,
         },
@@ -84,10 +111,11 @@ const SyncNodeFormDialog = ({ editing, onClose, onCreated }: SyncNodeFormDialogP
     const isPending = createNode.isPending || updateNode.isPending;
 
     const submit = (values: SyncNodeFormValues) => {
+        const nodeName = values.nodeDisplayName;
         if (isEdit && editing) {
             // Only fields that changed are sent; the code is never sent on update.
             const payload: SyncNodeUpdatePayload = { id: editing.id };
-            if (values.nodeName !== editing.nodeName) payload.nodeName = values.nodeName;
+            if (nodeName !== editing.nodeName) payload.nodeName = nodeName;
             if (values.nodeType !== editing.nodeType) payload.nodeType = values.nodeType;
             if (values.syncEnabled !== editing.syncEnabled) payload.syncEnabled = values.syncEnabled;
             if (Object.keys(payload).length === 1) {
@@ -110,7 +138,7 @@ const SyncNodeFormDialog = ({ editing, onClose, onCreated }: SyncNodeFormDialogP
 
         const payload = {
             nodeCode: values.nodeCode.toUpperCase(),
-            nodeName: values.nodeName,
+            nodeName,
             nodeType: values.nodeType,
             syncEnabled: values.syncEnabled,
         };
@@ -167,9 +195,13 @@ const SyncNodeFormDialog = ({ editing, onClose, onCreated }: SyncNodeFormDialogP
 
                     <div>
                         <Label className="text-muted-foreground text-xs">Name</Label>
-                        <Input {...form.register('nodeName')} className="mt-1 h-8" placeholder="Epping Till PC 1" />
-                        {form.formState.errors.nodeName && (
-                            <p className="mt-1 text-xs text-red-600">{form.formState.errors.nodeName.message}</p>
+                        <Input
+                            {...form.register('nodeDisplayName')}
+                            className="mt-1 h-8"
+                            placeholder="Epping Till PC 1"
+                        />
+                        {form.formState.errors.nodeDisplayName && (
+                            <p className="mt-1 text-xs text-red-600">{form.formState.errors.nodeDisplayName.message}</p>
                         )}
                     </div>
 
