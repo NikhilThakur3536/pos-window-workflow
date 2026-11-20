@@ -378,10 +378,16 @@ const StockInventoryForm = ({
                                                 <FormControl>
                                                     <Input
                                                         type="number"
-                                                        readOnly
                                                         {...field}
                                                         value={field.value ?? ''}
-                                                        className="h-7 cursor-default bg-gray-100 text-xs"
+                                                        onChange={(e) => {
+                                                            const value = isNaN(e.target.valueAsNumber)
+                                                                ? 0
+                                                                : e.target.valueAsNumber;
+
+                                                            field.onChange(value);
+                                                        }}
+                                                        className="h-7 text-xs"
                                                     />
                                                 </FormControl>
                                                 <FormMessage className="text-[10px]" />
