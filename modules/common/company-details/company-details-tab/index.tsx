@@ -78,16 +78,17 @@ const CompaniesList = () => {
     const { mutate: deleteMapping, isPending: isDeletingMapping } = useDeleteInterCompanyMapping();
     // ===================================================
 
-    // Note: per the API impact doc, the logged-in company is always resolved from auth and clients
-    // cannot override visible company scope — this report reflects the current session's company
-    // (plus any active mapped destinations), not necessarily the row that was clicked.
-    const { data: inventoryReport, refetch: refetchInventoryReport, isFetching: isReportLoading } =
-        useInventorySummaryReport({
-            reportType: "STORES",
-            includeCompanyOwnedStores: true,
+    // The report is scoped to the clicked company via the Company-Id header. COMPANY
+    // (not STORES) is required because New Look has no stores, so STORES is always empty.
+    const { data: inventoryReport, isFetching: isReportLoading } = useInventorySummaryReport(
+        {
+            reportType: 'COMPANY',
             limit: 100,
             offset: 0,
-        }, false);
+        },
+        isInventoryOpen,
+        selectedItem?.id,
+    );
     const [editData, setEditData] = useState<any | null>(null);
 
     const { mutate: createCompany, isPending: isCreating } = useCreateCompany();
@@ -225,10 +226,9 @@ const CompaniesList = () => {
                             e.stopPropagation();
                             setSelectedItem(row.original);
                             setIsInventoryOpen(true);
-                            refetchInventoryReport();
                         }}
                         className="h-8 w-8 p-0"
-                        title="View Mapped Stores Inventory"
+                        title="View Inventory Summary"
                         disabled={isReportLoading}
                     >
                         <FileText className="h-4 w-4" />
@@ -468,11 +468,7 @@ const CompaniesList = () => {
                                     </tbody>
                                 </table>
                             ) : (
-                                <p className="text-muted-foreground">
-                                    No inventory data returned. This report reflects the company you're currently
-                                    logged into plus any active mapped destinations — company scope can't be
-                                    overridden from the client, so it isn't necessarily scoped to the row clicked.
-                                </p>
+                                <p className="text-muted-foreground">No stock for this company</p>
                             )}
                         </div>
                         <div className="flex justify-end pt-2">

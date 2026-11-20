@@ -289,20 +289,28 @@ export const useDeleteInterCompanyMapping = () => {
 
 // ======================================= REPORT =======================================
 
-export async function getInventorySummaryReport(payload: any) {
+/**
+ * Company-scoped inventory summary. The company is set by the Company-Id header,
+ * never in the request body. `companyId` is the row the user clicked in Company
+ * Details, so the report is scoped to that company (COMPANY reportType).
+ */
+export async function getInventorySummaryReport(payload: any, companyId?: string) {
     return (
         await axiosInstance({
             url: apiUrls.company.reports.inventorySummary.url,
             method: apiUrls.company.reports.inventorySummary.method,
             data: payload,
+            ...(companyId ? { headers: { 'Company-Id': companyId } } : {}),
         })
     ).data;
 }
 
-export const useInventorySummaryReport = (payload: any, enabled = true) => {
+export const useInventorySummaryReport = (payload: any, enabled = true, companyId?: string) => {
     return useQuery({
-        queryKey: [getApiKey(apiUrls.company.reports.inventorySummary), payload],
-        queryFn: () => getInventorySummaryReport(payload),
-        enabled,
+        queryKey: [getApiKey(apiUrls.company.reports.inventorySummary), companyId, payload],
+        queryFn: () => getInventorySummaryReport(payload, companyId),
+        enabled: enabled && !!companyId,
+        // Re-fetch on every open so the clicked company's stock is never stale.
+        staleTime: 0,
     });
 };

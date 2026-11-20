@@ -3,7 +3,16 @@ import { useAuthUser } from '@/stores/auth-user.store';
 import { useNetworkStore } from '@/stores/network.store';
 import { recordApiFailure } from '@/lib/api-health';
 import axios, { AxiosError } from 'axios';
+import type { AxiosRequestHeaders } from 'axios';
 import { toast } from 'sonner';
+
+/**
+ * An explicit per-request Company-Id (e.g. a report scoped to the company row the
+ * user clicked) must win over the auth-store default. Without this, the interceptor
+ * below silently replaced it with the logged-in company's id.
+ */
+const hasExplicitCompanyId = (headers: AxiosRequestHeaders | undefined): boolean =>
+    !!headers?.get?.('Company-Id') || !!headers?.['Company-Id'];
 
 // Only Online
 
@@ -24,7 +33,7 @@ axiosInstance.interceptors.request.use((config) => {
     const terminalId = useAuthUser.getState().user?.terminalId;
 
     if (token) config.headers.Authorization = `Bearer ${token}`;
-    if (companyId) config.headers['Company-Id'] = companyId;
+    if (companyId && !hasExplicitCompanyId(config.headers)) config.headers['Company-Id'] = companyId;
     // Terminal-Id identifies a till for POS / till requests only. NST endpoints resolve
     // their own store scope from Company-Id, so the header is left off them.
     const isTillScoped = !config.url?.includes('/api/company/stockDisposition');
@@ -45,7 +54,7 @@ axiosNetworkInstance.interceptors.request.use((config) => {
     const companyId = isLoginRequest ? undefined : useAuthUser.getState().company?.id;
 
     if (token) config.headers.Authorization = `Bearer ${token}`;
-    if (companyId) config.headers['Company-Id'] = companyId;
+    if (companyId && !hasExplicitCompanyId(config.headers)) config.headers['Company-Id'] = companyId;
     const terminalId = useAuthUser.getState().user?.terminalId;
     const isTillScoped = !config.url?.includes('/api/company/stockDisposition');
     if (token && isTillScoped) {
@@ -75,7 +84,7 @@ axiosFormDataInstance.interceptors.request.use((config) => {
     const terminalId = useAuthUser.getState().user?.terminalId;
 
     if (token) config.headers.Authorization = `Bearer ${token}`;
-    if (companyId) config.headers['Company-Id'] = companyId;
+    if (companyId && !hasExplicitCompanyId(config.headers)) config.headers['Company-Id'] = companyId;
     // Terminal-Id identifies a till for POS / till requests only. NST endpoints resolve
     // their own store scope from Company-Id, so the header is left off them.
     const isTillScoped = !config.url?.includes('company/stockDisposition');
