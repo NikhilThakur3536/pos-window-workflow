@@ -239,6 +239,9 @@ export type CashSaleCustomerSchema = z.infer<typeof cashSaleCustomerSchema>;
 
 export const cartItemSchema = z.object({
     companyStockDetailId: z.string().min(1, 'Product is required'),
+    // The client-generated identity used in /promotions/evaluate. Echoed on checkout so the
+    // backend can match each posted line to its evaluated result.
+    lineKey: z.string().optional(),
     companyStockPricingId: z.string().min(1, 'Invalid or no pricing found'),
     companyTaxRateId: z.string().nullable().optional(),
     description: z.string().optional(),
@@ -247,7 +250,9 @@ export const cartItemSchema = z.object({
     unitPrice: z.number().nonnegative(),
     promotionalPrice: z.number().nonnegative().optional(),
     isFree: z.boolean().optional(),
-    discount: z.number().nonnegative(),
+    // Backend-calculated promotions are never sent by the FE. Kept optional only so offline
+    // / legacy callers that still carry the value keep type-checking; new flows omit it.
+    discount: z.number().nonnegative().optional(),
     // Manual discount is sent separately from promotion/automatic savings so the backend
     // can apply it after the promotion result. Always send 0 for the unused mode.
     manualDiscountAmount: z.number().nonnegative().optional(),

@@ -541,6 +541,10 @@ export type EvaluatePromotionLine = {
     // Final server-computed line total after promotions and the manual discount. Use this
     // for display; do not derive it by adding discount fields on the client.
     lineTotalAfterDiscounts?: number;
+    // Newer engine naming. Promotions are reported separately from the cashier's manual
+    // discount. Kept optional alongside the legacy `discountAmount` so older backends still
+    // render correctly.
+    promotionDiscountAmount?: number;
     manualDiscountAmount?: number;
     discountPercentage?: number;
     isFree?: boolean;
@@ -627,14 +631,46 @@ export type EvaluatePromotionClientPromotion = {
     [key: string]: unknown;
 };
 
+// An offer the engine considered for the basket. Candidates back the Promotions panel so
+// the cashier can see what was available and pick one explicitly (MANUAL selection).
+export type EvaluatePromotionCandidate = {
+    ruleKey?: string;
+    ruleType?: string;
+    ruleId?: string;
+    promotionId?: string;
+    promotionName?: string;
+    promotionTypeCode?: string;
+    description?: string;
+    applied?: boolean;
+    [key: string]: unknown;
+};
+
+// Why an offer did not apply. `reasonCode` is the stable machine value (for example
+// QTY_OR_REWARD_NOT_MET) used for grouping / translation.
+export type EvaluatePromotionIneligible = {
+    ruleKey?: string;
+    ruleId?: string;
+    promotionId?: string;
+    promotionName?: string;
+    reasonCode?: string;
+    reason?: string;
+    [key: string]: unknown;
+};
+
 export type EvaluatePromotionData = {
     lines: EvaluatePromotionLine[];
     applications?: EvaluatePromotionApplication[];
     subtotal: number;
     totalDiscount: number;
+    // Newer engine naming for the promotion + manual discount total. Read through
+    // `getEvaluationTotalDiscount` so both shapes render identically.
+    totalDiscountAmount?: number;
     total: number;
     totalAfterDiscounts: number;
     lineTotalAfterDiscounts: number;
+    candidates?: EvaluatePromotionCandidate[];
+    ineligible?: EvaluatePromotionIneligible[];
+    appliedRuleKeys?: string[];
     freeItemOffers: EvaluatePromotionFreeItemOffer[];
     // The payable basket total returned by the engine. It already includes every line-level
     // and promotion / volume discount, so it is the payable base before payment-level
@@ -654,6 +690,92 @@ export type EvaluatePromotionResponse = {
     data: EvaluatePromotionData;
 };
 
+// ---------------------------------------------------------------------------
+// Display accessors
+//
+// The evaluate response has evolved its field names. These helpers are the single place
+// that resolves new names against the legacy ones, so the cart, the payment screen and
+// checkout all read the exact same number instead of each deriving it differently. Never
+// recompute an amount from unitPrice/quantity on the client — these only pick a field.
+// ---------------------------------------------------------------------------
+
+const asNumber = (value: unknown): number | undefined =>
+    typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+
+// Displayed/echoed price is the line's listed `unitPrice`. `finalUnitPrice` is only a
+// fallback for older response shapes that did not carry `unitPrice`.
+export const getLineUnitPrice = (line: EvaluatePromotionLine) =>
+    asNumber(line.unitPrice) ?? asNumber(line.finalUnitPrice) ?? 0;
+
+export const getLineSubtotal = (line: EvaluatePromotionLine) =>
+    asNumber(line.lineSubtotal) ?? getLineUnitPrice(line) * (asNumber(line.quantity) ?? 0);
+
+export const getLinePromotionDiscount = (line: EvaluatePromotionLine) =>
+    asNumber(line.promotionDiscountAmount) ?? asNumber(line.discountAmount) ?? 0;
+
+export const getLineManualDiscount = (line: EvaluatePromotionLine) => asNumber(line.manualDiscountAmount) ?? 0;
+
+export const getLineTotalAfterDiscounts = (line: EvaluatePromotionLine) =>
+    asNumber(line.lineTotalAfterDiscounts) ?? asNumber(line.lineTotal) ?? 0;
+
+export const getEvaluationSubtotal = (evaluation: EvaluatePromotionData) =>
+    asNumber(evaluation.subtotal) ?? (evaluation.lines ?? []).reduce((sum, line) => sum + getLineSubtotal(line), 0);
+
+export const getEvaluationTotalDiscount = (evaluation: EvaluatePromotionData) =>
+    asNumber(evaluation.totalDiscountAmount) ?? asNumber(evaluation.totalDiscount) ?? 0;
+
+// SALE TOTAL / Amount to Pay. `basketTotal` is the payable base account sales already uses;
+// `totalAfterDiscounts` is the equivalent field in older/newer response shapes. Prefer them
+// over the pre-discount `total` so every screen shows the same payable number.
+export const getEvaluationSaleTotal = (evaluation: EvaluatePromotionData) =>
+    asNumber((evaluation as { basketTotal?: number }).basketTotal) ??
+    asNumber(evaluation.totalAfterDiscounts) ??
+    asNumber(evaluation.total) ??
+    0;
+
+export const getDefaultEvaluateLineKey = (item: { lineKey?: string }, index: number) =>
+    item.lineKey || `line-${index + 1}`;
+
+// A discounted-stock line is priced by its allocation, which may differ from the price
+// evaluate echoes. This reconciles the backend total with the cart's allocation price. It
+// is 0 whenever the backend already priced the allocation correctly.
+export function getStockDispositionTotalCorrection<
+    T extends { lineKey?: string; stockDispositionId?: string; lineTotal?: number },
+>(
+    evaluation: EvaluatePromotionData | null | undefined,
+    items: readonly T[],
+    getLineKey: (item: T, index: number) => string = getDefaultEvaluateLineKey,
+): number {
+    if (!evaluation?.lines?.length) return 0;
+    const evaluatedLines = new Map(evaluation.lines.map((line) => [line.lineKey, line]));
+    return items.reduce((sum, item, index) => {
+        if (!item.stockDispositionId) return sum;
+        const line = evaluatedLines.get(getLineKey(item, index));
+        if (!line || typeof line.lineTotal !== 'number') return sum;
+        return sum + ((item.lineTotal ?? 0) - line.lineTotal);
+    }, 0);
+}
+
+// One canonical rule-key format for the Promotions panel, the confirmation builder and the
+// legacy apply handler: `TYPE:uuid` where the engine supplies a rule type, with `ruleKey`
+// preserved verbatim when the engine already provides one.
+type PromotionRuleKeySource = {
+    ruleKey?: string;
+    ruleType?: string;
+    promotionTypeCode?: string;
+    ruleId?: string;
+    promotionId?: string;
+    id?: string;
+};
+
+export function getPromotionRuleKey(source: PromotionRuleKeySource): string | undefined {
+    if (source.ruleKey) return source.ruleKey;
+    const ruleId = source.ruleId ?? source.promotionId ?? source.id;
+    if (!ruleId) return undefined;
+    const ruleType = source.ruleType ?? source.promotionTypeCode;
+    return ruleType ? `${ruleType}:${ruleId}` : ruleId;
+}
+
 // Builds the confirmation object sent on create / update. The engine's own object is
 // preferred verbatim; otherwise the applied rule keys and the confirmation totals are
 // assembled from the evaluation. Returns undefined when there is nothing to confirm.
@@ -670,11 +792,7 @@ export function buildClientPromotion(
     const appliedRuleKeys = Array.from(
         new Set(
             applications
-                .map((application) => {
-                    const ruleId = application.ruleId;
-                    if (!ruleId) return application.promotionId || application.ruleType;
-                    return application.ruleType ? `${application.ruleType}:${ruleId}` : ruleId;
-                })
+                .map((application) => getPromotionRuleKey(application))
                 .filter((key): key is string => Boolean(key)),
         ),
     );
@@ -689,7 +807,7 @@ export function buildClientPromotion(
             ...explicit,
             ...(appliedRuleKeys.length ? { appliedRuleKeys } : {}),
             subtotal: evaluation.subtotal,
-            totalDiscount: evaluation.totalDiscount,
+            totalDiscount: getEvaluationTotalDiscount(evaluation),
             total: evaluation.total,
         };
     }
@@ -698,7 +816,7 @@ export function buildClientPromotion(
         appliedRuleKeys,
         appliedRules: applications,
         subtotal: evaluation.subtotal,
-        totalDiscount: evaluation.totalDiscount,
+        totalDiscount: getEvaluationTotalDiscount(evaluation),
         // The confirmation total is the engine's evaluated total (pre payment-level
         // discounts), NOT totalAfterDiscounts / basketTotal.
         total: evaluation.total,

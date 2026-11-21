@@ -907,10 +907,14 @@ import {
     mergePromotionRewardItems,
     toEvaluateRewardItem,
     useEvaluatePromotion,
+    getEvaluationTotalDiscount,
+    getEvaluationSaleTotal,
+    getStockDispositionTotalCorrection,
 } from '@/api-queries/promotions';
 import { EligiblePromotionsList } from '@/modules/common/hoc/eligible-promotions';
+import PromotionEvaluationPanel from '../../promotion-evaluation-panel';
 import { Separator } from '@/components/ui/separator';
-import { getAutomaticDiscountAmount, toManualDiscountPayload } from '@/lib/manual-discount';
+import { toManualDiscountPayload } from '@/lib/manual-discount';
 
 interface PaymentScreenProps {
     cartTotal: number;
@@ -937,6 +941,16 @@ interface PaymentScreenProps {
     // present it replaces the on-screen evaluation so the cashier confirms the sale against
     // the server's current numbers.
     promotionRefreshEvaluation?: { evaluation: EvaluatePromotionData; nonce: number };
+
+    // Source-of-truth evaluation owned by the cart parent. When supplied, the payment screen
+    // does not evaluate again: the cart summary, this screen and checkout all use this exact
+    // result, so the displayed amounts cannot disagree.
+    promotionEvaluation?: EvaluatePromotionData | null;
+    promotionSelection?: PromotionSelection;
+    promotionRewardLines?: EvaluatePromotionRewardItem[];
+    isPromotionPricingPending?: boolean;
+    onPromotionSelectionChange?: (selection: PromotionSelection) => void;
+    onPromotionRefresh?: () => void;
 }
 
 interface PaymentEntryState {
@@ -967,6 +981,12 @@ export default function PaymentScreen({
     evaluationEnabled = true,
     promotionRefreshToken = 0,
     promotionRefreshEvaluation,
+    promotionEvaluation: parentEvaluation,
+    promotionSelection: parentSelection,
+    promotionRewardLines: parentRewardLines,
+    isPromotionPricingPending: parentEvaluationPending,
+    onPromotionSelectionChange,
+    onPromotionRefresh,
 }: PaymentScreenProps) {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
@@ -998,7 +1018,9 @@ export default function PaymentScreen({
 
     // Result of the server-side promotion evaluation for the whole cart. When present it is
     // the source of truth for the promotion discount and the free-item offers.
-    const [evaluateData, setEvaluateData] = useState<EvaluatePromotionData | null>(null);
+    const [evaluateData, setEvaluateData] = useState<EvaluatePromotionData | null>(parentEvaluation ?? null);
+    // True when the cart parent owns the evaluation; in that case this screen only mirrors it.
+    const usesParentEvaluation = parentEvaluation !== undefined;
     // Local refresh counter: bumped when the cashier removes the promotion so the
     // evaluation re-runs (keeping eligible volume discounts) even though the basket itself
     // is unchanged.
@@ -1020,8 +1042,16 @@ export default function PaymentScreen({
         setRewardState({ compositionKey: '', lines: [] });
     }, []);
 
+    // Mirror the cart's evaluation into this screen. Both screens and checkout then read the
+    // identical object instead of each running its own evaluation.
+    useEffect(() => {
+        if (!usesParentEvaluation) return;
+        setEvaluateData(parentEvaluation ?? null);
+        if (parentEvaluation?.skippedLines) setSkippedLines(parentEvaluation.skippedLines);
+    }, [parentEvaluation, usesParentEvaluation]);
+
     const promotionDiscount = useMemo(() => {
-        if (evaluateData) return Number(evaluateData.totalDiscount) || 0;
+        if (evaluateData) return getEvaluationTotalDiscount(evaluateData);
         return Number(appliedPromotionDiscount) || 0;
     }, [evaluateData, appliedPromotionDiscount]);
 
@@ -1046,52 +1076,28 @@ export default function PaymentScreen({
         [evaluateData, appliedPromotion],
     );
 
-    // The promotion-evaluate endpoint prices each line from its normal pricing type and is
-    // never told which lines are near-expiry (NST) allocations, so it echoes their ORIGINAL
-    // unit price. A discounted-stock line must always be charged at its allocation's
-    // discountedUnitPrice, which the cart already holds in `lineTotal`. This is the sum of
-    // (discounted lineTotal - evaluated lineTotal) across NST lines and is added to the
-    // evaluated total. It is 0 when the server already priced those lines correctly.
-    const nstEvalCorrection = useMemo(() => {
-        if (!evaluateData?.lines?.length) return 0;
-        const lineByKey = new Map(evaluateData.lines.map((line) => [line.lineKey, line]));
-        return cartItems.reduce((sum, item, index) => {
-            if (!item.stockDispositionId) return sum;
-            const line = lineByKey.get(`line-${index + 1}`);
-            if (!line || typeof line.lineTotal !== 'number') return sum;
-            return sum + ((item.lineTotal || 0) - line.lineTotal);
-        }, 0);
-    }, [evaluateData, cartItems]);
-
-    const evaluatedBasketTotal = useMemo(() => {
-        const value = (evaluateData as (EvaluatePromotionData & { basketTotal?: number }) | null)?.basketTotal;
-        return typeof value === 'number' ? value : undefined;
-    }, [evaluateData]);
-
     const totalAppliedDiscount = useMemo(() => {
         const loyaltyDiscountAmount = getLoyaltyDiscount(loyaltyPointRes);
         const couponVoucherSum = appliedDiscounts.reduce((sum, d) => sum + d.value, 0);
         return manualDiscount + couponVoucherSum + loyaltyDiscountAmount + promotionDiscount;
     }, [manualDiscount, appliedDiscounts, loyaltyPointRes, promotionDiscount]);
 
+    const nstSaleCorrection = useMemo(
+        () => getStockDispositionTotalCorrection(evaluateData, cartItems),
+        [evaluateData, cartItems],
+    );
+
     const netAmountToPay = useMemo(() => {
         // When the server has evaluated the basket, the payable base is its computed total
         // (sum of the evaluated lineTotals), corrected so every discounted-stock line is
-        // charged at its discounted price. Payment-level discounts are then applied on top.
-        if (evaluateData && typeof evaluateData.total === 'number') {
+        // charged at its allocation price. Payment-level discounts are then applied on top.
+        if (evaluateData) {
             const couponVoucherSum = appliedDiscounts.reduce((sum, d) => sum + d.value, 0);
             const loyaltyDiscountAmount = getLoyaltyDiscount(loyaltyPointRes);
-            // Use totalAfterDiscounts which already includes manual discount and promotion discounts
-            // Then subtract payment-level discounts (coupons, loyalty) on top
-            const evaluatedAfterDiscounts =
-                typeof evaluatedBasketTotal === 'number'
-                    ? evaluatedBasketTotal
-                    : typeof evaluateData.totalAfterDiscounts === 'number'
-                      ? evaluateData.totalAfterDiscounts
-                      : evaluateData.total;
-            // totalAfterDiscounts already includes line-level manual discounts and the
-            // promotion result. The payment-screen manual discount is header-level and is
-            // not part of the evaluate request, so subtract it here as well.
+            // The backend's payable total (basketTotal / totalAfterDiscounts) already includes
+            // line-level manual discounts and promotions. Only payment-level discounts that are
+            // not part of evaluate are subtracted here.
+            const evaluatedAfterDiscounts = getEvaluationSaleTotal(evaluateData) + nstSaleCorrection;
             return Math.max(
                 0,
                 evaluatedAfterDiscounts - couponVoucherSum - loyaltyDiscountAmount - Number(manualDiscount || 0),
@@ -1100,8 +1106,7 @@ export default function PaymentScreen({
         return Math.max(0, cartTotal - totalAppliedDiscount);
     }, [
         evaluateData,
-        evaluatedBasketTotal,
-        nstEvalCorrection,
+        nstSaleCorrection,
         cartTotal,
         totalAppliedDiscount,
         appliedDiscounts,
@@ -1358,7 +1363,11 @@ export default function PaymentScreen({
         compositionKey: string;
         lines: EvaluatePromotionRewardItem[];
     }>({ compositionKey: '', lines: [] });
-    const rewardLines = rewardState.compositionKey === evaluateCompositionKey ? rewardState.lines : [];
+    const rewardLines = usesParentEvaluation
+        ? (parentRewardLines ?? [])
+        : rewardState.compositionKey === evaluateCompositionKey
+          ? rewardState.lines
+          : [];
     // Latest composition key, readable from callbacks/effects without making them re-run when
     // the basket changes (a 409 refresh must only be adopted once per server evaluation).
     const evaluateCompositionKeyRef = useRef(evaluateCompositionKey);
@@ -1379,7 +1388,7 @@ export default function PaymentScreen({
     const evaluateItems = useMemo(
         () => [
             ...(cartItems?.map((item, index) => ({
-                lineKey: `line-${index + 1}`,
+                lineKey: item.lineKey || `line-${index + 1}`,
                 companyStockDetailId: item.id,
                 quantity: item.quantity,
                 ...(item.companyStockPricingId || item.selectedPricing?.id
@@ -1394,7 +1403,6 @@ export default function PaymentScreen({
                           stockDispositionVersion: item.stockDispositionVersion,
                       }
                     : {}),
-                discount: getAutomaticDiscountAmount(item, (item.unitPrice || 0) * item.quantity),
                 ...toManualDiscountPayload(item),
             })) ?? []),
             ...rewardLines.map((reward, index) =>
@@ -1404,14 +1412,14 @@ export default function PaymentScreen({
         [cartItems, rewardLines],
     );
 
-    // The rule selection the cashier confirmed. The POS has no per-rule picker yet, so the
-    // engine chooses the rules (AUTO) and nothing is explicitly selected or excluded. The
-    // exact same object is sent to the evaluate call and echoed on create so the backend
-    // prices and validates against the same rule set.
-    const promotionSelection = useMemo<PromotionSelection>(
+    // The rule selection confirmed by the cashier. When the cart parent owns the evaluation,
+    // its selection is authoritative and is echoed on create so the backend validates against
+    // the exact same rule set it priced with.
+    const defaultPromotionSelection = useMemo<PromotionSelection>(
         () => ({ mode: 'AUTO', selectedRuleKeys: [], excludedRuleKeys: [] }),
         [],
     );
+    const promotionSelection = parentSelection ?? defaultPromotionSelection;
 
     const evaluateItemsKey = useMemo(
         () =>
@@ -1426,8 +1434,9 @@ export default function PaymentScreen({
     );
     // True while the displayed evaluation does not match the live basket, i.e. a fresh request
     // is still in flight. With no payable lines there is nothing to confirm, so it is false.
-    const isPromotionPricingPending =
-        evaluationEnabled && isOnline && evaluateItems.length > 0 && settledEvaluationKey !== evaluateItemsKey;
+    const isPromotionPricingPending = usesParentEvaluation
+        ? Boolean(parentEvaluationPending)
+        : evaluationEnabled && isOnline && evaluateItems.length > 0 && settledEvaluationKey !== evaluateItemsKey;
     const loyaltyCardNumber = loyaltyPointRes?.loyaltyCardNumber || '';
 
     // Discounted-stock (NST) lines are already priced by their allocation and must never be
@@ -1481,6 +1490,9 @@ export default function PaymentScreen({
     }, [promotionRefreshEvaluation]);
 
     useEffect(() => {
+        // The cart parent owns evaluation for the cash-sale flow; this screen must not run a
+        // second evaluation that could price the same basket differently.
+        if (usesParentEvaluation) return;
         // The sale has already been submitted: keep the last evaluation as is and do not
         // call the evaluate API again (the cart is still populated until the invoice closes).
         if (!evaluationEnabled) return;
@@ -1549,6 +1561,7 @@ export default function PaymentScreen({
         promotionRefreshToken,
         evaluationRefreshNonce,
         promotionSelection,
+        usesParentEvaluation,
     ]);
 
     const handleRemoveApplied = useCallback((idToRemove: string) => {
@@ -1969,8 +1982,22 @@ export default function PaymentScreen({
                     {isOnline && (
                         <>
                             <Separator className="my-2" />
-                            <div className="flex min-h-[200px] flex-1 flex-col">
-                                {netAmountToPay !== 0 && cartItems?.length !== 0 && (
+                            <div className="flex min-h-[200px] flex-1 flex-col gap-3">
+                                {/* Backend-driven offers panel: candidates, applied rules,
+                                    free-item offers and ineligible reasons come from evaluate. */}
+                                {usesParentEvaluation && evaluateData && onPromotionSelectionChange ? (
+                                    <PromotionEvaluationPanel
+                                        evaluation={evaluateData}
+                                        selection={promotionSelection}
+                                        onSelectionChange={onPromotionSelectionChange}
+                                        onRefresh={onPromotionRefresh}
+                                        currencySymbol={currencySymbol}
+                                        disabled={isPromotionPricingPending || isEvaluatePromotionPending}
+                                    />
+                                ) : null}
+                                {/* The parent-driven backend panel replaces the legacy list for
+                                    cash sales; other callers without a parent still use it. */}
+                                {!usesParentEvaluation && netAmountToPay !== 0 && cartItems?.length !== 0 && (
                                     <EligiblePromotionsList
                                         onApplyPromotion={handleApplyPromotion}
                                         cartItems={promotionEligibleCartItems.map((item) => ({

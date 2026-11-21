@@ -50,7 +50,7 @@ const SubCategoryForm = ({ open, editData, onClose }: SubCategoryFormProps) => {
         defaultValues: {
             name: editData?.name || '',
             code: editData?.code || '',
-            taxRateId: editData?.taxId || '',
+            taxId: editData?.taxId || '',
             categoryId: editData?.categoryId || '',
             description: editData?.description || '',
             ...(editData ? { id: editData.id } : { timezone: moment.tz.guess(), companyId, domainId }),
@@ -191,7 +191,7 @@ const SubCategoryForm = ({ open, editData, onClose }: SubCategoryFormProps) => {
                                 <div className="flex-1">
                                     <FormField
                                         control={control}
-                                        name="taxRateId"
+                                        name="taxId"
                                         render={({ field }) => (
                                             <FormItem className="flex-grow">
                                                 <FormControl>
@@ -199,7 +199,7 @@ const SubCategoryForm = ({ open, editData, onClose }: SubCategoryFormProps) => {
                                                         <SelectPopover
                                                             title="Tax Rate"
                                                             options={taxRates?.map((data) => ({
-                                                                label: `${data?.description} (${data?.taxRateId})`,
+                                                                label: `${data?.description} (${data?.taxRatePercent}%)`,
                                                                 value: data?.id,
                                                             }))}
                                                             selectedValue={field.value}

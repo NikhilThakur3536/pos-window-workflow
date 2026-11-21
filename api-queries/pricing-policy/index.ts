@@ -195,6 +195,8 @@ export const useDeletePricingPolicy = () => {
 
 // Resolve
 export interface PricingMatrixResolveItem {
+    // Same client-generated line identity used by /promotions/evaluate and checkout.
+    lineKey?: string;
     companyStockDetailId: string;
     companyStockPricingId?: string;
     companyStockPricingTypeId?: string;
@@ -207,6 +209,8 @@ export interface PricingMatrixResolveItem {
     discountPercentage?: number;
     isDiscountOverride?: boolean;
     isPriceOverride?: boolean;
+    stockDispositionId?: string;
+    stockDispositionVersion?: number;
     originalUnitPrice?: number;
     salesOrderItemId?: string;
     description?: string;
@@ -253,6 +257,7 @@ export interface PricingMatrixResolvedRule {
 }
 
 export interface PricingMatrixResolveItemResult {
+    lineKey?: string;
     companyStockDetailId: string;
     companyStockPricingId?: string;
     pricingLevelId?: string;

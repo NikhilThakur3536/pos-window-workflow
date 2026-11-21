@@ -100,6 +100,7 @@ export const useGetCompanyById = (id: string) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.companies), id],
         queryFn: async () => await getCompanyById(id),
+        enabled: !!id,
     });
 };
 

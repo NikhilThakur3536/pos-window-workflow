@@ -765,7 +765,7 @@ const LoginPage: NextPageWithLayout = () => {
         defaultValues: {
             // email: domainId ? 'onetouchuser1@gmail.com' : 'jon@yopmail.com',
             staffNumber: undefined,
-            password: 'SecurePass@123',
+            password: '',
             domainId: domainId || '',
             ...(process.env.NEXT_PUBLIC_APP_TYPE ? { deviceType: process.env.NEXT_PUBLIC_APP_TYPE } : {}),
         },

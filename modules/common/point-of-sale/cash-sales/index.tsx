@@ -60,15 +60,27 @@ import LoyaltyCustomerSelection from '../../hoc/loyalty-customer-selection';
 import {
     AppliedPromotionDetails,
     EvaluatePromotionData,
+    EvaluatePromotionResponse,
     useEvaluatePromotion,
-    EvaluatePromotionFreeItemOffer,
     EvaluatePromotionRewardItem,
     buildClientPromotion,
     isPromotionMismatchError,
     getPromotionMismatchEvaluation,
     PromotionSelection,
+    collectPromotionRewardItems,
+    mergePromotionRewardItems,
+    toEvaluateRewardItem,
+    getLineUnitPrice,
+    getLineSubtotal,
+    getLinePromotionDiscount,
+    getLineManualDiscount,
+    getLineTotalAfterDiscounts,
+    getEvaluationSubtotal,
+    getEvaluationTotalDiscount,
+    getEvaluationSaleTotal,
+    getStockDispositionTotalCorrection,
+    getPromotionRuleKey,
 } from '@/api-queries/promotions';
-import { getApplicableDiscount } from '@/api-queries/quantity-wise-discount';
 import {
     getStockDispositionById,
     isSellableNST,
@@ -168,6 +180,10 @@ const getCartLineStock = (item: CashSaleCartItem) =>
 // line keeps one complete scan breakdown. Repeated scans of the same barcode merge.
 const buildScanLineKey = (productId: string, packageScan?: PackageScan) =>
     packageScan ? `${productId}::scan::${packageScan.barcode}` : `${productId}::manual`;
+
+// The same identity is used for /promotions/evaluate, pricingMatrix/resolve and checkout.
+// Cart lines with a scan key keep it; all other lines fall back to a position-based key.
+const getCartEvaluateLineKey = (item: CashSaleCartItem, index: number) => item.lineKey || `line-${index + 1}`;
 
 const lineMatches = (item: CashSaleCartItem, itemId: string, serialNumber?: string, lineKey?: string) => {
     if (lineKey) return item.lineKey === lineKey;
@@ -461,7 +477,37 @@ export default function POSScreen() {
     const [promotionRefreshEvaluation, setPromotionRefreshEvaluation] = useState<
         { evaluation: EvaluatePromotionData; nonce: number } | undefined
     >();
-    const { mutate: evaluatePromotion, isPending: isEvaluatingPromotion } = useEvaluatePromotion();
+    const { mutate: evaluatePromotion } = useEvaluatePromotion();
+
+    // ---------------------------------------------------------------------------
+    // Server-authoritative cart pricing.
+    //
+    // /promotions/evaluate is the ONLY source of line and cart totals. It runs in the
+    // parent (not only on the payment screen) so the cart summary, the payment screen and
+    // checkout all read the same evaluation. The FE never computes an automatic / promotion
+    // discount; it only forwards the cashier's manual line discounts and the rule selection.
+    // ---------------------------------------------------------------------------
+    const [cartEvaluation, setCartEvaluation] = useState<EvaluatePromotionData | null>(null);
+    // Key of the request whose result is currently displayed. Checkout blocks while a newer
+    // basket is still being priced so a stale total can never be confirmed.
+    const [settledCartEvaluationKey, setSettledCartEvaluationKey] = useState<string | null>(null);
+    const [cartRewardLines, setCartRewardLines] = useState<EvaluatePromotionRewardItem[]>([]);
+    const [evaluationRefreshNonce, setEvaluationRefreshNonce] = useState(0);
+    const cartEvaluateRequestIdRef = useRef(0);
+    // Current key is kept in a ref so a response arriving during the next debounce window
+    // cannot overwrite the display with numbers for a basket the cashier already changed.
+    const cartEvaluateKeyRef = useRef<string>('');
+    // AUTO lets the backend pick rules. Selecting/removing an offer switches to MANUAL and
+    // sends the exact selected/excluded rule keys back on both evaluate and checkout.
+    const [promotionSelection, setPromotionSelection] = useState<PromotionSelection>({
+        mode: 'AUTO',
+        selectedRuleKeys: [],
+        excludedRuleKeys: [],
+    });
+    // Per-line pricing-matrix results, used to show WHICH line needs a discount override.
+    const [discountOverrideLines, setDiscountOverrideLines] = useState<
+        Array<{ lineKey: string; description?: string; maxDiscountPercent?: number }>
+    >([]);
 
     // ----------------- Modals End -----------------
 
@@ -542,14 +588,219 @@ export default function POSScreen() {
         }
     }, [showQuickAddDialog]);
 
+    // Local fallback only — used while an evaluation is in flight, offline, or when the
+    // basket is empty. It is never sent to the backend as an authoritative total.
     const calculateTotals = useCallback(() => {
         const subTotal = cartItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
-        const totalDiscount = cartItems.reduce((sum, item) => sum + item.discount, 0);
-        const total = cartItems.reduce((sum, item) => sum + item.lineTotal, 0);
+        const totalDiscount = cartItems.reduce((sum, item) => sum + (item.discount || 0), 0);
+        const total = cartItems.reduce((sum, item) => sum + (item.lineTotal || 0), 0);
         return { subTotal, totalDiscount, total };
     }, [cartItems]);
 
     const { subTotal, totalDiscount, total } = useMemo(() => calculateTotals(), [calculateTotals]);
+
+    // The evaluate request always identifies lines with a stable key so the returned lines
+    // can be matched back to cart rows. Only the cashier's manual line discounts are sent —
+    // never a computed `discount`, and never an FE-computed line total.
+    const cartEvaluateItems = useMemo(
+        () => [
+            ...(cartItems?.map((item, index) => ({
+                lineKey: getCartEvaluateLineKey(item, index),
+                companyStockDetailId: item.id,
+                quantity: item.quantity,
+                ...(item.companyStockPricingId || item.selectedPricing?.id
+                    ? { companyStockPricingId: item.companyStockPricingId || item.selectedPricing?.id }
+                    : {}),
+                ...(item.selectedPricing?.companyStockPricingTypeId
+                    ? { companyStockPricingTypeId: item.selectedPricing.companyStockPricingTypeId }
+                    : {}),
+                ...(item.stockDispositionId
+                    ? {
+                          stockDispositionId: item.stockDispositionId,
+                          stockDispositionVersion: item.stockDispositionVersion,
+                      }
+                    : {}),
+                ...toManualDiscountPayload(item),
+            })) ?? []),
+            ...cartRewardLines.map((reward, index) => toEvaluateRewardItem(reward, `line-free-${index + 1}`)),
+        ],
+        [cartItems, cartRewardLines],
+    );
+
+    // Paid-line inputs only (no reward lines). Whenever any of these changes, previously
+    // derived free lines may no longer be valid, so they are dropped before re-evaluating.
+    const cartPricingInputKey = useMemo(
+        () =>
+            JSON.stringify({
+                items:
+                    cartItems?.map((item, index) => ({
+                        lineKey: getCartEvaluateLineKey(item, index),
+                        id: item.id,
+                        quantity: item.quantity,
+                        companyStockPricingId: item.companyStockPricingId || item.selectedPricing?.id,
+                        companyStockPricingTypeId: item.selectedPricing?.companyStockPricingTypeId,
+                        stockDispositionId: item.stockDispositionId,
+                        stockDispositionVersion: item.stockDispositionVersion,
+                        ...toManualDiscountPayload(item),
+                    })) ?? [],
+                unitPrices: cartItems?.map((item) => item.unitPrice) ?? [],
+                selection: promotionSelection,
+                companyDebtorId: selectedDebtor?.id,
+                customerId: loyaltyCustomer?.id,
+                nonce: evaluationRefreshNonce,
+            }),
+        [cartItems, promotionSelection, selectedDebtor?.id, loyaltyCustomer?.id, evaluationRefreshNonce],
+    );
+
+    useEffect(() => {
+        setCartRewardLines([]);
+    }, [cartPricingInputKey]);
+
+    const cartEvaluateKey = useMemo(
+        () =>
+            JSON.stringify({
+                inputs: cartPricingInputKey,
+                // Reward lines are part of the request, so a change here needs a fresh result
+                // too, but they must not feed back into the reward-clearing key above.
+                rewardLines: cartRewardLines,
+            }),
+        [cartPricingInputKey, cartRewardLines],
+    );
+    useEffect(() => {
+        cartEvaluateKeyRef.current = cartEvaluateKey;
+    }, [cartEvaluateKey]);
+    const isCartEvaluationPending =
+        isOnline && !isSaleSubmitted && cartEvaluateItems.length > 0 && settledCartEvaluationKey !== cartEvaluateKey;
+
+    // Debounced evaluation on every cart change: add/remove, quantity, manual discount,
+    // promotion selection, or a forced refresh after a 409.
+    useEffect(() => {
+        if (!isOnline || isSaleSubmitted || cartEvaluateItems.length === 0) {
+            setCartEvaluation(null);
+            setSettledCartEvaluationKey(null);
+            setCartRewardLines([]);
+            return;
+        }
+        const key = cartEvaluateKey;
+        const timer = setTimeout(() => {
+            const requestId = ++cartEvaluateRequestIdRef.current;
+            void evaluatePromotion(
+                {
+                    transactionType: 'POS',
+                    ...(selectedDebtor?.id ? { companyDebtorId: selectedDebtor.id } : {}),
+                    ...(loyaltyCustomer?.id ? { customerId: loyaltyCustomer.id } : {}),
+                    items: cartEvaluateItems,
+                    promotionSelection,
+                },
+                {
+                    onSuccess: (data: EvaluatePromotionResponse) => {
+                        if (
+                            isSaleSubmitted ||
+                            requestId !== cartEvaluateRequestIdRef.current ||
+                            key !== cartEvaluateKeyRef.current
+                        )
+                            return;
+                        const result: EvaluatePromotionData | null = data?.data ?? null;
+                        setCartEvaluation(result);
+                        setSettledCartEvaluationKey(key);
+                        const derived = collectPromotionRewardItems(result?.freeItemOffers);
+                        setCartRewardLines((prev) => {
+                            const merged = mergePromotionRewardItems(prev, derived);
+                            return merged === prev ? prev : merged;
+                        });
+                    },
+                    onError: () => {
+                        // Do not mark the stale result as settled: checkout must stay blocked
+                        // until the live basket has been priced successfully.
+                        if (requestId !== cartEvaluateRequestIdRef.current || key !== cartEvaluateKeyRef.current)
+                            return;
+                        toast.error('Could not confirm promotion pricing. Please try again.');
+                    },
+                },
+            ).catch(() => {
+                // The hook already invokes onError; swallow the rethrow to avoid an unhandled
+                // promise rejection.
+            });
+        }, 300);
+        return () => clearTimeout(timer);
+    }, [
+        cartEvaluateKey,
+        cartEvaluateItems,
+        promotionSelection,
+        isOnline,
+        isSaleSubmitted,
+        selectedDebtor?.id,
+        loyaltyCustomer?.id,
+        evaluatePromotion,
+    ]);
+
+    // A 409 PROMOTION_MISMATCH carries the backend's fresh evaluation. Adopt it as the
+    // authoritative result and refresh so both the cart and payment screen show it.
+    useEffect(() => {
+        if (!promotionRefreshEvaluation) return;
+        // Keep the cashier's selection: the server priced this basket with that selection,
+        // so the confirmation must use the same rules.
+        setCartEvaluation(promotionRefreshEvaluation.evaluation);
+        setEvaluationRefreshNonce((nonce) => nonce + 1);
+    }, [promotionRefreshEvaluation]);
+
+    // Display values: the backend evaluation wins; local values are only a transient fallback.
+    const displaySubTotal = cartEvaluation ? getEvaluationSubtotal(cartEvaluation) : subTotal;
+    const displayDiscount = cartEvaluation ? getEvaluationTotalDiscount(cartEvaluation) : totalDiscount;
+    // Reconcile the evaluated payable total with any discounted-stock allocation price the
+    // cart already holds. Zero for a normal basket (and when the backend priced it itself).
+    const nstDisplayCorrection = useMemo(
+        () => getStockDispositionTotalCorrection(cartEvaluation, cartItems, getCartEvaluateLineKey),
+        [cartEvaluation, cartItems],
+    );
+    const displayTotal = cartEvaluation ? getEvaluationSaleTotal(cartEvaluation) + nstDisplayCorrection : total;
+
+    // One view per cart row, read from the matching evaluated line. Discounted-stock (NST)
+    // lines keep the cart's allocation price; the shared total correction reconciles it with
+    // whatever price evaluate echoed for the allocation.
+    type CartLineView = {
+        unitPrice: number;
+        lineSubtotal: number;
+        promotionDiscount: number;
+        promotionName: string;
+        manualDiscount: number;
+        discountPercentage: number;
+        lineTotal: number;
+    };
+    const cartLineViews = useMemo(() => {
+        const lines = new Map((cartEvaluation?.lines ?? []).map((line) => [line.lineKey, line]));
+        return new Map<CashSaleCartItem, CartLineView>(
+            cartItems.map((item, index) => {
+                const line = lines.get(getCartEvaluateLineKey(item, index));
+                if (item.stockDispositionId || !line) {
+                    return [
+                        item,
+                        {
+                            unitPrice: item.unitPrice || 0,
+                            lineSubtotal: (item.unitPrice || 0) * item.quantity,
+                            promotionDiscount: 0,
+                            promotionName: '',
+                            manualDiscount: getManualDiscountAmount(item, (item.unitPrice || 0) * item.quantity),
+                            discountPercentage: item.discountPercentage ?? 0,
+                            lineTotal: item.lineTotal || 0,
+                        },
+                    ];
+                }
+                return [
+                    item,
+                    {
+                        unitPrice: getLineUnitPrice(line),
+                        lineSubtotal: getLineSubtotal(line),
+                        promotionDiscount: getLinePromotionDiscount(line),
+                        promotionName: line.promotionName || '',
+                        manualDiscount: getLineManualDiscount(line),
+                        discountPercentage: line.discountPercentage ?? item.discountPercentage ?? 0,
+                        lineTotal: getLineTotalAfterDiscounts(line),
+                    },
+                ];
+            }),
+        );
+    }, [cartItems, cartEvaluation]);
 
     // const handleSelectProductForForm = useCallback(
     //     (product: StockDetails | null, companyStockPrice: CartItemPricingType | null) => {
@@ -972,38 +1223,9 @@ export default function POSScreen() {
 
         const quantityToAdd = Math.max(1, formQuantity);
 
-        const existingItem = cartItems.find(
-            (item) => item.id === formProduct.id && !item.selectedSerialNumber && !item.packageScan,
-        );
-
-        const totalQuantity = existingItem ? existingItem.quantity + quantityToAdd : quantityToAdd;
-
-        let discountAmount = 0;
+        // Quantity-wise / automatic discounts are priced only by /promotions/evaluate. The FE
+        // stores just the cashier's manual discount and never computes a promotion amount.
         const manualDiscountPercent = Math.max(0, Number(formDiscount) || 0);
-
-        if (!isCompanyDebtor && isOnline) {
-            try {
-                setIsLoading(true);
-
-                const result = await getApplicableDiscount({
-                    isApplicableForCashSale: true,
-                    companyStockDetailId: formProduct.id,
-                    quantity: totalQuantity,
-                });
-
-                const quantityWiseDiscountPercent = result?.data?.discountPercent || 0;
-                const baseAmount = formPrice.priceInclusive * totalQuantity;
-                discountAmount = baseAmount * (quantityWiseDiscountPercent / 100);
-
-                if (discountAmount > 0) {
-                    toast.success(
-                        `A discount of ${currencySymbol} ${discountAmount.toFixed(2)} has been applied to ${formProduct.description}.`,
-                    );
-                }
-            } finally {
-                setIsLoading(false);
-            }
-        }
 
         setCartItems((prevItems) => {
             const existingItemIndex = prevItems.findIndex(
@@ -1040,11 +1262,9 @@ export default function POSScreen() {
                     : nextManual.mode === 'PERCENT'
                       ? (baseAmount * nextManual.percentage) / 100
                       : clampDiscount(nextManual.amount, 0, baseAmount);
-                // Automatic (quantity-wise) and manual discounts are applied separately;
-                // the legacy discount field carries their combined line total.
-                const finalDiscount = existingItem.stockDispositionId
-                    ? 0
-                    : Math.min(baseAmount, (discountAmount || 0) + manualAmount);
+                // Only the cashier's manual discount is stored locally; the backend adds the
+                // promotion result when it evaluates this line.
+                const finalDiscount = existingItem.stockDispositionId ? 0 : Math.min(baseAmount, manualAmount);
 
                 updatedItems[existingItemIndex] = {
                     ...existingItem,
@@ -1075,9 +1295,8 @@ export default function POSScreen() {
             const baseAmount = unitPrice * quantityToAdd;
             const manualPercent = clampDiscount(manualDiscountPercent, 0, 100);
             const manualAmount = (baseAmount * manualPercent) / 100;
-            // Automatic quantity discount and the cashier's manual discount stack; the
-            // manual part is also recorded separately for the backend.
-            const finalDiscount = Math.min(baseAmount, (discountAmount || 0) + manualAmount);
+            // No FE-computed automatic discount: /promotions/evaluate supplies the total.
+            const finalDiscount = Math.min(baseAmount, manualAmount);
 
             return [
                 ...prevItems,
@@ -1328,50 +1547,14 @@ export default function POSScreen() {
 
             const baseLineAmount = (targetItem.unitPrice || 0) * effectiveQuantity;
             const hasManual = hasManualDiscount(targetItem);
-            // Preserve the automatic (quantity-wise) discount already on the line. It is
-            // recomputed below when online, but it must never be dropped just because the
-            // cashier also entered a manual discount.
-            let automaticAmount = targetItem.stockDispositionId
-                ? 0
-                : getAutomaticDiscountAmount(targetItem, (targetItem.unitPrice || 0) * targetItem.quantity);
-            let manualAmount = targetItem.stockDispositionId
+            // Only the cashier's manual discount is tracked locally. A quantity change alone
+            // triggers a fresh /promotions/evaluate, which prices any promotion discount.
+            const manualAmount = targetItem.stockDispositionId
                 ? 0
                 : hasManual
                   ? getManualDiscountAmount(targetItem, baseLineAmount)
                   : 0;
-            let discountAmount = targetItem.stockDispositionId
-                ? 0
-                : Math.min(baseLineAmount, automaticAmount + manualAmount);
-
-            if (!isCompanyDebtor && isOnline && !targetItem.stockDispositionId) {
-                try {
-                    setIsLoading(true);
-
-                    const result = await getApplicableDiscount({
-                        isApplicableForCashSale: true,
-                        companyStockDetailId: targetItem.id,
-                        quantity: newQuantity,
-                    });
-
-                    const discountPercent = result?.data?.discountPercent || 0;
-
-                    const baseAmount = (targetItem.unitPrice || 0) * newQuantity;
-
-                    // Refresh the automatic quantity-wise discount for the new quantity and
-                    // keep the cashier's manual discount stacked on top of it.
-                    automaticAmount = baseAmount * (discountPercent / 100);
-                    manualAmount = hasManual ? getManualDiscountAmount(targetItem, baseAmount) : 0;
-                    discountAmount = Math.min(baseAmount, automaticAmount + manualAmount);
-
-                    if (discountAmount) {
-                        toast.success(
-                            `A discount of ${currencySymbol} ${discountAmount.toFixed(2)} has been applied to ${targetItem.description}.`,
-                        );
-                    }
-                } finally {
-                    setIsLoading(false);
-                }
-            }
+            const discountAmount = targetItem.stockDispositionId ? 0 : Math.min(baseLineAmount, manualAmount);
 
             setCartItems(
                 (prevItems) =>
@@ -1449,66 +1632,134 @@ export default function POSScreen() {
         return Math.abs((item.unitPrice || 0) - basePrice) > 0.001;
     }, []);
 
-    // Resolve is only needed when the cart actually carries a discount or a
-    // changed/overridden price. A plain cart on the backend price with zero
-    // discount can skip it (checkout still re-checks as a safety net).
+    // Resolve is needed when the cart carries a discount or a changed price. The evaluated
+    // total discount (backend) replaces the old FE `item.discount` heuristic.
     const hasPricingOverride = useMemo(() => {
-        const hasDocumentDiscount = Number(appliedPromotionDiscount || 0) > 0;
-        const hasLineOverride = cartItems.some((item) => isItemDiscounted(item) || isItemPriceOverridden(item));
+        const evaluatedDiscount = cartEvaluation ? getEvaluationTotalDiscount(cartEvaluation) : 0;
+        const hasDocumentDiscount = evaluatedDiscount > 0 || Number(appliedPromotionDiscount || 0) > 0;
+        const hasLineOverride = cartItems.some(
+            (item) =>
+                isItemDiscounted(item) ||
+                isItemPriceOverridden(item) ||
+                (item.manualDiscountAmount || 0) > 0 ||
+                (item.discountPercentage || 0) > 0,
+        );
         return hasDocumentDiscount || hasLineOverride;
-    }, [cartItems, appliedPromotionDiscount, isItemDiscounted, isItemPriceOverridden]);
+    }, [cartItems, cartEvaluation, appliedPromotionDiscount, isItemDiscounted, isItemPriceOverridden]);
+
+    // Same item list evaluate/checkout price: paid cart lines plus the free reward lines,
+    // all carrying the identical lineKey so the resolve response can be matched precisely.
+    const pricingResolveItems = useMemo(
+        () => [
+            ...cartItems.map((item, index) => ({
+                lineKey: getCartEvaluateLineKey(item, index),
+                companyStockDetailId: item.id,
+                ...(item.companyStockPricingId || item.selectedPricing?.id
+                    ? { companyStockPricingId: item.companyStockPricingId || item.selectedPricing?.id }
+                    : {}),
+                ...(item.selectedPricing?.companyStockPricingTypeId
+                    ? { companyStockPricingTypeId: item.selectedPricing.companyStockPricingTypeId }
+                    : {}),
+                quantity: item.quantity,
+                unitPrice: item.unitPrice,
+                ...(item.description ? { description: item.description } : {}),
+                ...toManualDiscountPayload(item),
+                ...(item.selectedPricing?.priceInclusive != null
+                    ? { originalUnitPrice: item.selectedPricing.priceInclusive }
+                    : {}),
+                isDiscountOverride: isItemDiscounted(item),
+                isPriceOverride: isItemPriceOverridden(item),
+                ...(item.stockDispositionId
+                    ? {
+                          stockDispositionId: item.stockDispositionId,
+                          stockDispositionVersion: item.stockDispositionVersion,
+                      }
+                    : {}),
+                ...(item.packageScan ? { packageScan: item.packageScan } : {}),
+            })),
+            ...cartRewardLines.map((reward, index) => ({
+                lineKey: `line-free-${index + 1}`,
+                companyStockDetailId: reward.companyStockDetailId,
+                ...(reward.companyStockPricingId ? { companyStockPricingId: reward.companyStockPricingId } : {}),
+                ...(reward.companyStockPricingTypeId
+                    ? { companyStockPricingTypeId: reward.companyStockPricingTypeId }
+                    : {}),
+                ...(reward.description ? { description: reward.description } : {}),
+                quantity: 0,
+                freeQuantity: reward.freeQuantity,
+                isFree: true,
+                unitPrice: reward.unitPrice || 0,
+            })),
+        ],
+        [cartItems, cartRewardLines, isItemDiscounted, isItemPriceOverridden],
+    );
 
     const checkPricingOverride = useCallback(
         async (documentDiscount = 0) => {
-            const docDiscount = Number(documentDiscount || 0) + Number(appliedPromotionDiscount || 0);
-            const hasLineOverride = cartItems.some((item) => isItemDiscounted(item) || isItemPriceOverridden(item));
+            const evaluatedDiscount = cartEvaluation ? getEvaluationTotalDiscount(cartEvaluation) : 0;
+            const docDiscount = Number(documentDiscount || 0) + evaluatedDiscount;
+            const hasLineOverride = cartItems.some(
+                (item) =>
+                    isItemDiscounted(item) ||
+                    isItemPriceOverridden(item) ||
+                    (item.manualDiscountAmount || 0) > 0 ||
+                    (item.discountPercentage || 0) > 0,
+            );
             if (!cartItems.length || (!hasLineOverride && docDiscount <= 0)) {
                 hasDiscountOverrideRef.current = false;
                 setHasDiscountOverride(false);
+                setDiscountOverrideLines([]);
                 return false;
             }
             try {
+                // Send the same items as evaluate: lineKey, manual discount fields, no FE-calculated
+                // `discount`. The backend applies the pricing matrix against these exact lines.
                 const response = await pricingMatrixMutation.mutateAsync({
                     transactionType: 'POS',
                     ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
-                    discountAmount: cartItems.reduce((sum, item) => sum + (item.discount || 0), 0) + docDiscount,
-                    items: cartItems.map((item) => ({
-                        companyStockDetailId: item.id,
-                        ...(item.companyStockPricingId || item.selectedPricing?.id
-                            ? { companyStockPricingId: item.companyStockPricingId || item.selectedPricing?.id }
-                            : {}),
-                        ...(item.selectedPricing?.companyStockPricingTypeId
-                            ? { companyStockPricingTypeId: item.selectedPricing.companyStockPricingTypeId }
-                            : {}),
-                        quantity: item.quantity,
-                        unitPrice: item.unitPrice,
-                        discount: getAutomaticDiscountAmount(item, (item.unitPrice || 0) * item.quantity),
-                        ...toManualDiscountPayload(item),
-                        ...(item.selectedPricing?.priceInclusive != null
-                            ? { originalUnitPrice: item.selectedPricing.priceInclusive }
-                            : {}),
-                        isDiscountOverride: isItemDiscounted(item),
-                        isPriceOverride: isItemPriceOverridden(item),
-                        // Keep the exact scan metadata so preview and posting validate
-                        // the same barcode conversion.
-                        ...(item.packageScan ? { packageScan: item.packageScan } : {}),
-                    })),
+                    ...(cartEvaluation ? { promotionApplications: cartEvaluation.applications ?? [] } : {}),
+                    discountAmount: docDiscount,
+                    items: pricingResolveItems,
                 });
                 const required = (response?.requiredActions || []).includes('POS_DISCOUNT_OVERRIDE');
+                const lineResults = response?.items ?? [];
+                const resolveIndexByKey = new Map(
+                    pricingResolveItems.map((item, index) => [item.lineKey, index] as const),
+                );
+                setDiscountOverrideLines(
+                    lineResults
+                        .map((result, index) => ({ result, index }))
+                        .filter(({ result }) => Boolean(result.overrideRequired))
+                        .map(({ result, index }) => {
+                            const matchedIndex = result.lineKey ? resolveIndexByKey.get(result.lineKey) : undefined;
+                            const itemIndex = matchedIndex ?? index;
+                            const resolveItem = pricingResolveItems[itemIndex];
+                            const directMax =
+                                typeof result.maxDiscountPercent === 'number' ? result.maxDiscountPercent : undefined;
+                            return {
+                                lineKey: result.lineKey || resolveItem?.lineKey || `line-${itemIndex + 1}`,
+                                description: result.description || resolveItem?.description,
+                                maxDiscountPercent:
+                                    directMax ?? result.rule?.maxDiscountPercent ?? result.allowedDiscountPercent,
+                            };
+                        }),
+                );
                 hasDiscountOverrideRef.current = required;
                 setHasDiscountOverride(required);
                 return required;
             } catch {
                 hasDiscountOverrideRef.current = false;
                 setHasDiscountOverride(false);
+                setDiscountOverrideLines([]);
                 return false;
             }
         },
         [
             cartItems,
-            appliedPromotionDiscount,
+            cartEvaluation,
             selectedDebtor,
             pricingMatrixMutation,
+            pricingResolveItems,
             isItemDiscounted,
             isItemPriceOverridden,
         ],
@@ -1578,6 +1829,18 @@ export default function POSScreen() {
         setSupervisorDetails(null);
         setAppliedPromotion(null);
         setAppliedPromotionDiscount(0);
+        // Promotion state is per-sale. Invalidate any in-flight evaluation and clear the
+        // selection/evaluation/reward lines so a MANUAL rule choice cannot leak into the
+        // next basket.
+        cartEvaluateRequestIdRef.current += 1;
+        setPromotionRefreshToken(0);
+        setPromotionRefreshEvaluation(undefined);
+        setCartEvaluation(null);
+        setSettledCartEvaluationKey(null);
+        setCartRewardLines([]);
+        setPromotionSelection({ mode: 'AUTO', selectedRuleKeys: [], excludedRuleKeys: [] });
+        setEvaluationRefreshNonce((nonce) => nonce + 1);
+        setDiscountOverrideLines([]);
         setBarcodeSessionActive(false);
         setFastScanMode(false);
         hasDiscountOverrideRef.current = false;
@@ -1695,7 +1958,7 @@ export default function POSScreen() {
             // The evaluate endpoint prices the whole basket server-side. When the payment
             // screen supplied its result, that is the promotion discount that was charged and
             // its free-item offers are the reward lines that must be recorded on the order.
-            const evaluationDiscount = promotionEvaluation ? Number(promotionEvaluation.totalDiscount) || 0 : 0;
+            const evaluationDiscount = promotionEvaluation ? getEvaluationTotalDiscount(promotionEvaluation) : 0;
             const evaluationPromotion = promotionEvaluation?.freeItemOffers?.[0];
             // The payment screen evaluated the basket WITH its free lines, so it hands back
             // the exact reward rows that were priced. Fall back to the evaluation's offers
@@ -1704,12 +1967,11 @@ export default function POSScreen() {
                 ? paymentArgs.promotionRewardLines
                 : promotionEvaluation
                   ? (promotionEvaluation.freeItemOffers ?? []).flatMap((offer) =>
-                        offer.rewardItems.filter(
-                            (reward) => reward.isFree || (reward.freeQuantity || 0) > 0,
-                        ),
+                        offer.rewardItems.filter((reward) => reward.isFree || (reward.freeQuantity || 0) > 0),
                     )
                   : [];
-            const rewardLines: CashSaleCreateSchema['items'] = evaluatedRewardItems.map((reward) => ({
+            const rewardLines: CashSaleCreateSchema['items'] = evaluatedRewardItems.map((reward, index) => ({
+                lineKey: `line-free-${index + 1}`,
                 companyStockDetailId: reward.companyStockDetailId,
                 companyStockPricingId: reward.companyStockPricingId || '',
                 companyTaxRateId: reward.companyTaxRateId,
@@ -1718,7 +1980,7 @@ export default function POSScreen() {
                 freeQuantity: reward.freeQuantity,
                 isFree: true,
                 unitPrice: reward.unitPrice,
-                discount: reward.discountAmount,
+                // No FE-calculated discount: the backend prices the free line from the evaluate result.
                 lineTotal: 0,
             }));
             const effectivePromotionDiscount = promotionEvaluation
@@ -1737,45 +1999,37 @@ export default function POSScreen() {
             // than the client-side estimate.
             const evaluationLineByKey = new Map((promotionEvaluation?.lines ?? []).map((line) => [line.lineKey, line]));
             const effectiveCartItems = cartItems.map((item, index) => {
-                // A discounted-stock line is priced by its allocation (discountedUnitPrice),
-                // not by the promotion evaluation. The evaluate endpoint is never told about
-                // the NST allocation, so it returns the ORIGINAL unit price for these lines;
-                // keeping the cart's discounted values here prevents the total being inflated.
+                // A discounted-stock line keeps the cart's allocation price. Evaluate is sent
+                // the allocation id/version, but the cashier confirmed the allocation price on
+                // this line, so the shared correction reconciles the totals instead.
                 if (item.stockDispositionId) return item;
-                const line = evaluationLineByKey.get(`line-${index + 1}`);
+                const lineKey = getCartEvaluateLineKey(item, index);
+                const line = evaluationLineByKey.get(lineKey);
                 if (!line) return item;
                 const isPromotionalPrice = line.promotionTypeCode === 'SP' || line.promotionTypeCode === 'BMF';
                 return {
                     ...item,
+                    lineKey,
                     companyStockPricingId: line.companyStockPricingId || item.companyStockPricingId,
-                    unitPrice: typeof line.unitPrice === 'number' ? line.unitPrice : item.unitPrice,
-                    discount: typeof line.discountAmount === 'number' ? line.discountAmount : item.discount,
-                    lineTotal: typeof line.lineTotal === 'number' ? line.lineTotal : item.lineTotal,
+                    unitPrice: getLineUnitPrice(line),
+                    discount: getLinePromotionDiscount(line),
+                    lineTotal: getLineTotalAfterDiscounts(line),
                     ...(isPromotionalPrice && typeof line.finalUnitPrice === 'number'
                         ? { promotionalPrice: line.finalUnitPrice }
                         : {}),
                 };
             });
-            // Same correction as the payment screen: replace each discounted-stock line's
-            // server-evaluated (original-price) amount with its discounted amount so the sale
-            // total always reflects discountedUnitPrice.
-            const nstEvalCorrection = promotionEvaluation
-                ? cartItems.reduce((sum, item, index) => {
-                      if (!item.stockDispositionId) return sum;
-                      const line = evaluationLineByKey.get(`line-${index + 1}`);
-                      if (!line || typeof line.lineTotal !== 'number') return sum;
-                      return sum + ((item.lineTotal || 0) - line.lineTotal);
-                  }, 0)
-                : 0;
-            const evaluatedBasketTotal = (
-                promotionEvaluation as (EvaluatePromotionData & { basketTotal?: number }) | null | undefined
-            )?.basketTotal;
-            const evaluatedTotalPrice =
-                typeof evaluatedBasketTotal === 'number'
-                    ? evaluatedBasketTotal
-                    : promotionEvaluation && typeof promotionEvaluation.total === 'number'
-                      ? promotionEvaluation.total + nstEvalCorrection
-                      : total;
+            // Reconcile the backend payable total with any discounted-stock allocation price
+            // the cart holds. The correction is 0 when the backend already priced it, so a
+            // normal basket always posts the exact evaluated total.
+            const nstEvalCorrection = getStockDispositionTotalCorrection(
+                promotionEvaluation,
+                cartItems,
+                getCartEvaluateLineKey,
+            );
+            const evaluatedTotalPrice = promotionEvaluation
+                ? getEvaluationSaleTotal(promotionEvaluation) + nstEvalCorrection
+                : total;
 
             // Refresh every selected allocation before checkout. The list data on screen
             // can be stale, so the quantity and sellability are re-read from the API and
@@ -1859,7 +2113,7 @@ export default function POSScreen() {
             // replay the retained first-attempt payload instead, so items, quantities,
             // terminal, store, customer, payments and securityRequestReference stay
             // byte-identical even if the cashier edits the cart behind the dialog.
-            const livePayload: CashSaleCreateSchema = ({
+            const livePayload: CashSaleCreateSchema = {
                 ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
                 // Loyalty earning is automatic from the selected holder. Send only the
                 // customer id; the backend finds that holder's one active card and
@@ -1868,10 +2122,7 @@ export default function POSScreen() {
                     ? { customerId: loyaltyCustomer?.id || loyaltyPointRes?.customerId }
                     : {}),
                 ...(suspendedSaleId ? { suspendedSaleId } : {}),
-                totalPrice:
-                    typeof evaluatedBasketTotal === 'number'
-                        ? evaluatedBasketTotal
-                        : promotionEvaluation?.totalAfterDiscounts || evaluatedTotalPrice,
+                totalPrice: evaluatedTotalPrice,
                 ...(payments && payments.length > 0
                     ? {
                           payments: payments.map((payment) => ({
@@ -1928,10 +2179,13 @@ export default function POSScreen() {
                         }
                       : {}),
                 items: [
-                    ...effectiveCartItems.flatMap((item) => {
+                    ...effectiveCartItems.flatMap((item, index) => {
                         const promotionType = appliedPromotion?.promotion?.CompanyStockPromotionType?.code;
 
                         const baseItem = {
+                            // Same line identity used in /promotions/evaluate so the backend can
+                            // match the posted line to its evaluated result.
+                            lineKey: getCartEvaluateLineKey(item, index),
                             companyStockDetailId: item.id,
                             // A scanned/NST line carries its own pricing record; the normal
                             // line always has selectedPricing. Guard both so a standalone
@@ -1941,10 +2195,10 @@ export default function POSScreen() {
                             quantity: item.quantity,
                             unitPrice: item.unitPrice,
                             ...(item.promotionalPrice ? { promotionalPrice: item.promotionalPrice } : {}),
-                            lineTotal: item.unitPrice * item.quantity - item.discount,
-                            // Manual discount is sent in its own fields; never fold it into
-                            // the legacy discount or the backend would subtract it twice.
-                            discount: getAutomaticDiscountAmount(item, (item.unitPrice || 0) * item.quantity),
+                            lineTotal: item.lineTotal,
+                            // The FE never sends an automatic / promotion discount. Only the
+                            // cashier's manual line discount is forwarded; the backend prices
+                            // the promotion from the same evaluate result shown on screen.
                             ...toManualDiscountPayload(item),
                             comment: item.comment,
                             lineComment: item.lineComment,
@@ -2005,7 +2259,7 @@ export default function POSScreen() {
                 // Only echo the selection when the basket was actually evaluated, so the
                 // create endpoint confirms against the same rule set the client priced with.
                 ...(promotionEvaluation && promotionSelection ? { promotionSelection } : {}),
-            } as unknown as CashSaleCreateSchema);
+            } as unknown as CashSaleCreateSchema;
 
             // Retry replays the original request and only swaps in the granted tokens.
             const payload: CashSaleCreateSchema = {
@@ -2407,20 +2661,9 @@ export default function POSScreen() {
     const deviceType = process.env.NEXT_PUBLIC_APP_TYPE;
 
     const cartColumns = useMemo(() => {
-        const selectedPromotion = appliedPromotion?.promotion;
-        const selectedPromotionType = appliedPromotion?.promotion?.CompanyStockPromotionType?.code;
-
-        const isPromotionalPricePromotion = selectedPromotionType === 'SP' || selectedPromotionType === 'BMF';
-
         // NST columns only make sense once the basket actually carries a discounted-stock line.
         // A plain sale must not show them at all.
         const hasNstLine = cartItems.some((item) => !!item.stockDispositionId);
-
-        // BIAGDPT
-        const isDiscountPercent = (id: string) =>
-            selectedPromotionType === 'BIAGDPT' &&
-            selectedPromotion?.CompanyStockPromotionItems?.find((data) => data?.companyStockDetailId === id);
-        const discountPercent = (selectedPromotion?.discountPercent || 0) / 100;
 
         return [
             {
@@ -2623,60 +2866,54 @@ export default function POSScreen() {
                 key: 'price',
                 label: 'Price',
                 className: 'w-[80px] text-right',
-                render: (item: CashSaleCartItem) => (
-                    <>
-                        {showPaymentScreen && selectedPromotion && item.promotionalPrice ? (
-                            <div className="text-green-700">
-                                {currencySymbol} {(item?.promotionalPrice || 0.0).toFixed(2)}
-                            </div>
-                        ) : null}
-
-                        <div
-                            className={`${showPaymentScreen && appliedPromotion && item.promotionalPrice ? 'text-gray-500 line-through' : ''}`}
-                        >
-                            {currencySymbol} {item?.unitPrice || 0.0}
+                render: (item: CashSaleCartItem) => {
+                    const view = cartLineViews.get(item);
+                    return (
+                        <div>
+                            {currencySymbol} {(view?.unitPrice ?? item.unitPrice ?? 0).toFixed(2)}
                         </div>
-                    </>
-                ),
+                    );
+                },
             },
             {
                 key: 'discount',
                 label: 'Disc.',
                 className: 'w-[92px] text-right',
                 render: (item: CashSaleCartItem) => {
-                    // The applicable (quantity-wise) discount is calculated when the line is
-                    // added and stored on `item.discount` together with any manual discount.
-                    // Only the manual part has an input, so surface the automatic part as a
-                    // read-only note; otherwise a backend-applied discount would be invisible.
-                    const grossAmount = (item.unitPrice || 0) * item.quantity;
-                    const automaticDiscount = item.stockDispositionId
-                        ? 0
-                        : getAutomaticDiscountAmount(item, grossAmount);
+                    const view = cartLineViews.get(item);
+                    // Use the backend's pre-discount line amount for the manual-discount
+                    // clamp so both the input and the displayed totals agree.
+                    const grossAmount = view?.lineSubtotal ?? (item.unitPrice || 0) * item.quantity;
+                    const promotionDiscount = view?.promotionDiscount ?? 0;
 
                     return (
                         <>
                             <ManualDiscountInput
                                 mode={item.manualDiscountType ?? 'AMOUNT'}
-                                amount={item.manualDiscountAmount ?? 0}
-                                percentage={item.discountPercentage ?? 0}
+                                amount={view?.manualDiscount ?? item.manualDiscountAmount ?? 0}
+                                percentage={view?.discountPercentage ?? item.discountPercentage ?? 0}
                                 grossAmount={grossAmount}
                                 currencySymbol={currencySymbol}
                                 disabled={!!item.stockDispositionId || showPaymentScreen}
                                 onChange={(value) =>
-                                    handleUpdateLineManualDiscount(item.id, value, item.selectedSerialNumber, item.lineKey)
+                                    handleUpdateLineManualDiscount(
+                                        item.id,
+                                        value,
+                                        item.selectedSerialNumber,
+                                        item.lineKey,
+                                    )
                                 }
                             />
 
-                            {automaticDiscount > 0 ? (
-                                <div className="w-full text-left text-[9px] font-semibold text-green-800">
-                                    Auto -{currencySymbol} {automaticDiscount.toFixed(2)}
-                                </div>
-                            ) : null}
-
-                            {isDiscountPercent(item.id) ? (
-                                <div className="text-[9px] font-semibold text-green-800">
-                                    <div>+{discountPercent * 100}% off</div>
-                                    <div>extra</div>
+                            {/* Promotions are priced by the backend only. Show its promo amount,
+                                never an FE-computed "Auto -R x". */}
+                            {promotionDiscount > 0 ? (
+                                <div
+                                    className="w-full text-left text-[9px] font-semibold text-green-800"
+                                    title={view?.promotionName || undefined}
+                                >
+                                    {view?.promotionName ? `${view.promotionName} ` : ''}Promo -{currencySymbol}{' '}
+                                    {promotionDiscount.toFixed(2)}
                                 </div>
                             ) : null}
                         </>
@@ -2687,38 +2924,25 @@ export default function POSScreen() {
                 key: 'lineTotal',
                 label: 'Total',
                 className: 'w-[80px] text-right font-semibold',
-                render: (item: CashSaleCartItem) => (
-                    <>
-                        {showPaymentScreen && selectedPromotion && (
-                            <>
-                                {item.promotionalPrice ? (
-                                    <div className="text-green-700">
-                                        {currencySymbol}{' '}
-                                        {(item?.promotionalPrice * item.quantity - item.discount || 0.0).toFixed(2)}
-                                    </div>
-                                ) : null}
+                render: (item: CashSaleCartItem) => {
+                    const view = cartLineViews.get(item);
+                    const lineSubtotal = view?.lineSubtotal ?? (item.unitPrice || 0) * item.quantity;
+                    const lineTotal = view?.lineTotal ?? item.lineTotal ?? 0;
+                    const hasDiscount = (view?.promotionDiscount ?? 0) > 0 || (view?.manualDiscount ?? 0) > 0;
 
-                                {isDiscountPercent(item.id) ? (
-                                    <div className="text-green-700">
-                                        {currencySymbol} {item.lineTotal * (1 - discountPercent)}
-                                    </div>
-                                ) : null}
-                            </>
-                        )}
-
-                        <div
-                            className={`${
-                                showPaymentScreen &&
-                                selectedPromotion &&
-                                (item.promotionalPrice || isDiscountPercent(item.id))
-                                    ? 'text-gray-500 line-through'
-                                    : ''
-                            }`}
-                        >
-                            {currencySymbol} {item.lineTotal}
-                        </div>
-                    </>
-                ),
+                    return (
+                        <>
+                            {hasDiscount ? (
+                                <div className="text-muted-foreground text-[9px] font-normal">
+                                    {currencySymbol} {lineSubtotal.toFixed(2)}
+                                </div>
+                            ) : null}
+                            <div>
+                                {currencySymbol} {lineTotal.toFixed(2)}
+                            </div>
+                        </>
+                    );
+                },
             },
             ...(showPaymentScreen
                 ? []
@@ -2866,100 +3090,27 @@ export default function POSScreen() {
     // Promotions
 
     function handleApplyPromotion(appliedPromo: AppliedPromotionDetails) {
-        // Promotions can be applied even when the basket carries a discounted-stock (NST)
-        // line. The NST lines themselves are skipped below so they keep their allocation
-        // price; if the backend still rejects the basket, handleDispositionSaleError
-        // removes the promotion at create time.
+        // The backend owns promotion pricing. Selecting an offer only changes the rule
+        // selection (MANUAL) and forces a fresh /promotions/evaluate; no promotionalPrice,
+        // freeQuantity or discount amount is computed or written onto cart lines here.
         setAppliedPromotion(appliedPromo);
-
-        const selectedPromotion = appliedPromo?.promotion;
-        const promotionType = selectedPromotion?.CompanyStockPromotionType?.code;
-        const qualifyingItems = selectedPromotion?.CompanyStockPromotionItems;
-
-        let appliedDiscountAmount = 0;
-        const freeQuantity = selectedPromotion?.freeQuantity;
-
-        const updatedItems = cartItems.map((item) => {
-            // A discounted-stock line is priced by its allocation; a promotion never
-            // re-prices it, adds a promotional price, or gives it a free quantity.
-            if (item.stockDispositionId) return item;
-
-            const updatedItem = { ...item };
-
-            if (promotionType !== 'SP' && promotionType !== 'BMF') {
-                delete updatedItem.promotionalPrice;
-            }
-
-            if (promotionType !== 'B1G1') {
-                delete updatedItem.freeQuantity;
-            }
-
-            const promotionalItem = qualifyingItems?.find((qual) => qual?.companyStockDetailId === item.id);
-
-            // 1) SP && 17) BMF
-            if (promotionalItem && (promotionType === 'SP' || promotionType === 'BMF')) {
-                const promotionalPrice = +promotionalItem.promotionalPrice || 0;
-                appliedDiscountAmount += (item.unitPrice - promotionalPrice) * item.quantity;
-                updatedItem.promotionalPrice = promotionalPrice;
-            }
-
-            // 2) B1G1
-
-            if (promotionalItem && promotionType === 'B1G1') {
-                updatedItem.freeQuantity = freeQuantity;
-            }
-
-            // 3) B1GDP
-            // 4) B1GDV
-
-            // 5) B1FRV
-            if (promotionType === 'B1FRV') {
-            }
-
-            // 6) BIAGIB
-            // 7) BAGA
-            // 8) BIAGDPB
-
-            // 9) BIAGDPT
-            if (promotionalItem && promotionType === 'BIAGDPT') {
-                const percent = (selectedPromotion?.discountPercent || 0) / 100;
-
-                appliedDiscountAmount += (item.unitPrice * item.quantity - item.discount) * percent;
-            }
-
-            // 10) BIAGDVT
-            if (promotionType === 'BIAGDVT') {
-                appliedDiscountAmount = selectedPromotion?.discountValue || 0;
-            }
-
-            // 11) SRVGDVT
-            // 12) SRVGDPT
-            // 13) SRVGIA
-            // 14) BGFRV
-            // 15) BGGDPGI
-            // 16) BGGDVGI
-            // 18) BMMGGRD
-            // 19) BMMGGPD
-            // 20) BIAGV
-            // 21) BXGCF
-            // 22) BAFRV
-            // 23) STVGDA
-            // 24) STVGDP
-            // 25) BMMGPRV
-            // 26) BGGADV
-            // 27) BGGAPP
-            // 28) BGGAP
-
-            return updatedItem;
+        const promotion = appliedPromo?.promotion;
+        const ruleType = promotion?.CompanyStockPromotionType?.code;
+        const ruleKey = getPromotionRuleKey({ ruleType, promotionId: promotion?.id });
+        setPromotionSelection({
+            mode: 'MANUAL',
+            selectedRuleKeys: ruleKey ? [ruleKey] : [],
+            excludedRuleKeys: [],
         });
-
-        setCartItems(updatedItems);
-        setAppliedPromotionDiscount(appliedDiscountAmount);
+        setAppliedPromotionDiscount(0);
+        setEvaluationRefreshNonce((nonce) => nonce + 1);
     }
 
     useEffect(() => {
         if (!appliedPromotion) {
             setAppliedPromotionDiscount(0);
+            setPromotionSelection({ mode: 'AUTO', selectedRuleKeys: [], excludedRuleKeys: [] });
+            setEvaluationRefreshNonce((nonce) => nonce + 1);
         }
     }, [appliedPromotion]);
 
@@ -3074,6 +3225,18 @@ export default function POSScreen() {
                             <span className="text-xs text-amber-600">
                                 Approval required: a line discount or price exceeds the allowed limit
                             </span>
+                            {discountOverrideLines.length > 0 && (
+                                <ul className="mt-1 list-disc pl-4 text-[11px] text-amber-600">
+                                    {discountOverrideLines.map((line) => (
+                                        <li key={line.lineKey}>
+                                            {line.description || `Line ${line.lineKey}`}
+                                            {line.maxDiscountPercent != null
+                                                ? ` — max ${line.maxDiscountPercent}%`
+                                                : ''}
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
                         </div>
                     )}
 
@@ -3099,7 +3262,7 @@ export default function POSScreen() {
 
                 {showPaymentScreen ? (
                     <PaymentScreen
-                        cartTotal={total}
+                        cartTotal={displayTotal}
                         onBack={handleBackFromPaymentScreen}
                         onPaymentSuccess={handlePaymentSuccess}
                         screenHeight={screenHeight}
@@ -3115,6 +3278,12 @@ export default function POSScreen() {
                         evaluationEnabled={!isSaleSubmitted}
                         promotionRefreshToken={promotionRefreshToken}
                         promotionRefreshEvaluation={promotionRefreshEvaluation}
+                        promotionEvaluation={cartEvaluation}
+                        promotionSelection={promotionSelection}
+                        promotionRewardLines={cartRewardLines}
+                        isPromotionPricingPending={isCartEvaluationPending}
+                        onPromotionSelectionChange={setPromotionSelection}
+                        onPromotionRefresh={() => setEvaluationRefreshNonce((nonce) => nonce + 1)}
                     />
                 ) : (
                     <div
@@ -3323,19 +3492,19 @@ export default function POSScreen() {
                                 <div className="flex justify-between text-sm">
                                     <span>Sub Total:</span>
                                     <span className="font-medium">
-                                        {currencySymbol} {subTotal.toFixed(2)}
+                                        {currencySymbol} {displaySubTotal.toFixed(2)}
                                     </span>
                                 </div>
                                 <div className="flex justify-between text-sm">
                                     <span>Total Discount:</span>
                                     <span className="font-medium">
-                                        {currencySymbol} {totalDiscount.toFixed(2)}
+                                        {currencySymbol} {displayDiscount.toFixed(2)}
                                     </span>
                                 </div>
                                 <div className="flex justify-between text-lg font-bold">
                                     <span>SALE TOTAL:</span>
                                     <span>
-                                        {currencySymbol} {total}
+                                        {currencySymbol} {displayTotal.toFixed(2)}
                                     </span>
                                 </div>
                             </div>

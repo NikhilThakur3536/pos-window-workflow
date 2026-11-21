@@ -533,7 +533,7 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
                                             warehouses
                                                 ? warehouses.map((wh) => ({
                                                       value: wh?.id,
-                                                      label: `${wh?.warehouse || wh?.name} (${wh?.groupCode})`,
+                                                      label: wh?.warehouse || wh?.name || '',
                                                   }))
                                                 : []
                                         }

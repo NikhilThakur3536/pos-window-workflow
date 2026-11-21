@@ -22,13 +22,18 @@ export type FilterProps = {
 
 export interface SubCategoryDetails {
     id: string;
+    companyId: string;
     name: string;
     code: string;
     description: string;
     categoryId: string;
     CompanyStockCategory: CategoryDetails;
     taxId: string;
+    taxItemClassId: string | null;
+    taxItemClass: unknown | null;
     CompanyTaxRate: TaxRateDetails;
+    mediaId: string | null;
+    domainId: string;
     timezone: string;
     createdAt: string;
     updatedAt: string;
@@ -91,7 +96,7 @@ export const subCategoryBaseSchema = z.object({
     code: z.string().min(1, 'Sub Category Code is required'),
     description: z.string().optional(),
     categoryId: z.string().min(1, 'Category is required'),
-    taxRateId: z.string().optional(),
+    taxId: z.string().optional(),
 });
 
 export const subCategoryCreateSchema = subCategoryBaseSchema

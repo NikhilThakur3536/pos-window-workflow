@@ -252,7 +252,7 @@ const StockSubCategories = () => {
                 <DeleteConfirmation
                     open={isDeleteOpen}
                     onClose={() => setIsDeleteOpen(false)}
-                    title={`Are you sure you want to delete ${selectedItem?.description}`}
+                    title={`Are you sure you want to delete ${selectedItem?.name}`}
                     onConfirm={handleDelete}
                 />
             </div>
