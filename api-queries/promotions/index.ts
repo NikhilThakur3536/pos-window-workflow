@@ -594,6 +594,7 @@ export type EvaluatePromotionRewardItem = {
 
 export type EvaluatePromotionFreeItemOffer = {
     promotionId: string;
+    ruleKey?: string;
     promotionName: string;
     promotionBatchCode?: string;
     freeQuantityAvailable: number;
@@ -602,6 +603,7 @@ export type EvaluatePromotionFreeItemOffer = {
 };
 
 export type EvaluatePromotionApplication = {
+    ruleKey?: string;
     ruleType?: string;
     ruleId?: string;
     promotionId?: string;
@@ -756,9 +758,16 @@ export function getStockDispositionTotalCorrection<
     }, 0);
 }
 
-// One canonical rule-key format for the Promotions panel, the confirmation builder and the
-// legacy apply handler: `TYPE:uuid` where the engine supplies a rule type, with `ruleKey`
-// preserved verbatim when the engine already provides one.
+// The evaluate engine owns the rule key. The only accepted forms are `PROMOTION:<uuid>`
+// and `QUANTITY_DISCOUNT:<uuid>`; deriving one from `promotionTypeCode` (B1G1, SP, ...)
+// produces keys the backend rejects with a 400.
+const VALID_RULE_KEY_PREFIXES = ['PROMOTION:', 'QUANTITY_DISCOUNT:'] as const;
+
+export function isValidPromotionRuleKey(key: unknown): key is string {
+    if (typeof key !== 'string') return false;
+    return VALID_RULE_KEY_PREFIXES.some((prefix) => key.startsWith(prefix) && key.length > prefix.length);
+}
+
 type PromotionRuleKeySource = {
     ruleKey?: string;
     ruleType?: string;
@@ -768,12 +777,33 @@ type PromotionRuleKeySource = {
     id?: string;
 };
 
+// Returns the engine's key verbatim, or undefined. Never builds a key from a promotion
+// type code or a bare id.
 export function getPromotionRuleKey(source: PromotionRuleKeySource): string | undefined {
-    if (source.ruleKey) return source.ruleKey;
-    const ruleId = source.ruleId ?? source.promotionId ?? source.id;
-    if (!ruleId) return undefined;
-    const ruleType = source.ruleType ?? source.promotionTypeCode;
-    return ruleType ? `${ruleType}:${ruleId}` : ruleId;
+    return isValidPromotionRuleKey(source.ruleKey) ? source.ruleKey : undefined;
+}
+
+// Finds the engine-supplied rule key for a promotion in any section of the evaluate
+// response. Used when a cashier (or auto-apply) selects an offer so the follow-up
+// evaluate request sends `candidate.ruleKey`, not a locally derived value.
+export function getEvaluatedRuleKeyForPromotion(
+    evaluation: EvaluatePromotionData | null | undefined,
+    promotionId: string | undefined,
+): string | undefined {
+    if (!evaluation || !promotionId) return undefined;
+
+    const sources: Array<{ promotionId?: string; ruleKey?: string }> = [
+        ...(evaluation.candidates ?? []),
+        ...(evaluation.applications ?? []),
+        ...(evaluation.ineligible ?? []),
+        ...(evaluation.freeItemOffers ?? []),
+    ];
+    for (const source of sources) {
+        if (source.promotionId === promotionId && isValidPromotionRuleKey(source.ruleKey)) return source.ruleKey;
+    }
+
+    const appliedKeys = (evaluation.appliedRuleKeys ?? []).filter(isValidPromotionRuleKey);
+    return appliedKeys.length === 1 && appliedKeys[0].endsWith(`:${promotionId}`) ? appliedKeys[0] : undefined;
 }
 
 // Builds the confirmation object sent on create / update. The engine's own object is
@@ -785,15 +815,13 @@ export function buildClientPromotion(
     if (!evaluation) return undefined;
 
     const applications = evaluation.applications ?? [];
-    // The backend identifies a confirmed rule by `TYPE:uuid` (for example
-    // `QUANTITY_DISCOUNT:8b2bc1a9-...`), not by the bare rule id. The keys are always derived
-    // from the evaluate response's applications so every applied rule is sent in the
-    // expected form — two volume rules produce two keys.
+    // Only keys the engine itself returned are valid. Never synthesise one from a
+    // promotion type code: `B1G1:<uuid>` is rejected by the create endpoint.
     const appliedRuleKeys = Array.from(
         new Set(
-            applications
-                .map((application) => getPromotionRuleKey(application))
-                .filter((key): key is string => Boolean(key)),
+            [...(evaluation.appliedRuleKeys ?? []), ...applications.map((application) => application.ruleKey)].filter(
+                isValidPromotionRuleKey,
+            ),
         ),
     );
 
@@ -942,7 +970,10 @@ export async function evaluatePromotion(data: EvaluatePromotionInput): Promise<E
 }
 
 export const useEvaluatePromotion = () => {
-    const mutate = async (variables: any, options?: { onSuccess?: any; onError?: any }) => {
+    // The mutate function MUST keep a stable identity across renders. Callers place it in
+    // effect dependency arrays; returning a fresh closure each render re-runs those effects
+    // after every state update, which made /promotions/evaluate fire continuously.
+    const mutate = React.useCallback(async (variables: any, options?: { onSuccess?: any; onError?: any }) => {
         try {
             const result = await evaluatePromotion(variables);
             if (options?.onSuccess) options.onSuccess(result);
@@ -951,7 +982,7 @@ export const useEvaluatePromotion = () => {
             if (options?.onError) options.onError(error);
             throw error;
         }
-    };
+    }, []);
     return {
         mutate,
         isPending: false,

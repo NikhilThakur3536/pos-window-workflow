@@ -26,7 +26,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
-import { getTerminalErrorMessage } from '@/utils/terminal-errors';
+import { getApiErrorMessage } from '@/utils/terminal-errors';
+import { getConfiguredTerminalId, useTerminalConfigsState } from '@/stores/terminal.store';
 import { AssignTillDialog, RemoveTillAssignmentDialog, TillAssignmentHistoryDialog } from './till-assignment-dialogs';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 
@@ -574,23 +575,22 @@ const TillsList = () => {
             {
                 onSuccess: (response) => {
                     if (!response.success) {
-                        toast.error(getTerminalErrorMessage(response.message, 'Installation reset failed.'));
+                        toast.error(getApiErrorMessage(response, 'Installation reset failed.'));
                         return;
                     }
                     toast.success(response.message || 'Installation registration reset.');
+
+                    // If this EXE was the registered PC, force Terminal Setup again.
+                    const local = useTerminalConfigsState.getState();
+                    if (getConfiguredTerminalId() === terminalId && local.installationId?.trim() === installationId) {
+                        local.clearTerminalRegistration();
+                    }
+
                     setIsResetOpen(false);
                     setSelectedItem(null);
                 },
                 onError: (error) => {
-                    const apiError = error as typeof error & {
-                        response?: { data?: { message?: string; error?: string } };
-                    };
-                    toast.error(
-                        getTerminalErrorMessage(
-                            apiError.response?.data?.message || apiError.response?.data?.error || apiError.message,
-                            'Installation reset failed.',
-                        ),
-                    );
+                    toast.error(getApiErrorMessage(error, 'Installation reset failed.'));
                 },
             },
         );

@@ -32,6 +32,14 @@ interface CompanyRoleState {
     hasSwitchedCompany: boolean;
 }
 
+export interface CompanyTerminalContext {
+    companyId: string;
+    terminalId?: string;
+    eligibleTills?: EligibleTill[];
+    installationId?: string;
+    rosterAssignmentId?: string;
+}
+
 interface AuthUser extends CompanyRoleState {
     user: UserStore | null;
     currency: { code: string; symbol: string } | null;
@@ -41,6 +49,7 @@ interface AuthUser extends CompanyRoleState {
     login: (user: UserStore, currency: CurrencyDetails, sessionExpiresAt?: string) => void;
     updateSession: (session: Partial<UserStore>) => void;
     setCompany: (company: Company) => void;
+    applyCompanyTerminalContext: (context: CompanyTerminalContext) => void;
     setCompanyRole: (role: { companyId: string; groupId: string | null; denied: boolean }) => void;
     logout: () => void;
 }
@@ -63,27 +72,63 @@ export const useAuthUser = create<AuthUser>()(
                     user,
                     isLoggedIn: true,
                     currency,
+                    company: user.company ?? null,
                     sessionExpiresAt: sessionExpiresAt || null,
                     // The login role is only valid for the login company. It is used
                     // until a company switch forces a fresh company-context lookup.
-                    homeCompanyId: user.company?.id ?? null,
+                    homeCompanyId: user.companyId || user.company?.id || null,
                     activeCompanyUserGroupId: user.companyUserGroups?.[0]?.groupId ?? null,
-                    resolvedCompanyId: user.company?.id ?? null,
+                    resolvedCompanyId: user.companyId || user.company?.id || null,
                     companyAccessDenied: false,
                     hasSwitchedCompany: false,
                 }),
-            updateSession: (session) =>
-                set((state) => ({ user: state.user ? { ...state.user, ...session } : null })),
+            updateSession: (session) => set((state) => ({ user: state.user ? { ...state.user, ...session } : null })),
             setCompany: (company: Company) =>
-                set((state) => ({
-                    company,
-                    // Any selection other than the login company means the login-time
-                    // group id can never be trusted again, even after a refresh.
-                    hasSwitchedCompany:
-                        state.hasSwitchedCompany ||
-                        (!!company && company.id !== (state.homeCompanyId ?? state.user?.company?.id)),
-                    companyAccessDenied: false,
-                })),
+                set((state) => {
+                    const previousCompanyId =
+                        state.company?.id ?? state.homeCompanyId ?? state.user?.company?.id ?? null;
+                    const companyChanged = !!company && !!previousCompanyId && company.id !== previousCompanyId;
+                    return {
+                        company,
+                        // Any selection other than the login company means the login-time
+                        // group id can never be trusted again, even after a refresh.
+                        hasSwitchedCompany:
+                            state.hasSwitchedCompany ||
+                            (!!company && company.id !== (state.homeCompanyId ?? state.user?.company?.id)),
+                        companyAccessDenied: false,
+                        // A till/terminal belongs to exactly one company. Drop the old
+                        // company's binding before the new context is applied.
+                        ...(companyChanged && state.user
+                            ? {
+                                  user: {
+                                      ...state.user,
+                                      terminalId: undefined,
+                                      eligibleTills: [],
+                                      installationId: undefined,
+                                      rosterAssignmentId: undefined,
+                                  },
+                              }
+                            : {}),
+                    };
+                }),
+            applyCompanyTerminalContext: (context) =>
+                set((state) => {
+                    // Never apply context for a company that is not selected.
+                    if (!state.company || state.company.id !== context.companyId || !state.user) return state;
+                    const eligibleTills = context.eligibleTills ?? [];
+                    const rosterAssignmentId =
+                        context.rosterAssignmentId ||
+                        eligibleTills.find((till) => !!till.rosterAssignmentId)?.rosterAssignmentId;
+                    return {
+                        user: {
+                            ...state.user,
+                            terminalId: context.terminalId?.trim() || undefined,
+                            eligibleTills,
+                            ...(context.installationId ? { installationId: context.installationId } : {}),
+                            ...(rosterAssignmentId ? { rosterAssignmentId } : { rosterAssignmentId: undefined }),
+                        },
+                    };
+                }),
             setCompanyRole: ({ companyId, groupId, denied }) =>
                 set({
                     activeCompanyUserGroupId: groupId,

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuthUser } from '@/stores/auth-user.store';
 import ConfirmDialog from '@/components/confirm-dialog';
@@ -9,29 +9,45 @@ import { Separator } from '@/components/ui/separator';
 import { CompanySelection } from './company-selection';
 import { Company } from '@/api-queries/company-details';
 import { GetTerminalId } from '@/components/system-settings/terminal-id';
-import {
-    Dialog,
-    DialogContent,
-    DialogHeader,
-    DialogTitle,
-    DialogFooter,
-} from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
 import { clearLocalAuthSession, logoutUser } from '@/lib/auth-session';
-import { getCompanyContextFn } from '@/api-queries/child-company-context';
+import { applyCompanyContext } from '@/lib/company-context';
 import { COMPANY_CONTEXT_KEY } from '@/lib/constant';
-import { cacheCompanyRole } from '@/hooks/use-company-role';
+import { NO_TILL_ASSIGNED_MESSAGE, getApiErrorMessage } from '@/utils/terminal-errors';
+import { isTerminalRegistered, useTerminalConfigsState } from '@/stores/terminal.store';
 
 const UserActions = () => {
     const isElectronApp = process.env.NEXT_PUBLIC_IS_ELECTRON_APP === 'true';
     const router = useRouter();
 
     const [logoutConfirmModal, setLogoutConfirmModal] = useState(false);
-    const authStore = useAuthUser();
     const userDetails = useAuthUser((state) => state.user);
     const company = useAuthUser((state) => state.company);
-    const isAdmin = userDetails?.companyUserGroups?.[0]?.group?.name?.toLowerCase() === 'admin';
+    const isAdmin = useMemo(() => {
+        if (
+            userDetails?.companyUserGroups?.some(
+                (companyUserGroup) => companyUserGroup.group?.name?.toLowerCase() === 'admin',
+            )
+        ) {
+            return true;
+        }
+        try {
+            if (typeof window === 'undefined') return false;
+            const raw = window.localStorage.getItem(COMPANY_CONTEXT_KEY);
+            const context = raw ? JSON.parse(raw) : null;
+            const name = context?.permissionGroup?.name || context?.permissionGroup?.groupCode;
+            return typeof name === 'string' && name.toLowerCase() === 'admin';
+        } catch {
+            return false;
+        }
+    }, [userDetails?.companyUserGroups, company?.id]);
+    const savedTerminalId = useTerminalConfigsState((state) => state.configuredTerminalId);
+    const installationId = useTerminalConfigsState((state) => state.installationId);
+    const terminalRegistrationFlag = useTerminalConfigsState((state) => state.registered);
+    const terminalRegistered =
+        !!savedTerminalId && !!installationId && terminalRegistrationFlag !== false && isTerminalRegistered();
 
     const [isDialogOpen, setIsDialogOpen] = useState(false);
 
@@ -78,25 +94,15 @@ const UserActions = () => {
     const handleSelectedCompany = async (nextCompany: Company) => {
         if (!nextCompany) return;
 
-        // Update the selected company first: the axios interceptor reads Company-Id
-        // from the store at request time, so every call below uses the new company.
-        authStore.setCompany(nextCompany);
-
         try {
-            // Never reuse the login-time group id after a switch — resolve the roles
-            // for the new company from company-context.
-            const response = await getCompanyContextFn({ companyId: nextCompany.id });
-            const groups = response?.data?.companyUserGroups ?? [];
-            const groupId = groups.find((group) => !!group?.groupId)?.groupId ?? null;
-            authStore.setCompanyRole({ companyId: nextCompany.id, groupId, denied: !groupId });
-            if (groupId && userDetails?.id) cacheCompanyRole(userDetails.id, nextCompany.id, groupId);
-            if (response?.data) {
-                localStorage.setItem(COMPANY_CONTEXT_KEY, JSON.stringify(response.data));
-            }
+            // Validate with the new Company-Id BEFORE committing anything locally. On
+            // COMPANY_ACCESS_DENIED the current company and its terminal stay untouched.
+            const { eligibleTills } = await applyCompanyContext(nextCompany);
+            if (!eligibleTills.length) toast.error(NO_TILL_ASSIGNED_MESSAGE);
         } catch (error) {
-            // The role resolver retries after the reload. Do not fall back to the
-            // login company's group id, which would 404 under the new Company-Id.
-            console.error('Failed to resolve roles for the selected company', error);
+            // Backend wording is authoritative for 403/409 context errors.
+            toast.error(getApiErrorMessage(error, 'Company switch failed.'));
+            return;
         }
 
         window.location.reload();
@@ -122,7 +128,7 @@ const UserActions = () => {
                         </div>
 
                         <div className="flex flex-col leading-tight">
-                            <span className="text-sm font-semibold text-gray-900 whitespace-nowrap">
+                            <span className="text-sm font-semibold whitespace-nowrap text-gray-900">
                                 {userDetails?.firstName} {userDetails?.surname || ''}
                             </span>
 
@@ -193,7 +199,11 @@ const UserActions = () => {
             </Popover>
 
             {isElectronApp && showTerminalId && (
-                <GetTerminalId isOpen={showTerminalId} onClose={() => setShowTerminalId(false)} />
+                <GetTerminalId
+                    isOpen={showTerminalId}
+                    onClose={() => setShowTerminalId(false)}
+                    allowChange={terminalRegistered && !!isAdmin}
+                />
             )}
 
             {isDialogOpen && (
@@ -201,6 +211,8 @@ const UserActions = () => {
                     isOpen={isDialogOpen}
                     onClose={() => setIsDialogOpen(false)}
                     onSelectCompany={handleSelectedCompany}
+                    isAdmin={isAdmin}
+                    homeCompanyId={company?.id}
                 />
             )}
 
@@ -260,16 +272,11 @@ const UserActions = () => {
                         </Button> */}
 
                         <div className="flex gap-2">
-                            <Button
-                                variant="outline"
-                                onClick={() => setIsSystemModeDialogOpen(false)}
-                            >
+                            <Button variant="outline" onClick={() => setIsSystemModeDialogOpen(false)}>
                                 Cancel
                             </Button>
 
-                            <Button onClick={handleSaveSystemMode}>
-                                Save
-                            </Button>
+                            <Button onClick={handleSaveSystemMode}>Save</Button>
                         </div>
                     </DialogFooter>
                 </DialogContent>

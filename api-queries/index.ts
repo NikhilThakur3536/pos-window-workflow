@@ -2,17 +2,27 @@ import { getApiBaseUrl } from '@/lib/constant';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { useNetworkStore } from '@/stores/network.store';
 import { recordApiFailure } from '@/lib/api-health';
-import axios, { AxiosError } from 'axios';
+import axios from 'axios';
 import type { AxiosRequestHeaders } from 'axios';
 import { toast } from 'sonner';
+import { getApiErrorMessage } from '@/utils/terminal-errors';
 
 /**
- * An explicit per-request Company-Id (e.g. a report scoped to the company row the
- * user clicked) must win over the auth-store default. Without this, the interceptor
- * below silently replaced it with the logged-in company's id.
+ * Explicit per-request headers (Company-Id, Terminal-Id, Authorization) must win over
+ * auth-store defaults. Without this, the interceptor below silently replaced, for
+ * example, a login-time token with a stale one still held in the store.
  */
+const hasExplicitHeader = (headers: AxiosRequestHeaders | undefined, name: string): boolean =>
+    (typeof headers?.get === 'function' && headers.get(name) !== undefined) || headers?.[name] !== undefined;
+
 const hasExplicitCompanyId = (headers: AxiosRequestHeaders | undefined): boolean =>
-    !!headers?.get?.('Company-Id') || !!headers?.['Company-Id'];
+    hasExplicitHeader(headers, 'Company-Id');
+
+const hasExplicitTerminalId = (headers: AxiosRequestHeaders | undefined): boolean =>
+    hasExplicitHeader(headers, 'Terminal-Id');
+
+const hasExplicitAuthorization = (headers: AxiosRequestHeaders | undefined): boolean =>
+    hasExplicitHeader(headers, 'Authorization');
 
 // Only Online
 
@@ -32,12 +42,12 @@ axiosInstance.interceptors.request.use((config) => {
     const companyId = isLoginRequest ? undefined : useAuthUser.getState().company?.id;
     const terminalId = useAuthUser.getState().user?.terminalId;
 
-    if (token) config.headers.Authorization = `Bearer ${token}`;
+    if (token && !hasExplicitAuthorization(config.headers)) config.headers.Authorization = `Bearer ${token}`;
     if (companyId && !hasExplicitCompanyId(config.headers)) config.headers['Company-Id'] = companyId;
     // Terminal-Id identifies a till for POS / till requests only. NST endpoints resolve
     // their own store scope from Company-Id, so the header is left off them.
     const isTillScoped = !config.url?.includes('/api/company/stockDisposition');
-    if (token && isTillScoped) {
+    if (token && isTillScoped && !hasExplicitTerminalId(config.headers)) {
         if (terminalId) config.headers['Terminal-Id'] = terminalId;
         else delete config.headers['Terminal-Id'];
     }
@@ -53,11 +63,11 @@ axiosNetworkInstance.interceptors.request.use((config) => {
     const token = isLoginRequest ? undefined : useAuthUser.getState().user?.token;
     const companyId = isLoginRequest ? undefined : useAuthUser.getState().company?.id;
 
-    if (token) config.headers.Authorization = `Bearer ${token}`;
+    if (token && !hasExplicitAuthorization(config.headers)) config.headers.Authorization = `Bearer ${token}`;
     if (companyId && !hasExplicitCompanyId(config.headers)) config.headers['Company-Id'] = companyId;
     const terminalId = useAuthUser.getState().user?.terminalId;
     const isTillScoped = !config.url?.includes('/api/company/stockDisposition');
-    if (token && isTillScoped) {
+    if (token && isTillScoped && !hasExplicitTerminalId(config.headers)) {
         if (terminalId) config.headers['Terminal-Id'] = terminalId;
         else delete config.headers['Terminal-Id'];
     }
@@ -83,12 +93,12 @@ axiosFormDataInstance.interceptors.request.use((config) => {
     const companyId = isLoginRequest ? undefined : useAuthUser.getState().company?.id;
     const terminalId = useAuthUser.getState().user?.terminalId;
 
-    if (token) config.headers.Authorization = `Bearer ${token}`;
+    if (token && !hasExplicitAuthorization(config.headers)) config.headers.Authorization = `Bearer ${token}`;
     if (companyId && !hasExplicitCompanyId(config.headers)) config.headers['Company-Id'] = companyId;
     // Terminal-Id identifies a till for POS / till requests only. NST endpoints resolve
     // their own store scope from Company-Id, so the header is left off them.
     const isTillScoped = !config.url?.includes('company/stockDisposition');
-    if (token && isTillScoped) {
+    if (token && isTillScoped && !hasExplicitTerminalId(config.headers)) {
         if (terminalId) config.headers['Terminal-Id'] = terminalId;
         else delete config.headers['Terminal-Id'];
     }
@@ -109,9 +119,7 @@ axiosFormDataInstance.interceptors.response.use((response) => response, recordFa
 // Handle Error
 
 export const handleError = (message: string, error: unknown) => {
-    if (error instanceof Error) toast.error(message, { description: error.message });
-    else if (error instanceof AxiosError) toast.error(message, { description: error.response?.data?.error });
-    else toast.error(message, { description: 'An unknown error occurred' });
+    toast.error(message, { description: getApiErrorMessage(error, 'An unknown error occurred') });
 };
 // Query Keys & API Urls
 

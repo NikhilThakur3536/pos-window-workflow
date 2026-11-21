@@ -87,11 +87,12 @@ export interface GetCompanyByIdResponse {
     data: Company;
 }
 
-export async function getCompanyById(id: string): Promise<GetCompanyByIdResponse> {
+export async function getCompanyById(id: string, token?: string): Promise<GetCompanyByIdResponse> {
     return (
         await axiosInstance({
             url: apiUrls.companies.get.url(id),
             method: apiUrls.companies.get.method,
+            ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
         })
     ).data;
 }

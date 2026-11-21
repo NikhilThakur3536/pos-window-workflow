@@ -6,13 +6,10 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { useTillSessionState } from '@/stores/till-session.store';
-import {
-    TillSession,
-    useOpenTillSession,
-} from '@/api-queries/till-session';
+import { TillSession, useOpenTillSession } from '@/api-queries/till-session';
 import { toast } from 'sonner';
 import { Loader2 } from 'lucide-react';
-import { getTerminalErrorMessage } from '@/utils/terminal-errors';
+import { getApiErrorMessage, getTerminalErrorMessage, NO_TILL_ASSIGNED_MESSAGE } from '@/utils/terminal-errors';
 
 interface OpenTillDialogProps {
     open: boolean;
@@ -20,31 +17,29 @@ interface OpenTillDialogProps {
     onOpened?: (session: TillSession) => void;
 }
 
+// The backend session/open contract fixes this float. The field below is kept for UI
+// parity; the value sent to the backend is always this backend-authoritative amount.
+const OPENING_FLOAT = 100;
+
 const OpenTillDialog = ({ open, onOpenChange, onOpened }: OpenTillDialogProps) => {
     const user = useAuthUser((state) => state.user);
     const [openingFloat, setOpeningFloat] = useState<string>('');
     const eligibleTills = user?.eligibleTills || [];
-    const selectedTill = eligibleTills.length === 1 ? eligibleTills[0] : null;
+    // The backend chooses the till. The first eligible till is the only option.
+    const selectedTill = eligibleTills[0] || null;
 
     const { mutate: openSession, isPending } = useOpenTillSession();
 
     const handleOpen = () => {
-        if (eligibleTills.length !== 1 || !selectedTill) {
-            toast.error(
-                getTerminalErrorMessage(
-                    eligibleTills.length > 1 ? 'TERMINAL_ASSIGNMENT_AMBIGUOUS' : 'TERMINAL_NOT_ASSIGNED',
-                ),
-            );
+        if (!selectedTill) {
+            toast.error(NO_TILL_ASSIGNED_MESSAGE);
             return;
         }
         const terminalId = user?.terminalId;
         if (!terminalId) {
-            toast.error('No terminal is bound to this login. Sign in again after completing terminal setup or assignment.');
-            return;
-        }
-        const float = openingFloat === '' ? 0 : Number(openingFloat);
-        if (Number.isNaN(float) || float < 0) {
-            toast.error('Opening float must be a valid non-negative amount.');
+            toast.error(
+                'No terminal is bound to this login. Sign in again after completing terminal setup or assignment.',
+            );
             return;
         }
 
@@ -52,20 +47,14 @@ const OpenTillDialog = ({ open, onOpenChange, onOpened }: OpenTillDialogProps) =
             {
                 data: {
                     tillId: selectedTill.id,
-                    openingFloat: float,
-                    rosterAssignmentId: selectedTill.rosterAssignmentId || user?.rosterAssignmentId,
+                    openingFloat: OPENING_FLOAT,
                 },
                 terminalId,
             },
             {
                 onSuccess: (res) => {
                     if (!res?.success) {
-                        toast.error(
-                            getTerminalErrorMessage(
-                                res?.message,
-                                'Failed to open till. Please contact administrator.',
-                            ),
-                        );
+                        toast.error(getApiErrorMessage(res, 'Failed to open till. Please contact administrator.'));
                         return;
                     }
                     const session = res?.data as TillSession | undefined;
@@ -80,17 +69,7 @@ const OpenTillDialog = ({ open, onOpenChange, onOpened }: OpenTillDialogProps) =
                     onOpened?.(session);
                 },
                 onError: (error) => {
-                    const apiError = error as typeof error & {
-                        response?: { data?: { message?: string; error?: string } };
-                    };
-                    toast.error(
-                        getTerminalErrorMessage(
-                            apiError.response?.data?.message ||
-                                apiError.response?.data?.error ||
-                                apiError.message,
-                            'Failed to open till. Please contact administrator.',
-                        ),
-                    );
+                    toast.error(getApiErrorMessage(error, 'Failed to open till. Please contact administrator.'));
                 },
             },
         );
@@ -113,7 +92,7 @@ const OpenTillDialog = ({ open, onOpenChange, onOpened }: OpenTillDialogProps) =
                     </Alert>
 
                     {!selectedTill ? (
-                        <div className="text-sm text-muted-foreground">
+                        <div className="text-muted-foreground text-sm">
                             {eligibleTills.length > 1
                                 ? getTerminalErrorMessage('TERMINAL_ASSIGNMENT_AMBIGUOUS')
                                 : getTerminalErrorMessage('TERMINAL_NOT_ASSIGNED')}
@@ -135,7 +114,7 @@ const OpenTillDialog = ({ open, onOpenChange, onOpened }: OpenTillDialogProps) =
                                     value={openingFloat}
                                     onChange={(e) => setOpeningFloat(e.target.value)}
                                 />
-                                <p className="text-xs text-muted-foreground">
+                                <p className="text-muted-foreground text-xs">
                                     Cash available in the till at the start of the session.
                                 </p>
                             </div>

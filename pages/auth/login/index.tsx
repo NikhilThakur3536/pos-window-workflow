@@ -384,7 +384,7 @@
 //     toast.success(`System mode changed to ${systemMode}`);
 //     setIsSystemModeDialogOpen(false);
 
-//     window.location.reload(); 
+//     window.location.reload();
 // };
 
 //     const form = useForm({
@@ -678,20 +678,22 @@
 import { UserLoginResponse, useUserLogin } from '@/api-queries/auth';
 import { useGetDomains } from '@/api-queries/auth/domains';
 import { Company } from '@/api-queries/company-details';
-import { getCompanyContextFn } from '@/api-queries/child-company-context';
 import { getActiveTillSession, isTillSessionActive } from '@/api-queries/till-session';
+import { getCurrentShift } from '@/api-queries/till-management/shifts';
+import { queryClient } from '@/components/query-client';
 import { useTillSessionState } from '@/stores/till-session.store';
-import { getConfiguredTerminalId, getOrCreateInstallationId } from '@/stores/terminal.store';
+import {
+    getConfiguredTerminalId,
+    getOrCreateInstallationId,
+    isLegacyUnregisteredTerminalId,
+    isTerminalRegistered,
+    useTerminalConfigsState,
+} from '@/stores/terminal.store';
+import { applyCompanyContext, resolveLoginCompany } from '@/lib/company-context';
 import { CompanySelection } from '@/components/custom-components/layouts/company-selection';
 import { GetTerminalId } from '@/components/system-settings/terminal-id';
 import { Button } from '@/components/ui/button';
-import {
-    Dialog,
-    DialogContent,
-    DialogHeader,
-    DialogTitle,
-    DialogFooter,
-} from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input, PasswordInput } from '@/components/ui/input';
 import { AUTH_TOKEN_KEY } from '@/lib/constant';
@@ -707,22 +709,33 @@ import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { getTerminalErrorMessage } from '@/utils/terminal-errors';
+import { NO_TILL_ASSIGNED_MESSAGE, getApiErrorCode, getApiErrorMessage } from '@/utils/terminal-errors';
 
 // Local storage key used to persist the fetched company context payload
 const COMPANY_CONTEXT_KEY = 'companyContext';
 const IS_ELECTRON_BUILD = process.env.NEXT_PUBLIC_IS_ELECTRON_APP === 'true';
-const LOGIN_CLIENT_TYPE = IS_ELECTRON_BUILD
-    ? 'DESKTOP'
-    : process.env.NEXT_PUBLIC_CLIENT_TYPE === 'APP'
-      ? 'APP'
-      : 'WEB';
+const LOGIN_CLIENT_TYPE = IS_ELECTRON_BUILD ? 'DESKTOP' : process.env.NEXT_PUBLIC_CLIENT_TYPE === 'APP' ? 'APP' : 'WEB';
+
+type CurrentShiftPayload = {
+    id?: string;
+    shift?: { id?: string } | null;
+    currentShift?: { id?: string } | null;
+};
 
 const LoginPage: NextPageWithLayout = () => {
     const domainId = process.env.NEXT_PUBLIC_DOMAIN_ID;
     const domains = useGetDomains({}, !domainId)?.data?.data?.rows;
 
     const authStore = useAuthUser();
+    const savedTerminalId = useTerminalConfigsState((state) => state.configuredTerminalId);
+    const installationId = useTerminalConfigsState((state) => state.installationId);
+    const terminalRegistrationFlag = useTerminalConfigsState((state) => state.registered);
+    const terminalRegistered =
+        !!getConfiguredTerminalId() &&
+        !!installationId &&
+        terminalRegistrationFlag !== false &&
+        !isLegacyUnregisteredTerminalId(savedTerminalId) &&
+        isTerminalRegistered();
     const loginFn = useUserLogin();
     const router = useRouter();
 
@@ -749,16 +762,16 @@ const LoginPage: NextPageWithLayout = () => {
     //     setIsSystemModeDialogOpen(false);
     // };
     const handleSaveSystemMode = () => {
-    localStorage.setItem('systemMode', systemMode);
-    localStorage.removeItem(AUTH_TOKEN_KEY);
-    localStorage.removeItem(COMPANY_CONTEXT_KEY);
-    clearDB();
+        localStorage.setItem('systemMode', systemMode);
+        localStorage.removeItem(AUTH_TOKEN_KEY);
+        localStorage.removeItem(COMPANY_CONTEXT_KEY);
+        clearDB();
 
-    toast.success(`System mode changed to ${systemMode}`);
-    setIsSystemModeDialogOpen(false);
+        toast.success(`System mode changed to ${systemMode}`);
+        setIsSystemModeDialogOpen(false);
 
-    window.location.reload(); 
-};
+        window.location.reload();
+    };
 
     const form = useForm({
         resolver: zodResolver(loginSchema),
@@ -773,32 +786,15 @@ const LoginPage: NextPageWithLayout = () => {
 
     const [loggedInData, setLoggedInData] = useState<UserLoginResponse | null>(null);
 
-    // Helper: fetches the company context and persists it to localStorage.
-    // Wrapped in try/catch so a context-fetch failure never blocks the login redirect.
-    const fetchAndStoreCompanyContext = async (companyId?: string) => {
-        try {
-            const companyContextRes = await getCompanyContextFn(
-                companyId ? { companyId } : undefined,
-            );
-
-            if (companyContextRes?.data) {
-                localStorage.setItem(COMPANY_CONTEXT_KEY, JSON.stringify(companyContextRes.data));
-            }
-        } catch (error) {
-            // Non-fatal: log and continue, login flow should not be blocked by this
-            console.error('Failed to fetch company context:', error);
-        }
-    };
-
     // Helper: checks the server for an already-open till session just after login
-    // and syncs it into the (localStorage-persisted) till session store, so the
-    // cashier is not re-prompted to open a till that is already open on the server.
-    // Non-fatal: a failure simply leaves the store untouched.
+    // and syncs it into the (localStorage-persisted) till session store. A cached
+    // session from another company can never be reused.
     const syncActiveTillSession = async () => {
         try {
             const res = await getActiveTillSession();
             const session = res?.data;
-            if (isTillSessionActive(session)) {
+            const selectedCompanyId = useAuthUser.getState().company?.id;
+            if (isTillSessionActive(session) && session.companyId === selectedCompanyId) {
                 useTillSessionState.getState().setTillSession(session);
             } else {
                 useTillSessionState.getState().clearTillSession();
@@ -808,13 +804,49 @@ const LoginPage: NextPageWithLayout = () => {
         }
     };
 
+    // Step 4 of the EXE flow: ask the backend whether a shift is already open, then
+    // let the POS continue it or prompt Open Till. Non-fatal for WEB logins.
+    const syncCurrentShift = async () => {
+        try {
+            const shiftResponse = await getCurrentShift();
+            queryClient.setQueryData(['shift', 'current'], shiftResponse);
+            if (shiftResponse.success === false) return null;
+            const payload = shiftResponse.data as CurrentShiftPayload | null | undefined;
+            const shift = payload?.shift ?? payload?.currentShift ?? payload;
+            return shift?.id ? shift : null;
+        } catch (error) {
+            console.error('Failed to check the current shift:', error);
+            return null;
+        }
+    };
+
     const finalizeLogin = async (loginData: UserLoginResponse['data'], company = loginData.user.company) => {
         const { user, token, sessionExpiresAt, expiryAt } = loginData;
+        const companyId = user.companyId || company?.id;
+        const resolvedCompany = await resolveLoginCompany(companyId, company, token);
+        if (!resolvedCompany) {
+            throw new Error('Login did not return a company for this terminal.');
+        }
+
         localStorage.setItem(AUTH_TOKEN_KEY, token);
         authStore.login({ ...user, token }, user.currency, sessionExpiresAt || expiryAt);
-        authStore.setCompany(company);
-        await fetchAndStoreCompanyContext(company?.id);
-        if (user.terminalId) await syncActiveTillSession();
+
+        // Backend context replaces the terminal/till values echoed by login. This is
+        // especially important when a WEB admin picks a company other than login.
+        const loginGroupId = user.companyUserGroups?.[0]?.groupId ?? null;
+        const { eligibleTills } = await applyCompanyContext(resolvedCompany, {
+            token,
+            fallbackGroupId: resolvedCompany.id === companyId ? loginGroupId : null,
+            cacheRole: false,
+        });
+        if (!eligibleTills.length) toast.error(NO_TILL_ASSIGNED_MESSAGE);
+
+        if (user.terminalId || eligibleTills.length) {
+            // EXE Step 4: check the backend shift before entering POS. The existing POS
+            // Open Till prompt remains the UI for opening a till when none is open.
+            await syncCurrentShift();
+            await syncActiveTillSession();
+        }
         await router.push('/');
     };
 
@@ -839,9 +871,11 @@ const LoginPage: NextPageWithLayout = () => {
             ...(terminalId ? { terminalId } : {}),
         };
 
-        const isAdmin = user.companyUserGroups?.some(
-            (companyUserGroup) => companyUserGroup.group?.name?.toLowerCase() === 'admin',
-        );
+        // The EXE PC decides its company through the registered terminal. Only WEB
+        // logins may show the company picker.
+        const isAdmin =
+            !IS_ELECTRON_BUILD &&
+            user.companyUserGroups?.some((companyUserGroup) => companyUserGroup.group?.name?.toLowerCase() === 'admin');
         if (isAdmin) {
             setLoggedInData({ data: completedLoginData, success: true });
             setIsDialogOpen(true);
@@ -852,22 +886,26 @@ const LoginPage: NextPageWithLayout = () => {
     };
 
     const submitLogin = (values: LoginSchema) => {
-        return loginFn.mutate({ ...values, requestHeaders: { 'X-Client-Type': LOGIN_CLIENT_TYPE } }, {
-            onSuccess: async (data) => {
-                await completeLogin({ ...data.data, message: data.data.message || data.message });
+        return loginFn.mutate(
+            { ...values, requestHeaders: { 'X-Client-Type': LOGIN_CLIENT_TYPE } },
+            {
+                onSuccess: async (data) => {
+                    try {
+                        await completeLogin({ ...data.data, message: data.data.message || data.message });
+                    } catch (error) {
+                        toast.error(getApiErrorMessage(error, 'Login failed.'));
+                    }
+                },
+                onError: (error) => {
+                    const code = getApiErrorCode(error);
+                    if (code === 'TERMINAL_INSTALLATION_MISMATCH') {
+                        useTerminalConfigsState.getState().clearTerminalRegistration();
+                        setShowTerminalId(true);
+                    }
+                    toast.error(getApiErrorMessage(error, 'Login failed.'));
+                },
             },
-            onError: (error) => {
-                const apiError = error as typeof error & {
-                    response?: { data?: { message?: string; error?: string } };
-                };
-                toast.error(
-                    getTerminalErrorMessage(
-                        apiError.response?.data?.message || apiError.response?.data?.error || apiError.message,
-                        'Login failed.',
-                    ),
-                );
-            },
-        });
+        );
     };
 
     const onSubmit = (values: LoginSchema) => submitLogin(values);
@@ -875,12 +913,17 @@ const LoginPage: NextPageWithLayout = () => {
     const [isDialogOpen, setIsDialogOpen] = useState(false);
 
     const handleSelectedCompany = async (company: Company) => {
-        if (loggedInData) await finalizeLogin(loggedInData.data, company);
+        if (!loggedInData) return;
+        try {
+            await finalizeLogin(loggedInData.data, company);
+        } catch (error) {
+            toast.error(getApiErrorMessage(error, 'Company selection failed.'));
+        }
     };
 
     const [showTerminalId, setShowTerminalId] = useState(false);
     useEffect(() => {
-        if (IS_ELECTRON_BUILD && !getConfiguredTerminalId()) setShowTerminalId(true);
+        if (IS_ELECTRON_BUILD && !isTerminalRegistered()) setShowTerminalId(true);
     }, []);
 
     return (
@@ -893,11 +936,7 @@ const LoginPage: NextPageWithLayout = () => {
                 </div>
 
                 <div className="mb-4 flex justify-end">
-                    <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() => setIsSystemModeDialogOpen(true)}
-                    >
+                    <Button type="button" variant="outline" onClick={() => setIsSystemModeDialogOpen(true)}>
                         System Mode : {systemMode}
                     </Button>
                 </div>
@@ -930,7 +969,7 @@ const LoginPage: NextPageWithLayout = () => {
                                             value={field.value ?? ''}
                                             onChange={(e) =>
                                                 field.onChange(
-                                                    e.target.value === '' ? undefined : Number(e.target.valueAsNumber)
+                                                    e.target.value === '' ? undefined : Number(e.target.valueAsNumber),
                                                 )
                                             }
                                         />
@@ -1031,7 +1070,11 @@ const LoginPage: NextPageWithLayout = () => {
             </div>
 
             {IS_ELECTRON_BUILD && showTerminalId && (
-                <GetTerminalId isOpen={showTerminalId} onClose={() => setShowTerminalId(false)} />
+                <GetTerminalId
+                    isOpen={showTerminalId}
+                    onClose={() => setShowTerminalId(false)}
+                    allowChange={terminalRegistered}
+                />
             )}
 
             {loggedInData && (
@@ -1040,6 +1083,10 @@ const LoginPage: NextPageWithLayout = () => {
                     onClose={() => setIsDialogOpen(false)}
                     onSelectCompany={handleSelectedCompany}
                     token={loggedInData.data.token}
+                    isAdmin={loggedInData.data.user.companyUserGroups?.some(
+                        (group) => group.group?.name?.toLowerCase() === 'admin',
+                    )}
+                    homeCompanyId={loggedInData.data.user.company?.id || loggedInData.data.user.companyId}
                 />
             )}
 
@@ -1066,16 +1113,11 @@ const LoginPage: NextPageWithLayout = () => {
                     </div>
 
                     <DialogFooter>
-                        <Button
-                            variant="outline"
-                            onClick={() => setIsSystemModeDialogOpen(false)}
-                        >
+                        <Button variant="outline" onClick={() => setIsSystemModeDialogOpen(false)}>
                             Cancel
                         </Button>
 
-                        <Button onClick={handleSaveSystemMode}>
-                            Save
-                        </Button>
+                        <Button onClick={handleSaveSystemMode}>Save</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>

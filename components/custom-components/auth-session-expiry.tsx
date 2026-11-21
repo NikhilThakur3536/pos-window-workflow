@@ -8,8 +8,14 @@ import { toast } from 'sonner';
 import { isAxiosError } from 'axios';
 import { getCurrentShift } from '@/api-queries/till-management/shifts';
 import { clearDB } from '@/offline/db';
+import { getApiErrorCode, getApiErrorMessage } from '@/utils/terminal-errors';
+import { clearTerminalRegistration } from '@/stores/terminal.store';
 
 const MAX_TIMEOUT = 2_147_000_000;
+
+const isTerminalInstallationMismatch = (error: unknown): boolean =>
+    getApiErrorCode(error) === 'TERMINAL_INSTALLATION_MISMATCH' ||
+    (error instanceof Error && error.message.startsWith('TERMINAL_INSTALLATION_MISMATCH'));
 
 export default function AuthSessionExpiry() {
     const token = useAuthUser((state) => state.user?.token);
@@ -31,7 +37,9 @@ export default function AuthSessionExpiry() {
                     mustEndSession = true;
                     throw new Error('Your login session has ended. Please sign in again.');
                 }
+                const hasSwitchedCompany = useAuthUser.getState().hasSwitchedCompany;
                 if (
+                    !hasSwitchedCompany &&
                     current?.terminalId &&
                     storedUser?.terminalId &&
                     current.terminalId !== storedUser.terminalId
@@ -40,12 +48,22 @@ export default function AuthSessionExpiry() {
                     throw new Error('TERMINAL_INSTALLATION_MISMATCH: Sign in again using the registered terminal.');
                 }
                 if (current) {
+                    // After a company switch the current user-monitoring session can still
+                    // describe the original login terminal. Company-context (via the role
+                    // resolver) owns terminal state in that case.
+                    const hasSwitchedCompany = useAuthUser.getState().hasSwitchedCompany;
                     useAuthUser.getState().updateSession({
                         sessionId: current.sessionId || current.id || storedUser?.sessionId,
                         clientType: current.clientType || storedUser?.clientType,
-                        terminalId: current.terminalId || storedUser?.terminalId,
-                        installationId: current.installationId || storedUser?.installationId,
-                        eligibleTills: current.eligibleTills || storedUser?.eligibleTills,
+                        terminalId: hasSwitchedCompany
+                            ? storedUser?.terminalId
+                            : current.terminalId || storedUser?.terminalId,
+                        installationId: hasSwitchedCompany
+                            ? storedUser?.installationId
+                            : current.installationId || storedUser?.installationId,
+                        eligibleTills: hasSwitchedCompany
+                            ? storedUser?.eligibleTills
+                            : current.eligibleTills || storedUser?.eligibleTills,
                     });
                 }
 
@@ -66,9 +84,10 @@ export default function AuthSessionExpiry() {
                     window.localStorage.removeItem(AUTH_TOKEN_KEY);
                     window.localStorage.removeItem('companyContext');
                     useTillSessionState.getState().clearTillSession();
+                    if (isTerminalInstallationMismatch(error)) clearTerminalRegistration();
                     useAuthUser.getState().logout();
                     queryClient.clear();
-                    toast.error(error instanceof Error ? error.message : 'Your login session has ended.');
+                    toast.error(getApiErrorMessage(error, 'Your login session has ended.'));
                     if (window.location.pathname !== '/auth/login') {
                         window.location.replace('/auth/login');
                     }
@@ -80,7 +99,8 @@ export default function AuthSessionExpiry() {
                 try {
                     const response = await getActiveTillSession();
                     if (cancelled) return;
-                    if (isTillSessionActive(response.data)) {
+                    const selectedCompanyId = useAuthUser.getState().company?.id;
+                    if (isTillSessionActive(response.data) && response.data.companyId === selectedCompanyId) {
                         useTillSessionState.getState().setTillSession(response.data);
                     } else {
                         useTillSessionState.getState().clearTillSession();
@@ -110,12 +130,19 @@ export default function AuthSessionExpiry() {
                     throw new Error('Your login session has ended. Please sign in again.');
                 }
                 const storedUser = useAuthUser.getState().user;
+                const hasSwitchedCompany = useAuthUser.getState().hasSwitchedCompany;
                 useAuthUser.getState().updateSession({
                     sessionId: current.sessionId || current.id || storedUser?.sessionId,
                     clientType: current.clientType || storedUser?.clientType,
-                    terminalId: current.terminalId || storedUser?.terminalId,
-                    installationId: current.installationId || storedUser?.installationId,
-                    eligibleTills: current.eligibleTills || storedUser?.eligibleTills,
+                    terminalId: hasSwitchedCompany
+                        ? storedUser?.terminalId
+                        : current.terminalId || storedUser?.terminalId,
+                    installationId: hasSwitchedCompany
+                        ? storedUser?.installationId
+                        : current.installationId || storedUser?.installationId,
+                    eligibleTills: hasSwitchedCompany
+                        ? storedUser?.eligibleTills
+                        : current.eligibleTills || storedUser?.eligibleTills,
                 });
                 if (current.terminalId || storedUser?.terminalId) {
                     const shiftResponse = await getCurrentShift();
@@ -136,9 +163,10 @@ export default function AuthSessionExpiry() {
                 window.localStorage.removeItem(AUTH_TOKEN_KEY);
                 window.localStorage.removeItem('companyContext');
                 useTillSessionState.getState().clearTillSession();
+                if (isTerminalInstallationMismatch(error)) clearTerminalRegistration();
                 logout();
                 queryClient.clear();
-                toast.error(error instanceof Error ? error.message : 'Your login session has ended.');
+                toast.error(getApiErrorMessage(error, 'Your login session has ended.'));
                 if (window.location.pathname !== '/auth/login') {
                     window.location.replace('/auth/login');
                 }

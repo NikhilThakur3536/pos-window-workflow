@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { axiosInstance, apiUrls } from '..';
 import { getApiKey } from '@/utils/helpers';
+import type { EligibleTill } from '@/api-queries/auth';
 
 // ------------------------------- TYPES -----------------------------
 export interface PermissionGroup {
@@ -21,6 +22,12 @@ export interface CompanyContextUserGroup {
 
 export interface CompanyContext {
     companyId?: string;
+    // Backend-authoritative terminal binding for this company. These replace any
+    // terminal/till state kept from the previous company on login and on switch.
+    terminalId?: string;
+    eligibleTills?: EligibleTill[];
+    installationId?: string;
+    rosterAssignmentId?: string;
     inventoryCompanyId?: string;
     isChildCompany?: boolean;
     parentCompanyId?: string;
@@ -42,15 +49,18 @@ export interface GetCompanyContextResponse {
 export type CompanyContextOptions = {
     /** Child company UUID — sent as Company-Id header */
     companyId?: string;
+    /** Needed before the login token has been committed to the auth store. */
+    token?: string;
 };
 
 // --------------------------------------- COMPANY CONTEXT ---------------------------------------
-export const getCompanyContextFn = async (
-    options?: CompanyContextOptions
-): Promise<GetCompanyContextResponse> => {
+export const getCompanyContextFn = async (options?: CompanyContextOptions): Promise<GetCompanyContextResponse> => {
     const headers: Record<string, string> = {};
     if (options?.companyId) {
         headers['Company-Id'] = options.companyId;
+    }
+    if (options?.token) {
+        headers.Authorization = `Bearer ${options.token}`;
     }
 
     return (
@@ -62,15 +72,9 @@ export const getCompanyContextFn = async (
     ).data;
 };
 
-export const useGetCompanyContext = (
-    enabled: boolean = true,
-    options?: CompanyContextOptions
-) => {
+export const useGetCompanyContext = (enabled: boolean = true, options?: CompanyContextOptions) => {
     return useQuery({
-        queryKey: [
-            getApiKey(apiUrls.companyContext),
-            options?.companyId,
-        ],
+        queryKey: [getApiKey(apiUrls.companyContext), options?.companyId],
         queryFn: () => getCompanyContextFn(options),
         enabled,
     });

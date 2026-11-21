@@ -4,7 +4,7 @@ import {
     EvaluatePromotionData,
     PromotionSelection,
     getEvaluationTotalDiscount,
-    getPromotionRuleKey,
+    isValidPromotionRuleKey,
 } from '@/api-queries/promotions';
 
 interface PromotionEvaluationPanelProps {
@@ -15,15 +15,6 @@ interface PromotionEvaluationPanelProps {
     currencySymbol?: string;
     disabled?: boolean;
 }
-
-const ruleKeyOf = (item: {
-    ruleKey?: string;
-    ruleType?: string;
-    promotionTypeCode?: string;
-    ruleId?: string;
-    promotionId?: string;
-    id?: string;
-}): string | undefined => getPromotionRuleKey(item);
 
 /**
  * Backend-driven Promotions panel. Every offer, applied rule and rejection reason comes
@@ -42,7 +33,8 @@ export default function PromotionEvaluationPanel({
     const selected = useMemo(() => new Set(selection.selectedRuleKeys ?? []), [selection.selectedRuleKeys]);
     const excluded = useMemo(() => new Set(selection.excludedRuleKeys ?? []), [selection.excludedRuleKeys]);
 
-    const candidates = evaluation?.candidates ?? [];
+    // Only engine-supplied keys can be selected; a derived key would be rejected by evaluate.
+    const candidates = (evaluation?.candidates ?? []).filter((candidate) => isValidPromotionRuleKey(candidate.ruleKey));
     const applications = evaluation?.applications ?? [];
     const ineligible = evaluation?.ineligible ?? [];
     const appliedRuleKeys = evaluation?.appliedRuleKeys ?? [];
@@ -52,10 +44,12 @@ export default function PromotionEvaluationPanel({
         const nextSelected = new Set(selected);
         const nextExcluded = new Set(excluded);
         if (kind === 'selected') {
-            if (nextSelected.has(key)) nextSelected.delete(key);
-            else {
-                nextSelected.add(key);
+            if (!nextSelected.has(key)) {
                 nextExcluded.delete(key);
+                nextSelected.clear();
+                nextSelected.add(key);
+            } else {
+                nextSelected.clear();
             }
         } else if (nextExcluded.has(key)) nextExcluded.delete(key);
         else {
@@ -64,7 +58,8 @@ export default function PromotionEvaluationPanel({
         }
         onSelectionChange({
             mode: 'MANUAL',
-            selectedRuleKeys: [...nextSelected],
+            // The backend accepts a single selected rule key.
+            selectedRuleKeys: [...nextSelected].slice(0, 1),
             excludedRuleKeys: [...nextExcluded],
         });
         onRefresh?.();
@@ -130,8 +125,8 @@ export default function PromotionEvaluationPanel({
                 <div>
                     <div className="mb-1 font-medium">Offers</div>
                     <div className="space-y-1">
-                        {candidates.map((candidate, index) => {
-                            const key = ruleKeyOf(candidate) || `candidate-${index}`;
+                        {candidates.map((candidate) => {
+                            const key = candidate.ruleKey as string;
                             return (
                                 <div key={key} className="flex items-center justify-between gap-2">
                                     <span className="flex-1">

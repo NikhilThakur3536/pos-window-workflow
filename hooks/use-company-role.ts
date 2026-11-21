@@ -81,8 +81,21 @@ export const useResolveCompanyRole = () => {
                     localStorage.setItem(COMPANY_CONTEXT_KEY, JSON.stringify(response.data));
                 }
                 const groups = response?.data?.companyUserGroups ?? [];
-                const groupId = groups.find((group) => !!group?.groupId)?.groupId ?? null;
+                const groupId =
+                    groups.find((group) => !!group?.groupId)?.groupId ??
+                    response?.data?.permissionGroup?.id ??
+                    response?.data?.childPermissionGroupId ??
+                    null;
                 if (groupId && userId) cacheCompanyRole(userId, selectedCompanyId, groupId);
+                // The same context response is the source of truth for terminal / till
+                // state after a switch or refresh, not the original login session.
+                useAuthUser.getState().applyCompanyTerminalContext({
+                    companyId: selectedCompanyId,
+                    terminalId: response?.data?.terminalId,
+                    eligibleTills: response?.data?.eligibleTills,
+                    installationId: response?.data?.installationId,
+                    rosterAssignmentId: response?.data?.rosterAssignmentId,
+                });
                 setCompanyRole({ companyId: selectedCompanyId, groupId, denied: !groupId });
             } catch {
                 if (cancelled) return;

@@ -79,7 +79,7 @@ import {
     getEvaluationTotalDiscount,
     getEvaluationSaleTotal,
     getStockDispositionTotalCorrection,
-    getPromotionRuleKey,
+    getEvaluatedRuleKeyForPromotion,
 } from '@/api-queries/promotions';
 import {
     getStockDispositionById,
@@ -200,6 +200,7 @@ export default function POSScreen() {
 
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
     const isCompanyDebtor = useAuthUser((state) => state.user?.userType) === 'COMPANY-DEBTOR-USER';
+    const selectedCompanyId = useAuthUser((state) => state.company?.id);
 
     // Active till session: online checkouts must be recorded against an opened till session.
     const activeTillSessionQuery = useActiveTillSession(isOnline);
@@ -209,12 +210,12 @@ export default function POSScreen() {
         if (!isOnline) return;
         // A session is open when the backend reports status ACTIVE (from
         // /session/active and /session/open) or OPEN.
-        if (isTillSessionActive(activeTillSession)) {
+        if (isTillSessionActive(activeTillSession) && activeTillSession.companyId === selectedCompanyId) {
             useTillSessionState.getState().setTillSession(activeTillSession);
         } else if (activeTillSessionQuery.isFetched) {
             useTillSessionState.getState().clearTillSession();
         }
-    }, [activeTillSession, activeTillSessionQuery.isFetched, isOnline]);
+    }, [activeTillSession, activeTillSessionQuery.isFetched, isOnline, selectedCompanyId]);
 
     const [showOpenTillDialog, setShowOpenTillDialog] = useState(false);
 
@@ -226,13 +227,14 @@ export default function POSScreen() {
     const nstCompanyDebtorId = nstInventoryScope === 'STORE' ? authUser?.companyDebtorId || null : null;
     const hasActiveTillAssignment = (authUser?.eligibleTills?.length || 0) > 0;
     const storedTillSession = useTillSessionState((state) => state.tillSession);
-    const hasOpenSessionForUi = isTillSessionActive(storedTillSession);
+    const storedSessionMatchesCompany = !!selectedCompanyId && storedTillSession?.companyId === selectedCompanyId;
+    const hasOpenSessionForUi = isTillSessionActive(storedTillSession) && storedSessionMatchesCompany;
 
-    // The session the live drawer widget reports against: the locally stored session
-    // (kept in sync from /session/active) with the server value as the fallback.
-    const openSessionForDrawer = isTillSessionActive(storedTillSession)
+    // The session the live drawer widget reports against. A cached session from a
+    // different company is never shown or used for a balance query.
+    const openSessionForDrawer = hasOpenSessionForUi
         ? storedTillSession
-        : isTillSessionActive(activeTillSession)
+        : isTillSessionActive(activeTillSession) && activeTillSession.companyId === selectedCompanyId
           ? activeTillSession
           : null;
 
@@ -653,7 +655,7 @@ export default function POSScreen() {
     );
 
     useEffect(() => {
-        setCartRewardLines([]);
+        setCartRewardLines((prev) => (prev.length === 0 ? prev : []));
     }, [cartPricingInputKey]);
 
     const cartEvaluateKey = useMemo(
@@ -669,16 +671,25 @@ export default function POSScreen() {
     useEffect(() => {
         cartEvaluateKeyRef.current = cartEvaluateKey;
     }, [cartEvaluateKey]);
+    // The items array is derived from the same inputs as cartEvaluateKey (cart items,
+    // manual discounts, selection, debtor/customer and reward lines). Reading it from a
+    // ref keeps the effect keyed only by the string, so a new array identity alone cannot
+    // re-trigger /promotions/evaluate.
+    const cartEvaluateItemsRef = useRef(cartEvaluateItems);
+    cartEvaluateItemsRef.current = cartEvaluateItems;
     const isCartEvaluationPending =
         isOnline && !isSaleSubmitted && cartEvaluateItems.length > 0 && settledCartEvaluationKey !== cartEvaluateKey;
 
     // Debounced evaluation on every cart change: add/remove, quantity, manual discount,
-    // promotion selection, or a forced refresh after a 409.
+    // promotion selection, or a forced refresh after a 409. Nothing else re-runs it.
     useEffect(() => {
-        if (!isOnline || isSaleSubmitted || cartEvaluateItems.length === 0) {
-            setCartEvaluation(null);
-            setSettledCartEvaluationKey(null);
-            setCartRewardLines([]);
+        const items = cartEvaluateItemsRef.current;
+        if (!isOnline || isSaleSubmitted || items.length === 0) {
+            // Reset without allocating new references, otherwise the reset itself would
+            // re-render and re-trigger this effect in a loop on an empty cart.
+            setCartEvaluation((prev) => (prev === null ? prev : null));
+            setSettledCartEvaluationKey((prev) => (prev === null ? prev : null));
+            setCartRewardLines((prev) => (prev.length === 0 ? prev : []));
             return;
         }
         const key = cartEvaluateKey;
@@ -689,7 +700,7 @@ export default function POSScreen() {
                     transactionType: 'POS',
                     ...(selectedDebtor?.id ? { companyDebtorId: selectedDebtor.id } : {}),
                     ...(loyaltyCustomer?.id ? { customerId: loyaltyCustomer.id } : {}),
-                    items: cartEvaluateItems,
+                    items,
                     promotionSelection,
                 },
                 {
@@ -725,7 +736,6 @@ export default function POSScreen() {
         return () => clearTimeout(timer);
     }, [
         cartEvaluateKey,
-        cartEvaluateItems,
         promotionSelection,
         isOnline,
         isSaleSubmitted,
@@ -1799,7 +1809,10 @@ export default function POSScreen() {
         const storeSession = useTillSessionState.getState().tillSession;
         const sessionKnown = activeTillSessionQuery.isFetched && !activeTillSessionQuery.isError;
         const hasOpenTillSession =
-            isTillSessionActive(storeSession) || (sessionKnown && isTillSessionActive(activeTillSession));
+            (isTillSessionActive(storeSession) && storeSession.companyId === selectedCompanyId) ||
+            (sessionKnown &&
+                isTillSessionActive(activeTillSession) &&
+                activeTillSession.companyId === selectedCompanyId);
         if (!hasOpenTillSession) {
             setShowOpenTillDialog(true);
             return;
@@ -1813,6 +1826,7 @@ export default function POSScreen() {
         activeTillSessionQuery.isFetched,
         activeTillSessionQuery.isError,
         activeTillSession,
+        selectedCompanyId,
         checkPricingOverride,
     ]);
 
@@ -2462,7 +2476,7 @@ export default function POSScreen() {
 
                         if (isOnline) {
                             const session = useTillSessionState.getState().tillSession;
-                            if (session?.tillId) {
+                            if (session?.tillId && session.companyId === selectedCompanyId) {
                                 getTillBalanceStatus(session.tillId)
                                     .then((res) => {
                                         const balance = res?.data;
@@ -3091,14 +3105,13 @@ export default function POSScreen() {
 
     function handleApplyPromotion(appliedPromo: AppliedPromotionDetails) {
         // The backend owns promotion pricing. Selecting an offer only changes the rule
-        // selection (MANUAL) and forces a fresh /promotions/evaluate; no promotionalPrice,
-        // freeQuantity or discount amount is computed or written onto cart lines here.
+        // selection and forces a fresh /promotions/evaluate; no discount amount is computed
+        // here. The key MUST be the one the engine returned in candidates[] — building one
+        // from promotionTypeCode (B1G1, SP, ...) makes evaluate reject the request with 400.
         setAppliedPromotion(appliedPromo);
-        const promotion = appliedPromo?.promotion;
-        const ruleType = promotion?.CompanyStockPromotionType?.code;
-        const ruleKey = getPromotionRuleKey({ ruleType, promotionId: promotion?.id });
+        const ruleKey = getEvaluatedRuleKeyForPromotion(cartEvaluation, appliedPromo?.promotion?.id);
         setPromotionSelection({
-            mode: 'MANUAL',
+            mode: ruleKey ? 'MANUAL' : 'AUTO',
             selectedRuleKeys: ruleKey ? [ruleKey] : [],
             excludedRuleKeys: [],
         });
@@ -3282,8 +3295,6 @@ export default function POSScreen() {
                         promotionSelection={promotionSelection}
                         promotionRewardLines={cartRewardLines}
                         isPromotionPricingPending={isCartEvaluationPending}
-                        onPromotionSelectionChange={setPromotionSelection}
-                        onPromotionRefresh={() => setEvaluationRefreshNonce((nonce) => nonce + 1)}
                     />
                 ) : (
                     <div

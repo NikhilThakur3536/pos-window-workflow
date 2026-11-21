@@ -7,18 +7,26 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { getApiBaseUrl } from '@/lib/constant';
-import { getConfiguredTerminalId, getOrCreateInstallationId, useTerminalConfigsState } from '@/stores/terminal.store';
-import { getTerminalErrorMessage } from '@/utils/terminal-errors';
+import {
+    getConfiguredTerminalId,
+    getOrCreateInstallationId,
+    isTerminalRegistered,
+    useTerminalConfigsState,
+} from '@/stores/terminal.store';
+import { getApiErrorMessage } from '@/utils/terminal-errors';
 
 interface GetTerminalIdProps {
     isOpen: boolean;
     onClose: () => void;
+    /** Set by the admin "Change terminal" link after the old till has been reset. */
+    allowChange?: boolean;
 }
 
-export function GetTerminalId({ isOpen, onClose }: GetTerminalIdProps) {
+export function GetTerminalId({ isOpen, onClose, allowChange = false }: GetTerminalIdProps) {
     const savedTerminalId = useTerminalConfigsState((state) => state.configuredTerminalId);
     const installationId = useTerminalConfigsState((state) => state.installationId);
     const setConfiguredTerminalId = useTerminalConfigsState((state) => state.setConfiguredTerminalId);
+    const setRegistered = useTerminalConfigsState((state) => state.setRegistered);
     const [staffNumber, setStaffNumber] = useState('');
     const [password, setPassword] = useState('');
     const [domainId, setDomainId] = useState(process.env.NEXT_PUBLIC_DOMAIN_ID || '');
@@ -48,7 +56,7 @@ export function GetTerminalId({ isOpen, onClose }: GetTerminalIdProps) {
             toast.error('Enter the admin credentials, domain, and Terminal ID.');
             return;
         }
-        if (getConfiguredTerminalId() && getConfiguredTerminalId() !== terminal) {
+        if (!allowChange && getConfiguredTerminalId() && getConfiguredTerminalId() !== terminal) {
             toast.error(
                 'This installation is already configured. Ask an admin to reset its registration before changing tills.',
             );
@@ -73,7 +81,7 @@ export function GetTerminalId({ isOpen, onClose }: GetTerminalIdProps) {
             );
             const loginData = loginResponse.data?.data;
             const adminToken = loginData?.token;
-            const companyId = loginData?.user?.company?.id;
+            const companyId = loginData?.user?.companyId || loginData?.user?.company?.id;
             if (!adminToken || !companyId) {
                 throw new Error('Admin login did not return a company. Sign in with an admin for the correct company.');
             }
@@ -90,22 +98,25 @@ export function GetTerminalId({ isOpen, onClose }: GetTerminalIdProps) {
                 },
             );
             const registration = registrationResponse.data?.data ?? registrationResponse.data;
-            if (!registration?.registered && !registration?.duplicate) {
+            const registrationConfirmed =
+                registrationResponse.data?.success === true ||
+                registration?.registered === true ||
+                registration?.duplicate === true;
+            if (!registrationConfirmed) {
                 throw new Error(registrationResponse.data?.message || 'Terminal registration was not confirmed.');
             }
 
-            setConfiguredTerminalId(registration.terminalId || terminal);
+            setConfiguredTerminalId(registration?.terminalId || terminal);
+            setRegistered(true);
             toast.success(
-                registration.duplicate ? 'Terminal registration already exists.' : 'Terminal registered successfully.',
+                registrationResponse.data?.message ||
+                    (registration.duplicate
+                        ? 'Terminal registration already exists.'
+                        : 'Terminal registered successfully.'),
             );
             closeSetup();
         } catch (error) {
-            const message = axios.isAxiosError(error)
-                ? error.response?.data?.message || error.response?.data?.error || error.message
-                : error instanceof Error
-                  ? error.message
-                  : 'Terminal registration failed.';
-            toast.error(getTerminalErrorMessage(message));
+            toast.error(getApiErrorMessage(error, 'Terminal registration failed.'));
         } finally {
             setIsRegistering(false);
         }
@@ -118,7 +129,7 @@ export function GetTerminalId({ isOpen, onClose }: GetTerminalIdProps) {
                     <DialogTitle>EXE Terminal Setup</DialogTitle>
                 </DialogHeader>
 
-                {savedTerminalId ? (
+                {isTerminalRegistered() && !allowChange ? (
                     <div className="space-y-4">
                         <p className="text-muted-foreground text-sm">
                             This installation is registered. Its terminal setup is retained across logout and

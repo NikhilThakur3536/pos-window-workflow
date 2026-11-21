@@ -907,12 +907,13 @@ import {
     mergePromotionRewardItems,
     toEvaluateRewardItem,
     useEvaluatePromotion,
+    useAutoApplyPromotion,
+    useValidatePromotion,
     getEvaluationTotalDiscount,
     getEvaluationSaleTotal,
     getStockDispositionTotalCorrection,
 } from '@/api-queries/promotions';
 import { EligiblePromotionsList } from '@/modules/common/hoc/eligible-promotions';
-import PromotionEvaluationPanel from '../../promotion-evaluation-panel';
 import { Separator } from '@/components/ui/separator';
 import { toManualDiscountPayload } from '@/lib/manual-discount';
 
@@ -949,8 +950,6 @@ interface PaymentScreenProps {
     promotionSelection?: PromotionSelection;
     promotionRewardLines?: EvaluatePromotionRewardItem[];
     isPromotionPricingPending?: boolean;
-    onPromotionSelectionChange?: (selection: PromotionSelection) => void;
-    onPromotionRefresh?: () => void;
 }
 
 interface PaymentEntryState {
@@ -985,8 +984,6 @@ export default function PaymentScreen({
     promotionSelection: parentSelection,
     promotionRewardLines: parentRewardLines,
     isPromotionPricingPending: parentEvaluationPending,
-    onPromotionSelectionChange,
-    onPromotionRefresh,
 }: PaymentScreenProps) {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
@@ -1372,6 +1369,71 @@ export default function PaymentScreen({
     // the basket changes (a 409 refresh must only be adopted once per server evaluation).
     const evaluateCompositionKeyRef = useRef(evaluateCompositionKey);
     evaluateCompositionKeyRef.current = evaluateCompositionKey;
+
+    // ---------------------------------------------------------------------------
+    // Previous auto-apply method. /promotions/evaluate remains the authoritative
+    // price source; this only asks the backend which promotion is auto-applied and
+    // confirms it through validate, exactly as before. It runs only when the cart
+    // composition changes — never on unrelated re-renders or after the cashier
+    // removed / manually chose a promotion.
+    // ---------------------------------------------------------------------------
+    const { mutate: autoApplyPromotions } = useAutoApplyPromotion();
+    const { mutate: validatePromotion } = useValidatePromotion();
+    const autoApplyCompositionRef = useRef('');
+    const autoApplyRequestIdRef = useRef(0);
+
+    useEffect(() => {
+        if (!usesParentEvaluation || !evaluationEnabled || !isOnline) return;
+        if (promotionsSuppressed || evaluateCompositionKey === autoApplyCompositionRef.current) return;
+
+        const items = cartItems.map((item) => ({
+            companyStockDetailId: item.id,
+            quantity: item.quantity,
+        }));
+        if (!items.length) return;
+
+        autoApplyCompositionRef.current = evaluateCompositionKey;
+        const requestId = ++autoApplyRequestIdRef.current;
+
+        autoApplyPromotions(
+            { items, basketTotal: cartTotal },
+            {
+                onSuccess: (autoResponse) => {
+                    if (requestId !== autoApplyRequestIdRef.current || promotionsSuppressedRef.current) return;
+                    const promotion = autoResponse?.data?.rows?.find((row) => row?.isAutoApplied);
+                    if (!promotion?.id) return;
+                    validatePromotion(
+                        { items, promotionId: promotion.id },
+                        {
+                            onSuccess: (validationResponse) => {
+                                if (requestId !== autoApplyRequestIdRef.current || promotionsSuppressedRef.current)
+                                    return;
+                                onApplyPromotion(validationResponse.data);
+                                toast.success(`"${promotion.promotionDescription}" applied successfully`);
+                            },
+                            onError: () => {
+                                // The evaluate result stays authoritative when validation fails.
+                            },
+                        },
+                    );
+                },
+                onError: () => {
+                    // The evaluate result stays authoritative when auto-apply is unavailable.
+                },
+            },
+        );
+    }, [
+        usesParentEvaluation,
+        evaluationEnabled,
+        isOnline,
+        promotionsSuppressed,
+        evaluateCompositionKey,
+        cartItems,
+        cartTotal,
+        onApplyPromotion,
+        autoApplyPromotions,
+        validatePromotion,
+    ]);
 
     // The evaluate request key whose result is currently displayed. Checkout compares it with
     // the live key so the cashier cannot confirm a basket while a fresh evaluation (for example
@@ -1982,22 +2044,10 @@ export default function PaymentScreen({
                     {isOnline && (
                         <>
                             <Separator className="my-2" />
-                            <div className="flex min-h-[200px] flex-1 flex-col gap-3">
-                                {/* Backend-driven offers panel: candidates, applied rules,
-                                    free-item offers and ineligible reasons come from evaluate. */}
-                                {usesParentEvaluation && evaluateData && onPromotionSelectionChange ? (
-                                    <PromotionEvaluationPanel
-                                        evaluation={evaluateData}
-                                        selection={promotionSelection}
-                                        onSelectionChange={onPromotionSelectionChange}
-                                        onRefresh={onPromotionRefresh}
-                                        currencySymbol={currencySymbol}
-                                        disabled={isPromotionPricingPending || isEvaluatePromotionPending}
-                                    />
-                                ) : null}
-                                {/* The parent-driven backend panel replaces the legacy list for
-                                    cash sales; other callers without a parent still use it. */}
-                                {!usesParentEvaluation && netAmountToPay !== 0 && cartItems?.length !== 0 && (
+                            <div className="flex min-h-[200px] flex-1 flex-col">
+                                {/* Previous promotion UI: the eligible promotions list. The
+                                    backend evaluate call still owns all displayed totals. */}
+                                {netAmountToPay !== 0 && cartItems?.length !== 0 && (
                                     <EligiblePromotionsList
                                         onApplyPromotion={handleApplyPromotion}
                                         cartItems={promotionEligibleCartItems.map((item) => ({
