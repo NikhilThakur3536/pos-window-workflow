@@ -754,16 +754,22 @@ export default function POSScreen() {
         setEvaluationRefreshNonce((nonce) => nonce + 1);
     }, [promotionRefreshEvaluation]);
 
-    // Display values: the backend evaluation wins; local values are only a transient fallback.
-    const displaySubTotal = cartEvaluation ? getEvaluationSubtotal(cartEvaluation) : subTotal;
-    const displayDiscount = cartEvaluation ? getEvaluationTotalDiscount(cartEvaluation) : totalDiscount;
+    // Display values: the backend evaluation wins only while it matches the live cart. A
+    // quantity change immediately invalidates it (the evaluate request is debounced), so the
+    // local cart values must be shown until the fresh response arrives — otherwise the totals
+    // keep reflecting the old quantity.
+    const freshCartEvaluation = !isCartEvaluationPending ? cartEvaluation : null;
+    const displaySubTotal = freshCartEvaluation ? getEvaluationSubtotal(freshCartEvaluation) : subTotal;
+    const displayDiscount = freshCartEvaluation ? getEvaluationTotalDiscount(freshCartEvaluation) : totalDiscount;
     // Reconcile the evaluated payable total with any discounted-stock allocation price the
     // cart already holds. Zero for a normal basket (and when the backend priced it itself).
     const nstDisplayCorrection = useMemo(
-        () => getStockDispositionTotalCorrection(cartEvaluation, cartItems, getCartEvaluateLineKey),
-        [cartEvaluation, cartItems],
+        () => getStockDispositionTotalCorrection(freshCartEvaluation, cartItems, getCartEvaluateLineKey),
+        [freshCartEvaluation, cartItems],
     );
-    const displayTotal = cartEvaluation ? getEvaluationSaleTotal(cartEvaluation) + nstDisplayCorrection : total;
+    const displayTotal = freshCartEvaluation
+        ? getEvaluationSaleTotal(freshCartEvaluation) + nstDisplayCorrection
+        : total;
 
     // One view per cart row, read from the matching evaluated line. Discounted-stock (NST)
     // lines keep the cart's allocation price; the shared total correction reconciles it with
@@ -773,12 +779,27 @@ export default function POSScreen() {
         lineSubtotal: number;
         promotionDiscount: number;
         promotionName: string;
+        // Engine's discounted unit price, shown in green with the list price struck through.
+        promotionalPrice?: number;
+        freeQuantity: number;
         manualDiscount: number;
         discountPercentage: number;
         lineTotal: number;
     };
     const cartLineViews = useMemo(() => {
-        const lines = new Map((cartEvaluation?.lines ?? []).map((line) => [line.lineKey, line]));
+        // Never map a stale evaluation onto a changed cart row: a quantity bump keeps the same
+        // lineKey, so the old line's total would otherwise be shown against the new quantity.
+        const lines = new Map((freshCartEvaluation?.lines ?? []).map((line) => [line.lineKey, line]));
+        // Free quantities are returned as reward items on the evaluated offers. Show them back
+        // on the qualifying product row, like the old cart UI did.
+        const freeQuantityByProduct = new Map<string, number>();
+        for (const offer of freshCartEvaluation?.freeItemOffers ?? []) {
+            for (const reward of offer.rewardItems ?? []) {
+                if (!reward.companyStockDetailId || !reward.freeQuantity) continue;
+                const id = reward.companyStockDetailId;
+                freeQuantityByProduct.set(id, (freeQuantityByProduct.get(id) ?? 0) + reward.freeQuantity);
+            }
+        }
         return new Map<CashSaleCartItem, CartLineView>(
             cartItems.map((item, index) => {
                 const line = lines.get(getCartEvaluateLineKey(item, index));
@@ -790,19 +811,27 @@ export default function POSScreen() {
                             lineSubtotal: (item.unitPrice || 0) * item.quantity,
                             promotionDiscount: 0,
                             promotionName: '',
+                            freeQuantity: 0,
                             manualDiscount: getManualDiscountAmount(item, (item.unitPrice || 0) * item.quantity),
                             discountPercentage: item.discountPercentage ?? 0,
                             lineTotal: item.lineTotal || 0,
                         },
                     ];
                 }
+                const unitPrice = getLineUnitPrice(line);
+                const promotionDiscount = getLinePromotionDiscount(line);
                 return [
                     item,
                     {
-                        unitPrice: getLineUnitPrice(line),
+                        unitPrice,
                         lineSubtotal: getLineSubtotal(line),
-                        promotionDiscount: getLinePromotionDiscount(line),
+                        promotionDiscount,
                         promotionName: line.promotionName || '',
+                        promotionalPrice:
+                            promotionDiscount > 0 && typeof line.finalUnitPrice === 'number'
+                                ? line.finalUnitPrice
+                                : undefined,
+                        freeQuantity: freeQuantityByProduct.get(item.id) ?? 0,
                         manualDiscount: getLineManualDiscount(line),
                         discountPercentage: line.discountPercentage ?? item.discountPercentage ?? 0,
                         lineTotal: getLineTotalAfterDiscounts(line),
@@ -810,7 +839,7 @@ export default function POSScreen() {
                 ];
             }),
         );
-    }, [cartItems, cartEvaluation]);
+    }, [cartItems, freshCartEvaluation]);
 
     // const handleSelectProductForForm = useCallback(
     //     (product: StockDetails | null, companyStockPrice: CartItemPricingType | null) => {
@@ -2016,7 +2045,12 @@ export default function POSScreen() {
                 // A discounted-stock line keeps the cart's allocation price. Evaluate is sent
                 // the allocation id/version, but the cashier confirmed the allocation price on
                 // this line, so the shared correction reconciles the totals instead.
-                if (item.stockDispositionId) return item;
+                if (item.stockDispositionId)
+                    return {
+                        ...item,
+                        lineSubtotal: (item.unitPrice || 0) * item.quantity,
+                        lineTotal: item.lineTotal,
+                    };
                 const lineKey = getCartEvaluateLineKey(item, index);
                 const line = evaluationLineByKey.get(lineKey);
                 if (!line) return item;
@@ -2026,6 +2060,9 @@ export default function POSScreen() {
                     lineKey,
                     companyStockPricingId: line.companyStockPricingId || item.companyStockPricingId,
                     unitPrice: getLineUnitPrice(line),
+                    // Subtotal stays gross (before promotion/discount); lineTotal is the
+                    // payable main total returned by evaluate.
+                    lineSubtotal: getLineSubtotal(line),
                     discount: getLinePromotionDiscount(line),
                     lineTotal: getLineTotalAfterDiscounts(line),
                     ...(isPromotionalPrice && typeof line.finalUnitPrice === 'number'
@@ -2678,6 +2715,8 @@ export default function POSScreen() {
         // NST columns only make sense once the basket actually carries a discounted-stock line.
         // A plain sale must not show them at all.
         const hasNstLine = cartItems.some((item) => !!item.stockDispositionId);
+        // The old cart showed a Free column only when an evaluated offer granted free items.
+        const hasFreeLine = [...cartLineViews.values()].some((view) => view.freeQuantity > 0);
 
         return [
             {
@@ -2863,6 +2902,19 @@ export default function POSScreen() {
                       },
                   ]
                 : []),
+            ...(hasFreeLine
+                ? [
+                      {
+                          key: 'freeQuantity',
+                          label: 'Free',
+                          className: 'w-[60px] text-center font-semibold',
+                          render: (item: CashSaleCartItem) => {
+                              const freeQuantity = cartLineViews.get(item)?.freeQuantity ?? 0;
+                              return <div className="text-green-700">{freeQuantity || ''}</div>;
+                          },
+                      },
+                  ]
+                : []),
             {
                 key: 'stock',
                 label: 'Stock',
@@ -2882,9 +2934,17 @@ export default function POSScreen() {
                 className: 'w-[80px] text-right',
                 render: (item: CashSaleCartItem) => {
                     const view = cartLineViews.get(item);
+                    const promotionalPrice = view?.promotionalPrice;
                     return (
                         <div>
-                            {currencySymbol} {(view?.unitPrice ?? item.unitPrice ?? 0).toFixed(2)}
+                            {promotionalPrice != null ? (
+                                <div className="text-green-700">
+                                    {currencySymbol} {promotionalPrice.toFixed(2)}
+                                </div>
+                            ) : null}
+                            <div className={promotionalPrice != null ? 'text-gray-500 line-through' : ''}>
+                                {currencySymbol} {(view?.unitPrice ?? item.unitPrice ?? 0).toFixed(2)}
+                            </div>
                         </div>
                     );
                 },
@@ -2919,15 +2979,15 @@ export default function POSScreen() {
                                 }
                             />
 
-                            {/* Promotions are priced by the backend only. Show its promo amount,
-                                never an FE-computed "Auto -R x". */}
+                            {/* Previous cart style: the backend-priced automatic discount is
+                                surfaced as "Auto -R x" and the offer name is shown underneath so
+                                the cashier can see exactly which product has which promotion. */}
                             {promotionDiscount > 0 ? (
-                                <div
-                                    className="w-full text-left text-[9px] font-semibold text-green-800"
-                                    title={view?.promotionName || undefined}
-                                >
-                                    {view?.promotionName ? `${view.promotionName} ` : ''}Promo -{currencySymbol}{' '}
-                                    {promotionDiscount.toFixed(2)}
+                                <div className="w-full text-left text-[9px] font-semibold text-green-800">
+                                    Auto -{currencySymbol} {promotionDiscount.toFixed(2)}
+                                    {view?.promotionName ? (
+                                        <div className="font-normal">{view.promotionName}</div>
+                                    ) : null}
                                 </div>
                             ) : null}
                         </>
@@ -2945,16 +3005,16 @@ export default function POSScreen() {
                     const hasDiscount = (view?.promotionDiscount ?? 0) > 0 || (view?.manualDiscount ?? 0) > 0;
 
                     return (
-                        <>
+                        <div>
                             {hasDiscount ? (
-                                <div className="text-muted-foreground text-[9px] font-normal">
+                                <div className="text-muted-foreground text-[9px] font-normal line-through">
                                     {currencySymbol} {lineSubtotal.toFixed(2)}
                                 </div>
                             ) : null}
-                            <div>
+                            <div className={hasDiscount ? 'text-green-700' : ''}>
                                 {currencySymbol} {lineTotal.toFixed(2)}
                             </div>
-                        </>
+                        </div>
                     );
                 },
             },
@@ -2986,6 +3046,7 @@ export default function POSScreen() {
         showPaymentScreen,
         appliedPromotion,
         currencySymbol,
+        cartLineViews,
     ]);
 
     const handleCustomerInfo = (data: CashSaleCustomerSchema) => {

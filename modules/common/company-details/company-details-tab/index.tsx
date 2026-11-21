@@ -36,6 +36,13 @@ import { Input } from '@/components/ui/input';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import { Badge } from '@/components/ui/badge';
 
+// The company-scoped inventory summary returns an internal inventory id in each row.
+// It is not useful in the dialog, so keep it out of the generated table columns.
+const isInventoryIdColumn = (key: string) => {
+    const normalized = key.toLowerCase().replace(/_/g, '');
+    return normalized === 'id' || normalized.endsWith('inventoryid');
+};
+
 const CompaniesList = () => {
     const userGroupPermissions = useUsersPermissions();
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
@@ -361,6 +368,8 @@ const CompaniesList = () => {
     };
 
     const inventoryRows: any[] = inventoryReport?.data || [];
+    const inventoryColumns =
+        inventoryRows.length > 0 ? Object.keys(inventoryRows[0]).filter((key) => !isInventoryIdColumn(key)) : [];
 
     return (
         <PageLoader isLoading={isLoading}>
@@ -448,7 +457,7 @@ const CompaniesList = () => {
                                 <table className="w-full text-left">
                                     <thead>
                                         <tr className="border-b">
-                                            {Object.keys(inventoryRows[0]).map((key) => (
+                                            {inventoryColumns.map((key) => (
                                                 <th key={key} className="p-2 font-medium capitalize">
                                                     {key}
                                                 </th>
@@ -458,7 +467,7 @@ const CompaniesList = () => {
                                     <tbody>
                                         {inventoryRows.map((row, idx) => (
                                             <tr key={idx} className="border-b">
-                                                {Object.keys(inventoryRows[0]).map((key) => (
+                                                {inventoryColumns.map((key) => (
                                                     <td key={key} className="p-2">
                                                         {String(row[key])}
                                                     </td>

@@ -1043,9 +1043,12 @@ export default function PaymentScreen({
     // identical object instead of each running its own evaluation.
     useEffect(() => {
         if (!usesParentEvaluation) return;
-        setEvaluateData(parentEvaluation ?? null);
+        // While the cart is re-pricing (for example after a quantity change), the parent's
+        // evaluation still describes the previous basket. Do not mirror it into this screen
+        // or its totals and payment amount would lag behind the live cart.
+        setEvaluateData(parentEvaluationPending ? null : (parentEvaluation ?? null));
         if (parentEvaluation?.skippedLines) setSkippedLines(parentEvaluation.skippedLines);
-    }, [parentEvaluation, usesParentEvaluation]);
+    }, [parentEvaluation, parentEvaluationPending, usesParentEvaluation]);
 
     const promotionDiscount = useMemo(() => {
         if (evaluateData) return getEvaluationTotalDiscount(evaluateData);

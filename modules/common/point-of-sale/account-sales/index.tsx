@@ -210,7 +210,7 @@
 
 //     const { mutate: autoApplyPromotions, isPending: isApplyPromotionPending } = useAutoApplyPromotion();
 
-const { mutate: evaluatePromotion, isPending: isEvaluatingPromotion } = useEvaluatePromotion();
+//     const { mutate: evaluatePromotion, isPending: isEvaluatingPromotion } = useEvaluatePromotion();
 
 //     const { mutate: validatePromotion, isPending: isValidatePromotionPending } = useValidatePromotion();
 

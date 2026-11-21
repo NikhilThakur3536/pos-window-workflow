@@ -81,6 +81,9 @@ export interface CashSaleCartItemBase {
     manualDiscountAmount?: number;
     discountPercentage?: number;
     manualDiscountType?: 'AMOUNT' | 'PERCENT';
+    // Gross line amount before promotion/manual discount (evaluate's `lineSubtotal`).
+    lineSubtotal?: number;
+    // Main payable line total returned by evaluate (already net of discounts).
     lineTotal: number;
     comment?: string;
     promotionalPrice?: number;

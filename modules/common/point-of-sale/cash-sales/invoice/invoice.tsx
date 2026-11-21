@@ -88,10 +88,13 @@ const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: Invo
         }
     };
 
-    const cartTotal = cartItems.reduce(
-        (acc, item) => acc + ((item.lineTotal ?? item.quantity * item.unitPrice) - (item?.discount || 0)),
-        0,
-    );
+    // Evaluate's `lineTotal` is already the payable main total (after promotions and the
+    // manual discount). Only fall back to gross-minus-discount when a line has no lineTotal.
+    const cartTotal = cartItems.reduce((acc, item) => {
+        if (typeof item.lineTotal === 'number') return acc + item.lineTotal;
+        const gross = (item as { lineSubtotal?: number }).lineSubtotal ?? item.quantity * item.unitPrice;
+        return acc + (gross - (item.discount || 0));
+    }, 0);
 
     return (
         <>

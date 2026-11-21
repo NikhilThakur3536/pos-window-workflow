@@ -535,11 +535,14 @@ export type EvaluatePromotionLine = {
     quantity: number;
     unitPrice: number;
     finalUnitPrice?: number;
+    // Gross line amount before any promotion or discount is applied (unitPrice * quantity).
     lineSubtotal: number;
     discountAmount: number;
+    // Main line total returned by evaluate: the amount actually payable for this line after
+    // promotions and the manual discount. This is authoritative — never re-subtract a
+    // discount from it on the client.
     lineTotal: number;
-    // Final server-computed line total after promotions and the manual discount. Use this
-    // for display; do not derive it by adding discount fields on the client.
+    // Legacy alias for `lineTotal`. Kept optional for older responses; `lineTotal` wins.
     lineTotalAfterDiscounts?: number;
     // Newer engine naming. Promotions are reported separately from the cashier's manual
     // discount. Kept optional alongside the legacy `discountAmount` so older backends still
@@ -717,8 +720,10 @@ export const getLinePromotionDiscount = (line: EvaluatePromotionLine) =>
 
 export const getLineManualDiscount = (line: EvaluatePromotionLine) => asNumber(line.manualDiscountAmount) ?? 0;
 
+// `lineTotal` is the engine's main (payable) line total. `lineTotalAfterDiscounts` is only a
+// legacy alias, so a response that carries both is read from `lineTotal`.
 export const getLineTotalAfterDiscounts = (line: EvaluatePromotionLine) =>
-    asNumber(line.lineTotalAfterDiscounts) ?? asNumber(line.lineTotal) ?? 0;
+    asNumber(line.lineTotal) ?? asNumber(line.lineTotalAfterDiscounts) ?? 0;
 
 export const getEvaluationSubtotal = (evaluation: EvaluatePromotionData) =>
     asNumber(evaluation.subtotal) ?? (evaluation.lines ?? []).reduce((sum, line) => sum + getLineSubtotal(line), 0);
