@@ -115,11 +115,13 @@ export function ReportVersionsDialog({
                 versionId: publishConfirm.id,
                 expectedCurrentVersionId: currentVersionId || publishConfirm.id,
             });
-            toast.success(`Published revision v${publishConfirm.version}`);
+            toast.dismiss();
+            toast.success(`Published revision v${publishConfirm.version} successfully.`);
             setPublishConfirm(null);
             refetch();
             onVersionPublishedOrRolledBack?.();
         } catch (error: any) {
+            toast.dismiss();
             toast.error(mapVersionActionError(error, 'publish'));
         }
     };
@@ -132,11 +134,13 @@ export function ReportVersionsDialog({
                 versionId: rollbackConfirm.id,
                 expectedCurrentVersionId: currentVersionId || rollbackConfirm.id,
             });
-            toast.success(`Rolled back to revision v${rollbackConfirm.version}`);
+            toast.dismiss();
+            toast.success(`Rolled back to revision v${rollbackConfirm.version} successfully.`);
             setRollbackConfirm(null);
             refetch();
             onVersionPublishedOrRolledBack?.();
         } catch (error: any) {
+            toast.dismiss();
             toast.error(mapVersionActionError(error, 'rollback'));
         }
     };
@@ -144,7 +148,7 @@ export function ReportVersionsDialog({
     return (
         <>
             <Dialog open={open} onOpenChange={onOpenChange}>
-                <DialogContent className="max-w-3xl max-h-[85vh] flex flex-col p-6">
+                <DialogContent className="flex max-h-[85vh] max-w-[min(48rem,calc(100vw-2rem))] flex-col p-4 sm:p-6">
                     <DialogHeader>
                         <div className="flex items-center gap-2">
                             <History className="h-5 w-5 text-neutral-600" />
@@ -295,7 +299,7 @@ export function ReportVersionsDialog({
             {/* Confirmation dialog for publish */}
             {publishConfirm && (
                 <Dialog open={!!publishConfirm} onOpenChange={() => setPublishConfirm(null)}>
-                    <DialogContent className="max-w-md">
+                    <DialogContent className="max-h-[calc(100vh-2rem)] max-w-[min(28rem,calc(100vw-2rem))] overflow-y-auto">
                         <DialogHeader>
                             <DialogTitle className="flex items-center gap-2 text-emerald-700">
                                 <CheckCircle2 className="h-5 w-5" />
@@ -324,7 +328,7 @@ export function ReportVersionsDialog({
             {/* Confirmation dialog for rollback */}
             {rollbackConfirm && (
                 <Dialog open={!!rollbackConfirm} onOpenChange={() => setRollbackConfirm(null)}>
-                    <DialogContent className="max-w-md">
+                    <DialogContent className="max-h-[calc(100vh-2rem)] max-w-[min(28rem,calc(100vw-2rem))] overflow-y-auto">
                         <DialogHeader>
                             <DialogTitle className="flex items-center gap-2 text-amber-700">
                                 <ShieldAlert className="h-5 w-5" />

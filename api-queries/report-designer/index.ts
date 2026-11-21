@@ -861,15 +861,31 @@ function resolveExportFileName(disposition: string | undefined, fallback: string
     return fallback;
 }
 
-/** Decodes a JSON error payload that the backend returned inside a blob response. */
-async function readBlobErrorMessage(blob: Blob): Promise<string | undefined> {
-    try {
-        const text = await blob.text();
-        const json = JSON.parse(text);
-        return json?.message || json?.error || undefined;
-    } catch {
-        return undefined;
+/** Extracts the backend's user-facing message from common API error envelopes. */
+function extractApiErrorMessage(payload: any): string | undefined {
+    return (
+        payload?.message ||
+        payload?.error ||
+        payload?.data?.message ||
+        payload?.data?.error ||
+        payload?.response?.data?.message ||
+        payload?.response?.data?.error ||
+        undefined
+    );
+}
+
+/** Decodes an error payload returned as a Blob (the export endpoints use `responseType: 'blob'`). */
+async function readBlobErrorMessage(payload: any): Promise<string | undefined> {
+    if (!payload) return undefined;
+    if (payload instanceof Blob) {
+        const text = await payload.text();
+        try {
+            return extractApiErrorMessage(JSON.parse(text)) || text.trim() || undefined;
+        } catch {
+            return text.trim() || undefined;
+        }
     }
+    return extractApiErrorMessage(payload) || (typeof payload === 'string' ? payload.trim() : undefined);
 }
 
 function saveBlobToDisk(data: BlobPart, format: ExportFormat, fileName: string) {
@@ -910,14 +926,18 @@ async function performBlobExport(
         const resolvedFileName = resolveExportFileName(disposition, fallbackFileName);
         saveBlobToDisk(response.data, format, resolvedFileName);
     } catch (error: any) {
-        const blob = error?.response?.data;
-        if (blob instanceof Blob) {
-            const message = await readBlobErrorMessage(blob);
-            toast.error(message || 'Failed to export report');
-        } else {
-            toast.error(error?.message || 'Failed to export report');
-        }
-        throw error;
+        const message =
+            (await readBlobErrorMessage(error?.response?.data)) ||
+            extractApiErrorMessage(error) ||
+            error?.message ||
+            'Failed to export report';
+        // One toast per failure: dismiss anything stale first so an old error does not linger.
+        toast.dismiss();
+        toast.error(message);
+        const wrapped = new Error(message);
+        (wrapped as any).response = error?.response;
+        (wrapped as any).cause = error;
+        throw wrapped;
     }
 }
 

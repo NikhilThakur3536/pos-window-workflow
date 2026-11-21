@@ -250,9 +250,6 @@ export const getMenuData = (
             : []),
     ];
 
-    console.log('user permissions', userGroupPermissions);
-    console.log('auth user type', authUserType);
-
     const companyContext = getStoredCompanyContext();
     const isChildCompany = companyContext?.isChildCompany === true;
 

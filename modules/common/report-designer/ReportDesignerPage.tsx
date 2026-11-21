@@ -48,7 +48,7 @@ interface ReportDesignerPageProps {
  * width the side panels become overlay drawers so the canvas is never hidden behind
  * them, and the toolbar collapses its actions into a menu.
  */
-function useIsNarrowViewport(maxWidth = 1024) {
+function useIsNarrowViewport(maxWidth = 1023) {
     const [isNarrow, setIsNarrow] = React.useState(false);
     React.useEffect(() => {
         if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
@@ -206,14 +206,18 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
     const [rightPanelOpen, setRightPanelOpen] = React.useState(true);
 
     // On narrow viewports the panels default to closed (and overlay when opened) so the
-    // canvas and toolbar actions stay usable. Toggling within a breakpoint is preserved.
-    const isNarrow = useIsNarrowViewport();
+    // canvas and toolbar actions stay usable. Only the first measurement / an actual
+    // breakpoint crossing may reset them; an explicit toggle always wins.
+    const isNarrow = useIsNarrowViewport(1023);
     const prevNarrowRef = React.useRef<boolean | null>(null);
+    const leftPanelTouchedRef = React.useRef(false);
+    const rightPanelTouchedRef = React.useRef(false);
     React.useEffect(() => {
         if (prevNarrowRef.current === isNarrow) return;
+        const firstMeasurement = prevNarrowRef.current === null;
         prevNarrowRef.current = isNarrow;
-        setLeftPanelOpen(!isNarrow);
-        setRightPanelOpen(!isNarrow);
+        if (firstMeasurement || !leftPanelTouchedRef.current) setLeftPanelOpen(!isNarrow);
+        if (firstMeasurement || !rightPanelTouchedRef.current) setRightPanelOpen(!isNarrow);
     }, [isNarrow]);
 
     // Unsaved-change tracking. `isDirtyRef` mirrors `isDirty` for use inside event
@@ -244,7 +248,7 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
         if (!templateData) return;
 
         const currentVer = templateData.currentVersion;
-        const currentVerId = currentVer?.id || templateData.currentVersionId;
+        const currentVerId = currentVer?.id || templateData.currentVersionSummary?.id || templateData.currentVersionId;
         const signature = `${templateData.id}:${currentVerId ?? 'none'}`;
 
         // Skip re-initialising when a background refetch returns the same revision while
@@ -406,9 +410,11 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
             // Force the next template load to re-initialise from the freshly saved revision.
             loadedSignatureRef.current = null;
             clearDirty();
+            toast.dismiss();
             toast.success('Draft revision saved successfully.');
             return true;
         } catch (error: any) {
+            toast.dismiss();
             if (error?.response?.status === 409) {
                 setConflictModalOpen(true);
             } else if (error?.response?.status === 422) {
@@ -423,19 +429,25 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
 
     // Publish current revision
     const handlePublishDirect = async () => {
-        if (!lastLoadedVersionId) return;
+        if (!lastLoadedVersionId) {
+            toast.dismiss();
+            toast.error('Save a draft revision before publishing this report.');
+            return;
+        }
         try {
             await publishMutation.mutateAsync({
                 templateId: reportId,
                 versionId: lastLoadedVersionId,
                 expectedCurrentVersionId: lastLoadedVersionId,
             });
-            toast.success(`Published revision v${templateData?.currentVersion?.version ?? 1}.`);
+            toast.dismiss();
+            toast.success(`Published revision v${templateData?.currentVersion?.version ?? 1} successfully.`);
             setPublishConfirmOpen(false);
             refetch();
         } catch (error: any) {
             const status = error?.response?.status;
             const serverMessage = error?.response?.data?.message || error?.response?.data?.error;
+            toast.dismiss();
             if (status === 409) {
                 setConflictModalOpen(true);
             } else if (status === 403) {
@@ -460,7 +472,9 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
                 name: reportName,
                 format,
             });
-            toast.success(`Exported current design as ${format.toUpperCase()}`);
+            const label = format === 'xlsx' ? 'Excel' : format.toUpperCase();
+            toast.dismiss();
+            toast.success(`Exported ${label} successfully`);
         } catch {
             // Handled inside downloadDesignerExport
         } finally {
@@ -772,8 +786,14 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
                 canExport={permissions.canExport}
                 leftPanelOpen={leftPanelOpen}
                 rightPanelOpen={rightPanelOpen}
-                onToggleLeftPanel={() => setLeftPanelOpen((v) => !v)}
-                onToggleRightPanel={() => setRightPanelOpen((v) => !v)}
+                onToggleLeftPanel={() => {
+                    leftPanelTouchedRef.current = true;
+                    setLeftPanelOpen((v) => !v);
+                }}
+                onToggleRightPanel={() => {
+                    rightPanelTouchedRef.current = true;
+                    setRightPanelOpen((v) => !v);
+                }}
             />
 
             {/* Three-Panel Body */}
@@ -784,7 +804,10 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
                         {isNarrow && (
                             <div
                                 className="absolute inset-0 z-20 bg-black/30"
-                                onClick={() => setLeftPanelOpen(false)}
+                                onClick={() => {
+                                    leftPanelTouchedRef.current = true;
+                                    setLeftPanelOpen(false);
+                                }}
                                 aria-hidden="true"
                             />
                         )}
@@ -852,7 +875,10 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
                         {isNarrow && (
                             <div
                                 className="absolute inset-0 z-20 bg-black/30"
-                                onClick={() => setRightPanelOpen(false)}
+                                onClick={() => {
+                                    rightPanelTouchedRef.current = true;
+                                    setRightPanelOpen(false);
+                                }}
                                 aria-hidden="true"
                             />
                         )}
@@ -924,7 +950,7 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
 
             {/* Confirmation: Publish Current Revision */}
             <Dialog open={publishConfirmOpen} onOpenChange={setPublishConfirmOpen}>
-                <DialogContent className="max-w-md">
+                <DialogContent className="max-h-[calc(100vh-2rem)] max-w-[min(28rem,calc(100vw-2rem))] overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle className="text-emerald-700">Publish Revision?</DialogTitle>
                         <DialogDescription className="pt-2 text-sm text-neutral-600">
@@ -948,7 +974,7 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
 
             {/* 409 Conflict Dialog: Offer Reload/Review */}
             <Dialog open={conflictModalOpen} onOpenChange={setConflictModalOpen}>
-                <DialogContent className="max-w-md">
+                <DialogContent className="max-h-[calc(100vh-2rem)] max-w-[min(28rem,calc(100vw-2rem))] overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle className="text-amber-700 flex items-center gap-2">
                             <AlertCircle className="h-5 w-5" />
@@ -977,7 +1003,7 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
 
             {/* Unsaved Changes Dialog: Save / Discard / Stay */}
             <Dialog open={leaveDialogOpen} onOpenChange={(open) => !open && handleLeaveStay()}>
-                <DialogContent className="max-w-md">
+                <DialogContent className="max-h-[calc(100vh-2rem)] max-w-[min(28rem,calc(100vw-2rem))] overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle className="text-amber-700 flex items-center gap-2">
                             <AlertCircle className="h-5 w-5" />

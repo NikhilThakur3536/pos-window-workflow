@@ -118,6 +118,64 @@ function applyDisplayFormat(value: any, displayFormat?: string): string {
     return base;
 }
 
+/**
+ * Print-preview table cells come from the backend's `rows[r][c]` contract: each entry
+ * is already a final display value. Never read `cell.value`/`rowCells` and never stringify
+ * a cell-shaped object here, or the raw JSON leaks into the printed table.
+ */
+function formatRenderedCellValue(value: any, column?: any): string {
+    const hideZeros = column?.hideZeros === true || column?.hideZeros === 'true' || column?.style?.hideZeros === true;
+    if (hideZeros && (value === '0.00' || value === 0 || value === '0')) return '';
+    if (value === null || value === undefined) return '';
+    if (typeof value === 'object') return '';
+    if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+
+    const base = String(value);
+    const displayFormat = column?.displayFormat;
+    if (!displayFormat || displayFormat === 'default') return base;
+
+    const declaredType = String(
+        column?.type ?? column?.dataType ?? column?.fieldType ?? column?.columnType ?? '',
+    ).toLowerCase();
+    const isNumericColumn =
+        /num|int|dec|float|double|curren|money|amount|qty|price|total/.test(declaredType) ||
+        /^(0(\.0+)?|currency|number)$/.test(String(displayFormat));
+    return isNumericColumn ? applyDisplayFormat(value, displayFormat) : base;
+}
+
+/** Band ids may be suffixed (e.g. `bandId#25`); compare only the stable prefix. */
+function getBaseBandId(band: any): string {
+    const id = String(band?.id ?? band?.bandId ?? '');
+    const suffix = id.indexOf('#');
+    return suffix === -1 ? id : id.slice(0, suffix);
+}
+
+/** Resolves a band's semantic type from explicit metadata or its unsuffixed id. */
+function getBandType(band: any): string {
+    return String(band?.type ?? band?.bandType ?? getBaseBandId(band)).toLowerCase();
+}
+
+function isPageFooterBand(band: any): boolean {
+    const normalized = getBandType(band).replace(/[^a-z0-9]/g, '');
+    return normalized.includes('pagefooter');
+}
+
+/** True for continuation fragments emitted when a table spans multiple pages. */
+function isContinuedFragment(band: any, element?: any): boolean {
+    return (
+        band?.continued === true ||
+        band?.continued === 'true' ||
+        element?.continued === true ||
+        element?.continued === 'true'
+    );
+}
+
+/** User-facing export label: PDF is the designed layout; Excel/CSV are raw data. */
+function exportSuccessMessage(format: ExportFormat): string {
+    const label = format === 'xlsx' ? 'Excel' : format.toUpperCase();
+    return `Exported ${label} successfully`;
+}
+
 /** True when a filter value is a parameter reference `{ parameter: 'id' }`. */
 function isFilterParameterRef(value: any): value is { parameter: string } {
     return (
@@ -137,9 +195,10 @@ function buildInitialFilterOverrides(filters: ReportFilter[]): Record<string, an
     const initial: Record<string, any> = {};
     for (const filter of filters) {
         const value = filter?.value;
-        if (value === undefined) continue;
         if (isFilterParameterRef(value)) continue;
-        initial[filter.id] = value;
+        // Keep a key for every filter. A cleared/unset value must be sent back as
+        // null (or "" / []) instead of being dropped so the backend cannot reuse the saved value.
+        initial[filter.id] = value === undefined ? null : value;
     }
     return initial;
 }
@@ -266,50 +325,39 @@ function resolveRenderedElementText(el: any): string {
  * generic "Table Data" placeholder and shows the real headings and cell values,
  * respecting returned column order, widths and alignment.
  */
-function RenderedTable({ el }: { el: any }) {
+function RenderedTable({ el, continued = false }: { el: any; continued?: boolean }) {
     const columns: any[] = Array.isArray(el?.columns) ? el.columns : [];
-    const rows: any[] = Array.isArray(el?.rows)
-        ? el.rows
-        : Array.isArray(el?.data)
-          ? el.data
-          : Array.isArray(el?.value)
-            ? el.value
-            : [];
+    // New contract: `rows[r][c]` holds the final display value in column order.
+    const rows: any[] = Array.isArray(el?.rows) ? el.rows : [];
     if (columns.length === 0) return null;
-
-    // The backend renders each row as an array of cell values in column order. Older
-    // responses may key rows by field, so both shapes are supported.
-    const readCell = (row: any, col: any, colIndex: number): any => {
-        if (Array.isArray(row)) return row[colIndex];
-        if (!row || typeof row !== 'object') return row;
-        const key = col.field || col.key || col.id;
-        if (key && key in row) return row[key];
-        if (col.key && row[col.key] !== undefined) return row[col.key];
-        return undefined;
-    };
 
     // Relative column widths so the returned order/widths are respected within the table.
     const totalWeight = columns.reduce((sum, c) => sum + (Number(c?.width) || 1), 0) || 1;
 
     return (
-        <table className="w-full border-collapse text-[10px] table-fixed">
+        <table className="w-full table-fixed border-collapse text-[10px]">
             <thead>
                 <tr>
-                    {columns.map((col, idx) => (
-                        <th
-                            key={col.id || col.key || idx}
-                            className="border border-neutral-400 px-1 py-0.5 font-semibold text-left"
-                            style={{
-                                textAlign: col.style?.alignment || col.alignment || 'left',
-                                width: `${((Number(col.width) || 1) / totalWeight) * 100}%`,
-                                fontWeight: col.style?.bold ? 'bold' : 'semibold',
-                                fontStyle: col.style?.italic ? 'italic' : 'normal',
-                                fontSize: col.style?.fontSize ? `${col.style.fontSize}pt` : undefined,
-                            }}
-                        >
-                            {col.header ?? col.label ?? col.id}
-                        </th>
-                    ))}
+                    {columns.map((col, idx) => {
+                        const header = String(col?.header ?? col?.label ?? col?.id ?? '');
+                        const showContinued = continued && idx === 0 && !header.toLowerCase().includes('(continued)');
+                        return (
+                            <th
+                                key={col.id || col.key || idx}
+                                className="border border-neutral-400 px-1 py-0.5 font-semibold text-left"
+                                style={{
+                                    textAlign: col.style?.alignment || col.alignment || 'left',
+                                    width: `${((Number(col.width) || 1) / totalWeight) * 100}%`,
+                                    fontWeight: col.style?.bold ? 'bold' : 'semibold',
+                                    fontStyle: col.style?.italic ? 'italic' : 'normal',
+                                    fontSize: col.style?.fontSize ? `${col.style.fontSize}pt` : undefined,
+                                }}
+                            >
+                                {header}
+                                {showContinued ? ' (continued)' : ''}
+                            </th>
+                        );
+                    })}
                 </tr>
             </thead>
             <tbody>
@@ -326,7 +374,7 @@ function RenderedTable({ el }: { el: any }) {
                                     fontSize: col.style?.fontSize ? `${col.style.fontSize}pt` : undefined,
                                 }}
                             >
-                                {applyDisplayFormat(readCell(row, col, cIdx), col.displayFormat)}
+                                {formatRenderedCellValue(Array.isArray(row) ? row[cIdx] : undefined, col)}
                             </td>
                         ))}
                     </tr>
@@ -371,110 +419,125 @@ function PrintPreviewPane({ result }: { result: ReportExecutionResult | null }) 
     };
 
     return (
-        <div className="h-full overflow-auto bg-neutral-200/90 flex flex-col items-center py-6 gap-6">
-            {pages.map((page, pageIdx) => {
-                const bands: any[] = Array.isArray(page?.bands) ? page.bands : [];
-                return (
-                    <div
-                        key={pageIdx}
-                        className="bg-white shadow-xl border border-neutral-300 relative flex flex-col"
-                        style={{
-                            width: pageWidthPx,
-                            minHeight: pageHeightPx,
-                            paddingTop: marginPx.top,
-                            paddingBottom: marginPx.bottom,
-                            paddingLeft: marginPx.left,
-                            paddingRight: marginPx.right,
-                        }}
-                    >
-                        <div className="absolute top-1 right-2 text-[9px] text-neutral-400 font-mono">
-                            Page {pageIdx + 1} / {pages.length}
-                        </div>
-                        {bands.length === 0 ? (
-                            <div className="flex-1 flex items-center justify-center text-xs text-neutral-400">
-                                Empty page
+        <div className="h-full overflow-auto bg-neutral-200/90 py-6">
+            {/* w-max + mx-auto keeps narrow viewports scrollable instead of centering the page off-screen. */}
+            <div className="mx-auto flex w-max min-w-full flex-col items-center gap-6 px-4">
+                {pages.map((page, pageIdx) => {
+                    const bands: any[] = Array.isArray(page?.bands) ? page.bands : [];
+                    const contentBands = bands.filter((band) => !isPageFooterBand(band));
+                    const footerBands = bands.filter(isPageFooterBand);
+
+                    const renderBand = (band: any, bandIdx: number) => {
+                        const bandHeightPx = mmToPx(band?.height ?? 10, PRINT_ZOOM);
+                        const elements: any[] = Array.isArray(band?.elements) ? band.elements : [];
+                        const continued = isContinuedFragment(band);
+                        return (
+                            <div
+                                key={`${getBaseBandId(band) || 'band'}-${bandIdx}`}
+                                data-continued={continued ? 'true' : undefined}
+                                className="relative w-full border-b border-dashed border-neutral-200"
+                                style={{ height: bandHeightPx }}
+                            >
+                                {elements.map((el, elIdx) => {
+                                    const geometry = readRenderedGeometry(el);
+                                    const commonStyle: React.CSSProperties = {
+                                        left: Math.max(0, mmToPx(geometry.x, PRINT_ZOOM)),
+                                        top: Math.max(0, mmToPx(geometry.y, PRINT_ZOOM)),
+                                        width: mmToPx(geometry.width, PRINT_ZOOM),
+                                        height: mmToPx(geometry.height, PRINT_ZOOM),
+                                        fontSize: ((el?.fontSize || 10) * PRINT_ZOOM) / 100,
+                                        fontWeight: el?.bold ? 'bold' : 'normal',
+                                        fontStyle: el?.italic ? 'italic' : 'normal',
+                                        justifyContent:
+                                            el?.alignment === 'center'
+                                                ? 'center'
+                                                : el?.alignment === 'right'
+                                                  ? 'flex-end'
+                                                  : 'flex-start',
+                                        textAlign: el?.alignment || 'left',
+                                        border: el?.border ? '1px solid #171717' : undefined,
+                                    };
+
+                                    if (el?.type === 'image') {
+                                        // The rendered value carries the embedded data URL;
+                                        // older revisions may still expose src/imageData.
+                                        const src = resolveRenderedImageSrc(el);
+                                        if (!src) return null;
+                                        return (
+                                            <div
+                                                key={el?.id || elIdx}
+                                                className="absolute overflow-hidden"
+                                                style={commonStyle}
+                                            >
+                                                <img
+                                                    src={src}
+                                                    alt="Report image"
+                                                    className="w-full h-full object-contain"
+                                                />
+                                            </div>
+                                        );
+                                    }
+
+                                    if (el?.type === 'table') {
+                                        return (
+                                            <div
+                                                key={el?.id || elIdx}
+                                                className="absolute overflow-visible"
+                                                style={commonStyle}
+                                            >
+                                                <RenderedTable el={el} continued={isContinuedFragment(band, el)} />
+                                            </div>
+                                        );
+                                    }
+
+                                    const text = resolveRenderedElementText(el);
+                                    if (!text) return null;
+                                    return (
+                                        <div
+                                            key={el?.id || elIdx}
+                                            className="absolute flex items-center overflow-hidden"
+                                            style={commonStyle}
+                                        >
+                                            <span className="px-1 truncate w-full">{text}</span>
+                                        </div>
+                                    );
+                                })}
                             </div>
-                        ) : (
-                            bands.map((band, bandIdx) => {
-                                const bandHeightPx = mmToPx(band?.height ?? 10, PRINT_ZOOM);
-                                const elements: any[] = Array.isArray(band?.elements) ? band.elements : [];
-                                return (
-                                    <div
-                                        key={bandIdx}
-                                        className="relative w-full border-b border-dashed border-neutral-200"
-                                        style={{ height: bandHeightPx }}
-                                    >
-                                        {elements.map((el, elIdx) => {
-                                            const geometry = readRenderedGeometry(el);
-                                            const commonStyle: React.CSSProperties = {
-                                                left: mmToPx(geometry.x, PRINT_ZOOM),
-                                                top: mmToPx(geometry.y, PRINT_ZOOM),
-                                                width: mmToPx(geometry.width, PRINT_ZOOM),
-                                                height: mmToPx(geometry.height, PRINT_ZOOM),
-                                                fontSize: ((el?.fontSize || 10) * PRINT_ZOOM) / 100,
-                                                fontWeight: el?.bold ? 'bold' : 'normal',
-                                                fontStyle: el?.italic ? 'italic' : 'normal',
-                                                justifyContent:
-                                                    el?.alignment === 'center'
-                                                        ? 'center'
-                                                        : el?.alignment === 'right'
-                                                          ? 'flex-end'
-                                                          : 'flex-start',
-                                                textAlign: el?.alignment || 'left',
-                                                border: el?.border ? '1px solid #171717' : undefined,
-                                            };
+                        );
+                    };
 
-                                            if (el?.type === 'image') {
-                                                // The rendered value carries the embedded data URL;
-                                                // older revisions may still expose src/imageData.
-                                                const src = resolveRenderedImageSrc(el);
-                                                if (!src) return null;
-                                                return (
-                                                    <div
-                                                        key={el?.id || elIdx}
-                                                        className="absolute overflow-hidden"
-                                                        style={commonStyle}
-                                                    >
-                                                        <img
-                                                            src={src}
-                                                            alt="Report image"
-                                                            className="w-full h-full object-contain"
-                                                        />
-                                                    </div>
-                                                );
-                                            }
-
-                                            if (el?.type === 'table') {
-                                                return (
-                                                    <div
-                                                        key={el?.id || elIdx}
-                                                        className="absolute overflow-hidden"
-                                                        style={commonStyle}
-                                                    >
-                                                        <RenderedTable el={el} />
-                                                    </div>
-                                                );
-                                            }
-
-                                            const text = resolveRenderedElementText(el);
-                                            if (!text) return null;
-                                            return (
-                                                <div
-                                                    key={el?.id || elIdx}
-                                                    className="absolute flex items-center overflow-hidden"
-                                                    style={commonStyle}
-                                                >
-                                                    <span className="px-1 truncate w-full">{text}</span>
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                );
-                            })
-                        )}
-                    </div>
-                );
-            })}
+                    return (
+                        <div
+                            key={pageIdx}
+                            className="bg-white shadow-xl border border-neutral-300 relative flex flex-col"
+                            style={{
+                                width: pageWidthPx,
+                                minHeight: pageHeightPx,
+                                paddingTop: marginPx.top,
+                                paddingBottom: marginPx.bottom,
+                                paddingLeft: marginPx.left,
+                                paddingRight: marginPx.right,
+                            }}
+                        >
+                            <div className="absolute top-1 right-2 text-[9px] text-neutral-400 font-mono">
+                                Page {pageIdx + 1} / {pages.length}
+                            </div>
+                            {bands.length === 0 ? (
+                                <div className="flex-1 flex items-center justify-center text-xs text-neutral-400">
+                                    Empty page
+                                </div>
+                            ) : (
+                                <>
+                                    <div className="flex flex-col">{contentBands.map(renderBand)}</div>
+                                    {footerBands.length > 0 && (
+                                        <div className="mt-auto flex flex-col">{footerBands.map(renderBand)}</div>
+                                    )}
+                                </>
+                            )}
+                        </div>
+                    );
+                })}
+            </div>
         </div>
     );
 }
@@ -504,6 +567,7 @@ export function ReportPreviewDialog({
 
     const [result, setResult] = React.useState<ReportExecutionResult | null>(null);
     const [error, setError] = React.useState<string | null>(null);
+    const [exportError, setExportError] = React.useState<string | null>(null);
     const [isExporting, setIsExporting] = React.useState(false);
     // Signature of the definition that produced the current result, so edits can be
     // flagged as stale instead of being presented as the current preview.
@@ -561,6 +625,7 @@ export function ReportPreviewDialog({
         const params = overrides?.parameters ?? parameterValues;
         const filters = overrides?.filters ?? filterOverrides;
         setError(null);
+        setExportError(null);
         try {
             if (mode === 'DESIGNER_PREVIEW') {
                 if (!definitionJson) {
@@ -571,7 +636,7 @@ export function ReportPreviewDialog({
                     definitionJson,
                     parameters: params,
                     // Send the effective filter overrides so preview matches export.
-                    filters: Object.keys(filters).length ? filters : undefined,
+                    filters,
                     limit: currentLimit,
                     offset: currentOffset,
                 });
@@ -583,7 +648,7 @@ export function ReportPreviewDialog({
                     templateId,
                     mode: 'DRAFT',
                     parameters: params,
-                    filters: Object.keys(filters).length ? filters : undefined,
+                    filters,
                     limit: currentLimit,
                     offset: currentOffset,
                 });
@@ -594,7 +659,7 @@ export function ReportPreviewDialog({
                 const res = await publishedRunMutation.mutateAsync({
                     templateId,
                     parameters: params,
-                    filters: Object.keys(filters).length ? filters : undefined,
+                    filters,
                     limit: currentLimit,
                     offset: currentOffset,
                 });
@@ -623,6 +688,7 @@ export function ReportPreviewDialog({
             // A failed request must never render as "No data returned".
             setError(message);
             setResult(null);
+            toast.dismiss();
             toast.error(message);
         }
     };
@@ -643,6 +709,7 @@ export function ReportPreviewDialog({
             setListFilterText({});
             setResult(null);
             setError(null);
+            setExportError(null);
             setPreviewSignature(null);
             setViewMode('data');
             executeRun(0, limit, { parameters: initialParams, filters: initialFilters });
@@ -679,10 +746,9 @@ export function ReportPreviewDialog({
             let changed = false;
             const next = { ...prev };
             for (const filt of resolved) {
-                const value = filt.value;
-                if (value === undefined || isFilterParameterRef(value)) continue;
+                if (isFilterParameterRef(filt.value)) continue;
                 if (!(filt.id in next)) {
-                    next[filt.id] = value;
+                    next[filt.id] = filt.value === undefined ? null : filt.value;
                     changed = true;
                 }
             }
@@ -701,12 +767,19 @@ export function ReportPreviewDialog({
     const previewColumns = React.useMemo<ReportPreviewColumn[]>(() => {
         const explicit = result?.dataPreview?.columns;
         if (Array.isArray(explicit)) {
+            const labelCounts = new Map<string, number>();
             return explicit.map((col) => {
                 const key = col?.key ?? String(col);
+                const baseLabel = String(col?.label ?? key);
+                const seen = labelCounts.get(baseLabel) ?? 0;
+                labelCounts.set(baseLabel, seen + 1);
+                // The backend supplies friendly labels; only add a suffix when two columns
+                // still resolve to the same visible heading.
+                const label = seen > 0 && !/\(\d+\)$/.test(baseLabel) ? `${baseLabel} (${seen + 1})` : baseLabel;
                 return {
                     ...(col && typeof col === 'object' ? col : {}),
                     key,
-                    label: col?.label ?? key,
+                    label,
                     field: col?.field,
                 };
             });
@@ -748,7 +821,8 @@ export function ReportPreviewDialog({
     };
 
     const handleFilterChange = (id: string, value: any) => {
-        setFilterOverrides((prev) => ({ ...prev, [id]: value }));
+        // Never remove the key: "" / null / [] are meaningful "cleared" values to the API.
+        setFilterOverrides((prev) => ({ ...prev, [id]: value === undefined ? null : value }));
         setOffset(0);
     };
 
@@ -768,11 +842,15 @@ export function ReportPreviewDialog({
 
     const handleExport = async (format: ExportFormat) => {
         setIsExporting(true);
+        setExportError(null);
         try {
             if (mode === 'DESIGNER_PREVIEW') {
                 // Export the exact unsaved canvas so the file matches what is on screen.
                 if (!definitionJson) {
-                    toast.error('No design available to export.');
+                    const message = 'No design available to export.';
+                    setExportError(message);
+                    toast.dismiss();
+                    toast.error(message);
                     return;
                 }
                 await downloadDesignerExport({
@@ -784,7 +862,10 @@ export function ReportPreviewDialog({
                 });
             } else {
                 if (!templateId) {
-                    toast.error('Save the template first to export.');
+                    const message = 'Save the template first to export.';
+                    setExportError(message);
+                    toast.dismiss();
+                    toast.error(message);
                     return;
                 }
                 await downloadReportExport({
@@ -796,9 +877,12 @@ export function ReportPreviewDialog({
                     fileName: `${reportName.replace(/[^a-zA-Z0-9_-]/g, '_')}.${format}`,
                 });
             }
-            toast.success(`Exported ${format.toUpperCase()} successfully.`);
-        } catch {
-            // Handled inside the export helpers
+            toast.dismiss();
+            toast.success(exportSuccessMessage(format));
+        } catch (error: any) {
+            // performBlobExport already shows the server message; keep it inline too so
+            // the stale "Export includes all N matching rows" text is replaced.
+            setExportError(error?.message || 'Failed to export report.');
         } finally {
             setIsExporting(false);
         }
@@ -816,7 +900,7 @@ export function ReportPreviewDialog({
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="max-w-5xl max-h-[90vh] flex flex-col p-6">
+            <DialogContent className="flex max-h-[90vh] max-w-[min(64rem,calc(100vw-2rem))] flex-col p-4 sm:p-6">
                 <DialogHeader>
                     <div className="flex items-center justify-between pr-6">
                         <div className="flex items-center gap-2">
@@ -1099,88 +1183,99 @@ export function ReportPreviewDialog({
                 )}
 
                 {/* Pagination & Export Bar */}
-                <div className="flex items-center justify-between mt-2 pt-2 border-t">
-                    <div className="flex flex-col gap-1 text-xs text-neutral-500">
-                        <div className="flex items-center gap-3">
-                            <span>
-                                Total: <strong className="text-neutral-800">{totalRows}</strong> rows
-                            </span>
-                            {totalRows > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 mt-2 pt-2 border-t">
+                    {!error && !exportError ? (
+                        <div className="flex flex-col gap-1 text-xs text-neutral-500">
+                            <div className="flex items-center gap-3">
                                 <span>
-                                    Showing {offset + 1} – {Math.min(offset + limit, totalRows)}
+                                    Total: <strong className="text-neutral-800">{totalRows}</strong> rows
+                                </span>
+                                {totalRows > 0 && (
+                                    <span>
+                                        Showing {offset + 1} – {Math.min(offset + limit, totalRows)}
+                                    </span>
+                                )}
+                                <div className="flex items-center gap-1 ml-2">
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        className="h-7 w-7 p-0"
+                                        onClick={handlePrevPage}
+                                        disabled={offset === 0 || isRunning}
+                                    >
+                                        <ChevronLeft className="h-4 w-4" />
+                                    </Button>
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        className="h-7 w-7 p-0"
+                                        onClick={handleNextPage}
+                                        disabled={!hasMore || isRunning}
+                                    >
+                                        <ChevronRight className="h-4 w-4" />
+                                    </Button>
+                                </div>
+                            </div>
+                            {totalRows > 0 && (
+                                <span className="text-[11px] text-neutral-400">
+                                    Previewing rows {offset + 1}–{Math.min(offset + limit, totalRows)} of {totalRows}.
+                                    Export includes all {totalRows} matching rows.
                                 </span>
                             )}
-                            <div className="flex items-center gap-1 ml-2">
-                                <Button
-                                    size="sm"
-                                    variant="outline"
-                                    className="h-7 w-7 p-0"
-                                    onClick={handlePrevPage}
-                                    disabled={offset === 0 || isRunning}
-                                >
-                                    <ChevronLeft className="h-4 w-4" />
-                                </Button>
-                                <Button
-                                    size="sm"
-                                    variant="outline"
-                                    className="h-7 w-7 p-0"
-                                    onClick={handleNextPage}
-                                    disabled={!hasMore || isRunning}
-                                >
-                                    <ChevronRight className="h-4 w-4" />
-                                </Button>
-                            </div>
                         </div>
-                        {totalRows > 0 && (
-                            <span className="text-[11px] text-neutral-400">
-                                Previewing rows {offset + 1}–{Math.min(offset + limit, totalRows)} of {totalRows}.
-                                Export includes all {totalRows} matching rows.
+                    ) : (
+                        <div />
+                    )}
+
+                    <div className="flex flex-col items-end gap-1">
+                        {exportError && (
+                            <span className="text-[11px] text-rose-600 max-w-full text-right break-words">
+                                {exportError}
                             </span>
                         )}
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                        {canExportNow && (
-                            <>
-                                <Button
-                                    size="sm"
-                                    variant="outline"
-                                    className="h-8 text-xs text-emerald-700 border-emerald-300 hover:bg-emerald-50"
-                                    onClick={() => handleExport('xlsx')}
-                                    disabled={isExporting}
-                                >
-                                    {isExporting ? (
-                                        <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
-                                    ) : (
-                                        <FileSpreadsheet className="h-3.5 w-3.5 mr-1" />
-                                    )}
-                                    Excel
-                                </Button>
-                                <Button
-                                    size="sm"
-                                    variant="outline"
-                                    className="h-8 text-xs text-teal-700 border-teal-300 hover:bg-teal-50"
-                                    onClick={() => handleExport('csv')}
-                                    disabled={isExporting}
-                                >
-                                    <FileDown className="h-3.5 w-3.5 mr-1" />
-                                    CSV
-                                </Button>
-                                <Button
-                                    size="sm"
-                                    variant="outline"
-                                    className="h-8 text-xs text-rose-700 border-rose-300 hover:bg-rose-50"
-                                    onClick={() => handleExport('pdf')}
-                                    disabled={isExporting}
-                                >
-                                    <FileText className="h-3.5 w-3.5 mr-1" />
-                                    PDF
-                                </Button>
-                            </>
-                        )}
-                        <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => onOpenChange(false)}>
-                            Close
-                        </Button>
+                        <div className="flex flex-wrap items-center justify-end gap-2">
+                            {canExportNow && (
+                                <>
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        className="h-8 text-xs text-emerald-700 border-emerald-300 hover:bg-emerald-50"
+                                        onClick={() => handleExport('xlsx')}
+                                        disabled={isExporting}
+                                    >
+                                        {isExporting ? (
+                                            <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
+                                        ) : (
+                                            <FileSpreadsheet className="h-3.5 w-3.5 mr-1" />
+                                        )}
+                                        Excel (data)
+                                    </Button>
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        className="h-8 text-xs text-teal-700 border-teal-300 hover:bg-teal-50"
+                                        onClick={() => handleExport('csv')}
+                                        disabled={isExporting}
+                                    >
+                                        <FileDown className="h-3.5 w-3.5 mr-1" />
+                                        CSV (data)
+                                    </Button>
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        className="h-8 text-xs text-rose-700 border-rose-300 hover:bg-rose-50"
+                                        onClick={() => handleExport('pdf')}
+                                        disabled={isExporting}
+                                    >
+                                        <FileText className="h-3.5 w-3.5 mr-1" />
+                                        PDF (designed layout)
+                                    </Button>
+                                </>
+                            )}
+                            <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => onOpenChange(false)}>
+                                Close
+                            </Button>
+                        </div>
                     </div>
                 </div>
             </DialogContent>

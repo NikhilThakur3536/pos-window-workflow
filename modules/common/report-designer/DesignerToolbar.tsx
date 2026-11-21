@@ -305,14 +305,14 @@ export function DesignerToolbar({
                                     Export
                                 </Button>
                             </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="w-36 text-xs">
+                            <DropdownMenuContent align="end" className="w-52 text-xs">
                                 <DropdownMenuItem
                                     onClick={() => onExport('pdf')}
                                     disabled={isExporting}
                                     className="cursor-pointer"
                                 >
                                     <FileText className="h-3.5 w-3.5 mr-2 text-rose-500" />
-                                    Export PDF
+                                    PDF (designed layout)
                                 </DropdownMenuItem>
                                 <DropdownMenuItem
                                     onClick={() => onExport('xlsx')}
@@ -320,7 +320,7 @@ export function DesignerToolbar({
                                     className="cursor-pointer"
                                 >
                                     <FileSpreadsheet className="h-3.5 w-3.5 mr-2 text-emerald-600" />
-                                    Export Excel
+                                    Excel (data)
                                 </DropdownMenuItem>
                                 <DropdownMenuItem
                                     onClick={() => onExport('csv')}
@@ -328,7 +328,7 @@ export function DesignerToolbar({
                                     className="cursor-pointer"
                                 >
                                     <FileSpreadsheet className="h-3.5 w-3.5 mr-2 text-teal-600" />
-                                    Export CSV
+                                    CSV (data)
                                 </DropdownMenuItem>
                             </DropdownMenuContent>
                         </DropdownMenu>
@@ -391,21 +391,21 @@ export function DesignerToolbar({
                                         disabled={isExporting}
                                     >
                                         <FileText className="h-3.5 w-3.5 mr-2 text-rose-500" />
-                                        Export PDF
+                                        PDF (designed layout)
                                     </DropdownMenuItem>
                                     <DropdownMenuItem
                                         onClick={() => onExport('xlsx')}
                                         disabled={isExporting}
                                     >
                                         <FileSpreadsheet className="h-3.5 w-3.5 mr-2 text-emerald-600" />
-                                        Export Excel
+                                        Excel (data)
                                     </DropdownMenuItem>
                                     <DropdownMenuItem
                                         onClick={() => onExport('csv')}
                                         disabled={isExporting}
                                     >
                                         <FileSpreadsheet className="h-3.5 w-3.5 mr-2 text-teal-600" />
-                                        Export CSV
+                                        CSV (data)
                                     </DropdownMenuItem>
                                 </>
                             )}

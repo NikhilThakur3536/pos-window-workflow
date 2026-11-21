@@ -1242,7 +1242,7 @@ export function DataTreePanel({
 
             {/* Modal: Add Related Source */}
             <Dialog open={relatedModalOpen} onOpenChange={setRelatedModalOpen}>
-                <DialogContent className="max-w-md">
+                <DialogContent className="max-h-[calc(100vh-2rem)] max-w-[min(28rem,calc(100vw-2rem))] overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle>Add Related Data Source</DialogTitle>
                         <DialogDescription>
@@ -1295,7 +1295,7 @@ export function DataTreePanel({
 
             {/* Modal: Remove Source with dependent references */}
             <Dialog open={!!pendingRemoval} onOpenChange={(open) => !open && setPendingRemoval(null)}>
-                <DialogContent className="max-w-md">
+                <DialogContent className="max-h-[calc(100vh-2rem)] max-w-[min(28rem,calc(100vw-2rem))] overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle className="text-amber-700 flex items-center gap-2">
                             <AlertCircle className="h-5 w-5" />

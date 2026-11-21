@@ -225,12 +225,14 @@ export function ReportDesignerHome() {
                 versionId,
                 expectedCurrentVersionId: versionId,
             });
-            toast.success(`Published '${publishConfirm.name}'.`);
+            toast.dismiss();
+            toast.success(`Published '${publishConfirm.name}' successfully.`);
             setPublishConfirm(null);
             refetch();
         } catch (error: any) {
             const status = error?.response?.status;
             const serverMessage = error?.response?.data?.message || error?.response?.data?.error;
+            toast.dismiss();
             if (status === 409) {
                 toast.error(serverMessage || 'This report changed. Reload and review your changes.');
             } else if (status === 403) {
@@ -247,6 +249,7 @@ export function ReportDesignerHome() {
 
     const handleExportDirect = async (template: ReportTemplate, format: 'pdf' | 'xlsx' | 'csv') => {
         if (!template.publishedVersionId && !template.publishedVersionSummary && !template.publishedVersion) {
+            toast.dismiss();
             toast.error('Not published yet: Run and export are available for published reports only.');
             return;
         }
@@ -258,7 +261,9 @@ export function ReportDesignerHome() {
                 format,
                 fileName: `${template.name.replace(/[^a-zA-Z0-9_-]/g, '_')}.${format}`,
             });
-            toast.success(`Exported ${format.toUpperCase()}`);
+            const label = format === 'xlsx' ? 'Excel' : format.toUpperCase();
+            toast.dismiss();
+            toast.success(`Exported ${label} successfully`);
         } catch {
             // Handled in downloadReportExport
         } finally {
@@ -522,7 +527,7 @@ export function ReportDesignerHome() {
                                                                     className="cursor-pointer"
                                                                 >
                                                                     <FileText className="h-3.5 w-3.5 mr-2 text-rose-500" />
-                                                                    Export PDF
+                                                                    PDF (designed layout)
                                                                 </DropdownMenuItem>
                                                                 <DropdownMenuItem
                                                                     onClick={() => handleExportDirect(tpl, 'xlsx')}
@@ -530,7 +535,7 @@ export function ReportDesignerHome() {
                                                                     className="cursor-pointer"
                                                                 >
                                                                     <FileSpreadsheet className="h-3.5 w-3.5 mr-2 text-emerald-600" />
-                                                                    Export Excel
+                                                                    Excel (data)
                                                                 </DropdownMenuItem>
                                                                 <DropdownMenuItem
                                                                     onClick={() => handleExportDirect(tpl, 'csv')}
@@ -538,7 +543,7 @@ export function ReportDesignerHome() {
                                                                     className="cursor-pointer"
                                                                 >
                                                                     <FileSpreadsheet className="h-3.5 w-3.5 mr-2 text-teal-600" />
-                                                                    Export CSV
+                                                                    CSV (data)
                                                                 </DropdownMenuItem>
                                                                 <DropdownMenuSeparator />
                                                             </>
@@ -597,7 +602,7 @@ export function ReportDesignerHome() {
 
             {/* Dialog: Create New Report */}
             <Dialog open={newReportOpen} onOpenChange={setNewReportOpen}>
-                <DialogContent className="max-w-md">
+                <DialogContent className="max-h-[calc(100vh-2rem)] max-w-[min(28rem,calc(100vw-2rem))] overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle>Create New Report</DialogTitle>
                         <DialogDescription>
@@ -702,11 +707,11 @@ export function ReportDesignerHome() {
             {/* Dialog: Direct Publish Confirmation */}
             {publishConfirm && (
                 <Dialog open={Boolean(publishConfirm)} onOpenChange={() => setPublishConfirm(null)}>
-                    <DialogContent className="max-w-md">
+                    <DialogContent className="max-h-[calc(100vh-2rem)] max-w-[min(28rem,calc(100vw-2rem))] overflow-y-auto">
                         <DialogHeader>
                             <DialogTitle className="flex items-center gap-2 text-emerald-700">
                                 <CheckCircle2 className="h-5 w-5" />
-                                Publish Report '{publishConfirm.name}'?
+                                Publish Report &apos;{publishConfirm.name}&apos;?
                             </DialogTitle>
                             <DialogDescription className="pt-2 text-sm text-neutral-600">
                                 Publish this revision? Users will run this version of the report.
@@ -731,7 +736,7 @@ export function ReportDesignerHome() {
             {/* Dialog: Delete Confirmation */}
             {deleteTarget && (
                 <Dialog open={Boolean(deleteTarget)} onOpenChange={() => setDeleteTarget(null)}>
-                    <DialogContent className="max-w-md">
+                    <DialogContent className="max-h-[calc(100vh-2rem)] max-w-[min(28rem,calc(100vw-2rem))] overflow-y-auto">
                         <DialogHeader>
                             <DialogTitle className="text-rose-600 flex items-center gap-2">
                                 <Trash2 className="h-5 w-5" />
