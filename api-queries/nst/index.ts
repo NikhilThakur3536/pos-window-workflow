@@ -361,12 +361,15 @@ export const candidateAvailable = (c?: DispositionCandidate) =>
     c?.inventory?.availableQuantity ?? c?.availableStock ?? 0;
 export const candidateRuleId = (c?: DispositionCandidate) => c?.rule?.id || c?.ruleId;
 export const candidateRuleName = (c?: DispositionCandidate) => c?.rule?.name || c?.ruleName || '';
+// The candidates endpoint recomputes these top-level prices for the selected pricing type.
+// Prefer them over the rule's cached example so changing the pricing level immediately
+// refreshes Original Price / Suggested Price instead of falling back to Retail.
 export const candidateDiscountedPrice = (c?: DispositionCandidate) =>
-    c?.rule?.discountedUnitPrice ?? c?.suggestedUnitPrice;
+    c?.suggestedUnitPrice ?? c?.rule?.discountedUnitPrice;
 // The pre-discount price of the batch, shown so the selling price can be verified.
 export const candidateOriginalPrice = (c?: DispositionCandidate) => c?.originalUnitPrice;
 export const candidateDiscountPct = (c?: DispositionCandidate) =>
-    c?.rule?.discountPercentage ?? c?.discountPercentage ?? 0;
+    c?.discountPercentage ?? c?.rule?.discountPercentage ?? 0;
 export const candidateHasStock = (c?: DispositionCandidate) => candidateAvailable(c) > 0;
 // An allocation counts as "already allocated" while it is ACTIVE. Approval is reported
 // alongside it but does not gate the decision on the recommendations screen.
@@ -414,10 +417,11 @@ export const useGetActiveNSTAllocations = (companyDebtorId?: string) =>
         offset: 0,
     });
 
-export const useGetDispositionCandidates = (props?: GetDispositionCandidatesProps) => {
+export const useGetDispositionCandidates = (props?: GetDispositionCandidatesProps, options?: { enabled?: boolean }) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.stockDisposition), 'candidates', props],
         queryFn: async () => await getDispositionCandidates(props),
+        enabled: options?.enabled ?? true,
     });
 };
 

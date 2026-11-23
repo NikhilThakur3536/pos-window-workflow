@@ -44,6 +44,9 @@ interface NSTFormProps {
     onClose: () => void;
     preselectedCandidate?: DispositionCandidate | null;
     companyDebtorId?: string;
+    // Pricing level selected on the Candidates screen. The fallback lookup must use the
+    // same level instead of silently reverting to the store/default price list.
+    companyStockPricingTypeId?: string;
     candidateMode?: boolean;
     // Called after the allocation is created (and approved) so the caller can refetch
     // /stockDisposition/candidates and drop the batch when nothing is left to allocate.
@@ -62,6 +65,7 @@ const NSTForm = ({
     onClose,
     preselectedCandidate,
     companyDebtorId,
+    companyStockPricingTypeId,
     candidateMode,
     onCompleted,
     allocateMore,
@@ -76,15 +80,22 @@ const NSTForm = ({
 
     const rules = useGetDispositionRules({})?.data?.data;
 
-    // The disposition candidates API stays in place exactly as before. The rows the screen
-    // already loaded are preferred so the selected product's rule/pricing resolve without
-    // waiting on (or depending on) this lookup; the fetched list is the fallback.
-    const fetchedCandidates = useGetDispositionCandidates({
-        ...(companyDebtorId ? { companyDebtorId } : {}),
-        maxDays: 30,
-    })?.data?.data;
+    // The rows the Candidates screen already loaded are preferred so the selected product's
+    // rule/pricing resolve without a second lookup. If that list is empty, the fallback uses
+    // the same pricing level so it can never revert to a hardcoded Retail price list.
+    const hasCandidateRows = (candidatesProp?.length ?? 0) > 0;
+    const shouldFetchFallbackCandidates = candidateMode && !hasCandidateRows;
+    const fetchedCandidates = useGetDispositionCandidates(
+        {
+            ...(companyDebtorId ? { companyDebtorId } : {}),
+            ...(companyStockPricingTypeId ? { companyStockPricingTypeId } : {}),
+            maxDays: 30,
+            dispositionType: 'NEAR_EXPIRY',
+        },
+        { enabled: shouldFetchFallbackCandidates },
+    )?.data?.data;
 
-    const candidates = candidatesProp?.length ? candidatesProp : fetchedCandidates;
+    const candidates = hasCandidateRows ? candidatesProp : fetchedCandidates;
 
     const form = useForm<StockDispositionCreateSchema>({
         resolver: zodResolver(stockDispositionCreateSchema),
@@ -290,13 +301,10 @@ const NSTForm = ({
             form.setValue('expiryDate', candidate?.expiryDate || inventory?.expiryDate || '');
         }
         // The allocation must stay tied to the candidate's pricing record so the POS can
-        // quote the discounted price later without re-resolving the price list.
-        if (candidate?.companyStockPricingId) {
-            form.setValue('companyStockPricingId', candidate.companyStockPricingId);
-        }
-        if (candidate?.companyStockPricingTypeId) {
-            form.setValue('companyStockPricingTypeId', candidate.companyStockPricingTypeId);
-        }
+        // quote the discounted price later without re-resolving the price list. Clear both
+        // when the chosen batch has no refreshed pricing instead of retaining a stale id.
+        form.setValue('companyStockPricingId', candidate?.companyStockPricingId || undefined);
+        form.setValue('companyStockPricingTypeId', candidate?.companyStockPricingTypeId || undefined);
     };
 
     const handlePhotoUpload = (e: ChangeEvent<HTMLInputElement>) => {

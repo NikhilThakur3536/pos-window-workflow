@@ -411,6 +411,13 @@ const NSTCandidates = () => {
 
     const onProductChange = (value: string) => applyNow({ ...filters, companyStockDetailId: value || '' });
 
+    // Changing the pricing level refetches /stockDisposition/candidates with the selected
+    // pricing type. Back to the first page so refreshed prices are visible immediately.
+    const onPricingTypeChange = (value: string) => {
+        applyNow({ ...filters, companyStockPricingTypeId: value || '' });
+        setPagination((prev) => ({ ...prev, pageIndex: 0 }));
+    };
+
     const applyFilters = () => {
         setAppliedFilters(filters);
         setPagination((prev) => ({ ...prev, pageIndex: 0 }));
@@ -554,7 +561,7 @@ const NSTCandidates = () => {
                                     }))}
                                     // Apply straight away (like the kind tabs) so the candidates
                                     // reload for the chosen price list without a second click.
-                                    onSelect={(v) => applyNow({ ...filters, companyStockPricingTypeId: v || '' })}
+                                    onSelect={onPricingTypeChange}
                                 />
                                 <Input
                                     type="number"
@@ -600,6 +607,7 @@ const NSTCandidates = () => {
                         activeAllocations.refetch();
                     }}
                     companyDebtorId={appliedFilters.companyDebtorId || undefined}
+                    companyStockPricingTypeId={appliedFilters.companyStockPricingTypeId || undefined}
                     preselectedCandidate={selectedCandidate}
                     candidateMode={!isDamagedMode}
                     allocateMore={isAllocateMore}
