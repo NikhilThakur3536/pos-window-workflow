@@ -549,6 +549,10 @@ export type EvaluatePromotionLine = {
     // render correctly.
     promotionDiscountAmount?: number;
     manualDiscountAmount?: number;
+    // Newer engine naming for the combined line discount and the final discounted price.
+    totalDiscountAmount?: number;
+    requestedManualDiscountAmount?: number;
+    finalUnitPriceAfterDiscounts?: number;
     discountPercentage?: number;
     isFree?: boolean;
     companyStockPricingId?: string;
@@ -670,6 +674,9 @@ export type EvaluatePromotionData = {
     // Newer engine naming for the promotion + manual discount total. Read through
     // `getEvaluationTotalDiscount` so both shapes render identically.
     totalDiscountAmount?: number;
+    // Newer engine naming splits the same total into promotion-only and manual-only parts.
+    promotionDiscountAmount?: number;
+    manualDiscountAmount?: number;
     total: number;
     totalAfterDiscounts: number;
     lineTotalAfterDiscounts: number;
@@ -715,10 +722,29 @@ export const getLineUnitPrice = (line: EvaluatePromotionLine) =>
 export const getLineSubtotal = (line: EvaluatePromotionLine) =>
     asNumber(line.lineSubtotal) ?? getLineUnitPrice(line) * (asNumber(line.quantity) ?? 0);
 
-export const getLinePromotionDiscount = (line: EvaluatePromotionLine) =>
-    asNumber(line.promotionDiscountAmount) ?? asNumber(line.discountAmount) ?? 0;
+// Discounted unit price after the engine has applied promotions / volume discounts.
+export const getLineFinalUnitPrice = (line: EvaluatePromotionLine) =>
+    asNumber(line.finalUnitPriceAfterDiscounts) ?? asNumber(line.finalUnitPrice) ?? getLineUnitPrice(line);
 
+// Combined line discount (promotion + manual). Display uses this only for the struck-through
+// gross amount; it must never be posted as an extra discount because the lineTotal already
+// reflects it.
+export const getLineTotalDiscount = (line: EvaluatePromotionLine) =>
+    asNumber(line.totalDiscountAmount) ?? asNumber(line.discountAmount) ?? 0;
+
+// `discountAmount` is the COMBINED line discount on responses that do not carry the newer
+// split fields. Never treat it as promotion-only: subtract the manual part so a cashier's
+// manual discount is not displayed or posted as an automatic promotion discount.
 export const getLineManualDiscount = (line: EvaluatePromotionLine) => asNumber(line.manualDiscountAmount) ?? 0;
+
+export const getLinePromotionDiscount = (line: EvaluatePromotionLine) => {
+    const promotion = asNumber(line.promotionDiscountAmount);
+    // Some responses report a volume/quantity discount through `quantityDiscountId` while
+    // leaving `promotionDiscountAmount` at 0. In that case the engine's combined
+    // `discountAmount` minus the manual part is still an engine value, not a client estimate.
+    if (promotion !== undefined && (promotion > 0 || !line.quantityDiscountId)) return promotion;
+    return Math.max(0, (asNumber(line.discountAmount) ?? 0) - getLineManualDiscount(line));
+};
 
 // `lineTotal` is the engine's main (payable) line total. `lineTotalAfterDiscounts` is only a
 // legacy alias, so a response that carries both is read from `lineTotal`.
@@ -731,6 +757,24 @@ export const getEvaluationSubtotal = (evaluation: EvaluatePromotionData) =>
 export const getEvaluationTotalDiscount = (evaluation: EvaluatePromotionData) =>
     asNumber(evaluation.totalDiscountAmount) ?? asNumber(evaluation.totalDiscount) ?? 0;
 
+// Promotion-only discount. The total above also contains line-level manual discounts, which
+// must stay out of the promotion name/badge and out of the create payload's
+// `promotionDiscountAmount` — otherwise the backend subtracts the manual discount twice.
+export const getEvaluationPromotionDiscount = (evaluation: EvaluatePromotionData) => {
+    const lineTotal = (evaluation.lines ?? []).reduce((sum, line) => sum + getLinePromotionDiscount(line), 0);
+    const topLevel = asNumber(evaluation.promotionDiscountAmount);
+    if (topLevel !== undefined && (topLevel > 0 || lineTotal === 0)) return topLevel;
+    return lineTotal;
+};
+
+// Manual line discounts are already echoed on the items, but the evaluate response also
+// reports them so the UI can show exactly what the server priced.
+export const getEvaluationManualDiscount = (evaluation: EvaluatePromotionData) => {
+    const topLevel = asNumber(evaluation.manualDiscountAmount);
+    if (topLevel !== undefined) return topLevel;
+    return (evaluation.lines ?? []).reduce((sum, line) => sum + getLineManualDiscount(line), 0);
+};
+
 // SALE TOTAL / Amount to Pay. `basketTotal` is the payable base account sales already uses;
 // `totalAfterDiscounts` is the equivalent field in older/newer response shapes. Prefer them
 // over the pre-discount `total` so every screen shows the same payable number.
@@ -738,7 +782,7 @@ export const getEvaluationSaleTotal = (evaluation: EvaluatePromotionData) =>
     asNumber((evaluation as { basketTotal?: number }).basketTotal) ??
     asNumber(evaluation.totalAfterDiscounts) ??
     asNumber(evaluation.total) ??
-    0;
+    (evaluation.lines ?? []).reduce((sum, line) => sum + getLineTotalAfterDiscounts(line), 0);
 
 export const getDefaultEvaluateLineKey = (item: { lineKey?: string }, index: number) =>
     item.lineKey || `line-${index + 1}`;

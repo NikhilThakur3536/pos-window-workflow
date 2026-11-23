@@ -909,7 +909,7 @@ import {
     useEvaluatePromotion,
     useAutoApplyPromotion,
     useValidatePromotion,
-    getEvaluationTotalDiscount,
+    getEvaluationPromotionDiscount,
     getEvaluationSaleTotal,
     getStockDispositionTotalCorrection,
 } from '@/api-queries/promotions';
@@ -1051,7 +1051,10 @@ export default function PaymentScreen({
     }, [parentEvaluation, parentEvaluationPending, usesParentEvaluation]);
 
     const promotionDiscount = useMemo(() => {
-        if (evaluateData) return getEvaluationTotalDiscount(evaluateData);
+        // Promotion-only amount. The evaluate total also contains line-level manual
+        // discounts; including those here would show them as a promotion and double-count
+        // them in the payment summary.
+        if (evaluateData) return getEvaluationPromotionDiscount(evaluateData);
         return Number(appliedPromotionDiscount) || 0;
     }, [evaluateData, appliedPromotionDiscount]);
 

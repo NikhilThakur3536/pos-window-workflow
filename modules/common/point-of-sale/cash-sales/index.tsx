@@ -77,6 +77,7 @@ import {
     getLineTotalAfterDiscounts,
     getEvaluationSubtotal,
     getEvaluationTotalDiscount,
+    getEvaluationPromotionDiscount,
     getEvaluationSaleTotal,
     getStockDispositionTotalCorrection,
     getEvaluatedRuleKeyForPromotion,
@@ -2001,7 +2002,9 @@ export default function POSScreen() {
             // The evaluate endpoint prices the whole basket server-side. When the payment
             // screen supplied its result, that is the promotion discount that was charged and
             // its free-item offers are the reward lines that must be recorded on the order.
-            const evaluationDiscount = promotionEvaluation ? getEvaluationTotalDiscount(promotionEvaluation) : 0;
+            const evaluationPromotionDiscount = promotionEvaluation
+                ? getEvaluationPromotionDiscount(promotionEvaluation)
+                : 0;
             const evaluationPromotion = promotionEvaluation?.freeItemOffers?.[0];
             // The payment screen evaluated the basket WITH its free lines, so it hands back
             // the exact reward rows that were priced. Fall back to the evaluation's offers
@@ -2027,7 +2030,7 @@ export default function POSScreen() {
                 lineTotal: 0,
             }));
             const effectivePromotionDiscount = promotionEvaluation
-                ? evaluationDiscount
+                ? evaluationPromotionDiscount
                 : Number(appliedPromotionDiscount) || 0;
             const effectivePromotionId = evaluationPromotion?.promotionId || selectedPromotion?.id;
             const effectivePromotionName =
@@ -2955,17 +2958,18 @@ export default function POSScreen() {
                 className: 'w-[92px] text-right',
                 render: (item: CashSaleCartItem) => {
                     const view = cartLineViews.get(item);
-                    // Use the backend's pre-discount line amount for the manual-discount
-                    // clamp so both the input and the displayed totals agree.
-                    const grossAmount = view?.lineSubtotal ?? (item.unitPrice || 0) * item.quantity;
+                    // Manual discount input stays exactly as it was: it reflects what the
+                    // cashier entered on this cart line and clamps against the local gross.
+                    // The evaluate result prices it, but never rewrites the input.
+                    const grossAmount = (item.unitPrice || 0) * item.quantity;
                     const promotionDiscount = view?.promotionDiscount ?? 0;
 
                     return (
                         <>
                             <ManualDiscountInput
                                 mode={item.manualDiscountType ?? 'AMOUNT'}
-                                amount={view?.manualDiscount ?? item.manualDiscountAmount ?? 0}
-                                percentage={view?.discountPercentage ?? item.discountPercentage ?? 0}
+                                amount={item.manualDiscountAmount ?? 0}
+                                percentage={item.discountPercentage ?? 0}
                                 grossAmount={grossAmount}
                                 currencySymbol={currencySymbol}
                                 disabled={!!item.stockDispositionId || showPaymentScreen}

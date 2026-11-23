@@ -1657,7 +1657,6 @@ import {
 } from '@/api-queries/nst';
 import NSTPickerDialog from '@/modules/common/nst/nst-picker-dialog';
 import { PromotionDialog } from '../../hoc/promotion-dialog';
-import { getApplicableDiscount } from '@/api-queries/quantity-wise-discount';
 import { COLOR_CODES_FOR_INVOICE_FORMS } from '@/lib/constant';
 import { useApprovalRequired, isApprovalRequiredError } from '@/hooks/use-approval-required';
 import ApprovalDialog from '@/components/approval/ApprovalDialog';
@@ -1688,6 +1687,16 @@ import {
     isPromotionMismatchError,
     getPromotionMismatchEvaluation,
     PromotionSelection,
+    getLineTotalAfterDiscounts,
+    getLineSubtotal,
+    getLineTotalDiscount,
+    getLineFinalUnitPrice,
+    getLinePromotionDiscount,
+    getLineManualDiscount,
+    getEvaluationSubtotal,
+    getEvaluationTotalDiscount,
+    getEvaluationPromotionDiscount,
+    getEvaluationSaleTotal,
 } from '@/api-queries/promotions';
 
 // ADDED: mirrors the shape used by the (now removed) inline COD block in InvoiceDetailsForm
@@ -1703,8 +1712,12 @@ interface PaymentSplitRow {
 // A cart row enriched with the server-evaluated values used for display only.
 type AccountSaleDisplayItem = AccountSaleCartItem & {
     evaluationLine?: EvaluatePromotionLine;
+    evaluatedLineSubtotal?: number;
     evaluatedPromotionalPrice?: number;
     evaluatedLineTotal?: number;
+    evaluatedTotalDiscount?: number;
+    evaluatedPromotionDiscount?: number;
+    evaluatedManualDiscount?: number;
     evaluatedDiscount?: number;
     evaluatedFreeQuantity?: number;
     // Display-only rows for free promotion rewards. They are never added to the
@@ -1760,6 +1773,10 @@ const AccountSales = () => {
     const { mutate: evaluatePromotions } = useEvaluatePromotion();
     const evaluateRequestIdRef = useRef(0);
     const [evaluation, setEvaluation] = useState<EvaluatePromotionData | null>(null);
+    // Key of the inputs the current evaluation was priced for. A quantity change invalidates
+    // the previous result immediately (the evaluate request is debounced), so it must not be
+    // used for display or totals until the fresh response with this key arrives.
+    const [settledEvaluationKey, setSettledEvaluationKey] = useState<string | null>(null);
     const [skippedLines, setSkippedLines] = useState<
         Array<{ lineKey: string; reason: string; stockDispositionId?: string }>
     >([]);
@@ -1962,9 +1979,38 @@ const AccountSales = () => {
         [],
     );
 
+    // Everything that changes the price of the basket is part of this key. The evaluate
+    // response is authoritative only while it matches the key it was requested with.
+    const evaluationRequestKey = useMemo(
+        () =>
+            JSON.stringify({
+                composition: evaluateCompositionKey,
+                items: evaluateItemsKey,
+                companyDebtorId,
+                loyaltyCardNumber,
+                warehouseId: authUser?.warehouseId ?? null,
+                refresh: promotionRefreshToken,
+                online: isOnline,
+            }),
+        [
+            evaluateCompositionKey,
+            evaluateItemsKey,
+            companyDebtorId,
+            loyaltyCardNumber,
+            authUser?.warehouseId,
+            promotionRefreshToken,
+            isOnline,
+        ],
+    );
+    const evaluationRequestKeyRef = useRef(evaluationRequestKey);
+    evaluationRequestKeyRef.current = evaluationRequestKey;
+    const isEvaluationPending =
+        isOnline && !!companyDebtorId && evaluateItems.length > 0 && settledEvaluationKey !== evaluationRequestKey;
+
     useEffect(() => {
         if (!isOnline || !companyDebtorId || evaluateItems.length === 0) {
             setEvaluation(null);
+            setSettledEvaluationKey(null);
             // No evaluation means no free lines: drop the reward rows for this composition.
             setRewardState((prev) =>
                 prev.compositionKey === evaluateCompositionKey && prev.lines.length === 0
@@ -1976,6 +2022,7 @@ const AccountSales = () => {
 
         const requestId = ++evaluateRequestIdRef.current;
         const compositionKey = evaluateCompositionKey;
+        const key = evaluationRequestKey;
         const timer = setTimeout(() => {
             evaluatePromotions(
                 {
@@ -1988,9 +2035,11 @@ const AccountSales = () => {
                 },
                 {
                     onSuccess: (data: any) => {
-                        if (requestId !== evaluateRequestIdRef.current) return;
+                        if (requestId !== evaluateRequestIdRef.current || key !== evaluationRequestKeyRef.current)
+                            return;
                         const result: EvaluatePromotionData | null = data?.data ?? null;
                         setEvaluation(result);
+                        setSettledEvaluationKey(key);
                         if (result?.skippedLines) {
                             setSkippedLines(result.skippedLines);
                         }
@@ -2007,7 +2056,10 @@ const AccountSales = () => {
                         });
                     },
                     onError: () => {
-                        if (requestId !== evaluateRequestIdRef.current) return;
+                        if (requestId !== evaluateRequestIdRef.current || key !== evaluationRequestKeyRef.current)
+                            return;
+                        // Do not mark the stale result as settled: a failed re-price must keep
+                        // the live cart on local values until a fresh response succeeds.
                         setEvaluation(null);
                     },
                 },
@@ -2024,27 +2076,35 @@ const AccountSales = () => {
         authUser?.warehouseId,
         promotionRefreshToken,
         promotionSelection,
+        evaluationRequestKey,
     ]);
 
+    // The backend result is used only while it describes the live basket. A quantity bump or
+    // decrease changes the request key immediately, so local cart values win during the
+    // debounce instead of the old line totals being shown against the new quantity.
+    const freshEvaluation = isEvaluationPending ? null : evaluation;
     const evaluationLineByKey = useMemo(
-        () => new Map((evaluation?.lines ?? []).map((line) => [line.lineKey, line])),
-        [evaluation],
+        () => new Map((freshEvaluation?.lines ?? []).map((line) => [line.lineKey, line])),
+        [freshEvaluation],
     );
-    const evaluationDiscount = evaluation ? Number(evaluation.totalDiscount) || 0 : 0;
-    const evaluationApplications = evaluation?.applications ?? [];
-    const evaluationOffer = evaluation?.freeItemOffers?.[0];
+    const evaluationDiscount = freshEvaluation ? getEvaluationTotalDiscount(freshEvaluation) : 0;
+    const evaluationPromotionDiscount = freshEvaluation ? getEvaluationPromotionDiscount(freshEvaluation) : 0;
+    const evaluationApplications = freshEvaluation?.applications ?? [];
+    const evaluationOffer = freshEvaluation?.freeItemOffers?.[0];
     const evaluationPromotionId = evaluationOffer?.promotionId || evaluationApplications[0]?.promotionId;
     const evaluationPromotionName = evaluationOffer?.promotionName || evaluationApplications[0]?.promotionName;
-    const hasFreeRewards = rewardLines.length > 0 || (evaluation?.freeItemOffers?.length ?? 0) > 0;
+    const hasFreeRewards = rewardLines.length > 0 || (freshEvaluation?.freeItemOffers?.length ?? 0) > 0;
     // The engine's payable basket total already includes every line-level, volume and
-    // promotion discount, so it is the payable base before payment-level loyalty redemption.
-    const evaluationBasketTotal =
-        typeof evaluation?.basketTotal === 'number' ? evaluation.basketTotal : undefined;
+    // promotion discount. Read every response shape through the shared helper so a quantity
+    // change is priced from evaluate instead of falling back to the old local total when the
+    // response carries `totalAfterDiscounts`/`total` rather than `basketTotal`.
+    const evaluationPayableTotal = freshEvaluation ? getEvaluationSaleTotal(freshEvaluation) : undefined;
+    const evaluationSubtotal = freshEvaluation ? getEvaluationSubtotal(freshEvaluation) : undefined;
 
     // The server's total discount is authoritative; the manual dialog no longer feeds totals.
     useEffect(() => {
-        setAppliedPromotionDiscount(evaluationDiscount);
-    }, [evaluationDiscount]);
+        setAppliedPromotionDiscount(evaluationPromotionDiscount);
+    }, [evaluationPromotionDiscount]);
 
     // Display-only overlay: evaluated prices/totals are shown without mutating the cart,
     // so the manual discount input and the evaluate request keep using the base values.
@@ -2052,13 +2112,22 @@ const AccountSales = () => {
         () =>
             cartItems.map((item, index) => {
                 const line = evaluationLineByKey.get(`line-${index + 1}`);
-                const isPromoPrice = line?.promotionTypeCode === 'SP' || line?.promotionTypeCode === 'BMF';
+                // Every product-level value comes from the evaluate line. The local cart only
+                // supplies a value while no fresh evaluation exists (offline / debounce).
+                const finalUnitPrice = line ? getLineFinalUnitPrice(line) : item.unitPrice;
+                const lineSubtotal = line ? getLineSubtotal(line) : (item.unitPrice || 0) * item.quantity;
+                const lineTotal = line ? getLineTotalAfterDiscounts(line) : item.lineTotal;
                 return {
                     ...item,
                     evaluationLine: line,
-                    evaluatedPromotionalPrice: isPromoPrice ? (line?.finalUnitPrice ?? undefined) : undefined,
-                    evaluatedLineTotal: line?.lineTotalAfterDiscounts ?? line?.lineTotal ?? item.lineTotal,
-                    evaluatedDiscount: line?.discountAmount ?? item.discount,
+                    evaluatedLineSubtotal: lineSubtotal,
+                    evaluatedPromotionalPrice:
+                        line && finalUnitPrice < (item.unitPrice || 0) ? finalUnitPrice : undefined,
+                    evaluatedLineTotal: lineTotal,
+                    evaluatedTotalDiscount: line ? getLineTotalDiscount(line) : item.discount,
+                    evaluatedPromotionDiscount: line ? getLinePromotionDiscount(line) : 0,
+                    evaluatedManualDiscount: line ? getLineManualDiscount(line) : 0,
+                    evaluatedDiscount: line ? getLineTotalDiscount(line) : item.discount,
                 };
             }),
         [cartItems, evaluationLineByKey],
@@ -2301,7 +2370,7 @@ const AccountSales = () => {
         }
 
         try {
-            const evaluationDiscount = typeof evaluation?.totalDiscount === 'number' ? evaluation.totalDiscount : 0;
+            const evaluationDiscount = freshEvaluation ? getEvaluationTotalDiscount(freshEvaluation) : 0;
             const evaluationPromotionId = evaluationOffer?.promotionId || evaluationApplications[0]?.promotionId;
 
             const cartItemsForResolve = items.flatMap((item) => [
@@ -2359,7 +2428,9 @@ const AccountSales = () => {
                 items: resolveItems,
                 ...(evaluationPromotionId ? { promotionId: evaluationPromotionId } : {}),
                 ...(evaluationApplications.length ? { promotionApplications: evaluationApplications as any } : {}),
-                ...(evaluation?.freeItemOffers?.length ? { freeItemOffers: evaluation.freeItemOffers as any } : {}),
+                ...(freshEvaluation?.freeItemOffers?.length
+                    ? { freeItemOffers: freshEvaluation.freeItemOffers as any }
+                    : {}),
                 ...(sourceSaleOrderId
                     ? { linkedSalesOrderId: sourceSaleOrderId, salesOrderId: sourceSaleOrderId }
                     : {}),
@@ -2394,7 +2465,7 @@ const AccountSales = () => {
         cartItems,
         companyDebtorId,
         hasPricingOverride,
-        evaluation,
+        freshEvaluation,
         evaluationApplications,
         evaluationOffer,
         appliedPromotionDiscount,
@@ -2564,39 +2635,23 @@ const AccountSales = () => {
         }
 
         const inclusiveUnitPrice = companyStockPrice?.priceInclusive || 0;
-        const companyDebtorId = form.getValues('companyDebtorId') || '';
-        let discountPercentage = 0;
 
-        if (companyDebtorId && isOnline) {
-            const result = await getApplicableDiscount({
-                companyDebtorId,
-                companyStockDetailId: product.id,
-                quantity: quantityToAdd,
-            });
-            discountPercentage = result?.data?.discountPercent || 0;
-        }
-
-        const discountAmount = inclusiveUnitPrice * (discountPercentage / 100) * quantityToAdd;
-        const lineTotal = inclusiveUnitPrice * quantityToAdd - discountAmount;
-
-        if (discountAmount) {
-            toast.success(
-                `A discount of ${currencySymbol} ${discountAmount?.toFixed(2)} has been applied to ${product.description}.`,
-                { position: 'top-right' },
-            );
-        }
+        // Promotions and volume discounts are priced only by /promotions/evaluate. Adding a
+        // line starts at the list price; the evaluate effect supplies the authoritative
+        // product total, subtotal and discount amounts as soon as it returns.
+        const lineTotal = inclusiveUnitPrice * quantityToAdd;
 
         // Normal price. The near-expiry price is only used once the cashier selects an
         // allocation on the line, so no NST lookup happens for an ordinary product.
         const newCartItem: AccountSaleCartItem = {
             ...product,
             quantity: quantityToAdd,
-            discount: discountAmount || 0,
+            discount: 0,
             manualDiscountType: 'AMOUNT',
             manualDiscountAmount: 0,
             discountPercentage: 0,
             unitPrice: inclusiveUnitPrice,
-            lineTotal: inclusiveUnitPrice * quantityToAdd - (discountAmount || 0),
+            lineTotal,
             companyStockPricingId: companyStockPrice?.id,
             companyStockPricingTypeId: companyStockPrice?.companyStockPricingTypeId,
             type: companyStockPrice?.type,
@@ -2773,8 +2828,6 @@ const AccountSales = () => {
         setLoadingRowId(companyStockDetailId);
         nullifyPromotionDiscount();
 
-        const companyDebtorId = form.getValues('companyDebtorId') || '';
-
         const item = cartItemsRef.current.find(
             (i) => i.id === companyStockDetailId && i.selectedSerialNumber === selectedSerialNumber,
         );
@@ -2793,99 +2846,29 @@ const AccountSales = () => {
                 toast.warning(`Only ${effectiveQuantity} remaining on this discounted-stock line. Quantity updated.`);
             }
         }
-        // A near-expiry line already carries the discounted price, so no other discount
-        // may be stacked on it when the quantity changes. A manual discount is preserved
-        // (amount stays fixed, percentage is recalculated against the new line gross).
+
+        // Promotions and volume discounts are priced only by /promotions/evaluate. Carry the
+        // cashier's manual discount into the new gross amount; never scale an old automatic
+        // discount here. The provisional total is replaced by the evaluate lineTotal as soon
+        // as the fresh response arrives.
         const baseLineAmount = (item.unitPrice || 0) * effectiveQuantity;
-        const hasManual = hasManualDiscount(item);
-        // Preserve the automatic (quantity-wise) discount already on the line; entering or
-        // keeping a manual discount must never cause it to be dropped.
-        let automaticAmount = item.stockDispositionId
-            ? 0
-            : getAutomaticDiscountAmount(item, (item.unitPrice || 0) * item.quantity);
-        let manualAmount = item.stockDispositionId
-            ? 0
-            : hasManual
-              ? getManualDiscountAmount(item, baseLineAmount)
-              : 0;
-        let discountAmount = item.stockDispositionId
-            ? 0
-            : Math.min(baseLineAmount, automaticAmount + manualAmount);
+        const manualAmount = item.stockDispositionId ? 0 : getManualDiscountAmount(item, baseLineAmount);
+        const provisionalLineTotal = Math.max(0, baseLineAmount - manualAmount);
 
         const updatedCartItems = cartItemsRef.current.map((cartItem) => {
             if (cartItem.id === companyStockDetailId && cartItem.selectedSerialNumber === selectedSerialNumber) {
                 return {
                     ...cartItem,
                     quantity: effectiveQuantity,
-                    discount: discountAmount,
-                    lineTotal: calculateLineTotal({
-                        ...cartItem,
-                        quantity: effectiveQuantity,
-                        unitPrice: cartItem.unitPrice || 0,
-                        discount: discountAmount,
-                    }),
+                    discount: manualAmount,
+                    lineTotal: provisionalLineTotal,
                 };
             }
             return cartItem;
         });
 
-        if (companyDebtorId && isOnline && !item.stockDispositionId) {
-            try {
-                setIsLoading(true);
-
-                const result = await getApplicableDiscount({
-                    companyDebtorId,
-                    companyStockDetailId: item.id,
-                    quantity: effectiveQuantity,
-                });
-
-                const discountPercent = result?.data?.discountPercent || 0;
-                const baseAmount = (item.unitPrice || 0) * effectiveQuantity;
-                // Refresh the automatic quantity-wise discount for the new quantity and keep
-                // the cashier's manual discount stacked on top of it.
-                automaticAmount = baseAmount * (discountPercent / 100);
-                manualAmount = hasManual ? getManualDiscountAmount(item, baseAmount) : 0;
-                discountAmount = Math.min(baseAmount, automaticAmount + manualAmount);
-
-                if (discountAmount) {
-                    toast.success(
-                        `A discount of ${currencySymbol} ${discountAmount.toFixed(2)} has been applied to ${item.description}.`,
-                        { position: 'top-right' },
-                    );
-
-                    const updatedCartItemsWithDiscount = cartItemsRef.current.map((cartItem) => {
-                        if (
-                            cartItem.id === companyStockDetailId &&
-                            cartItem.selectedSerialNumber === selectedSerialNumber
-                        ) {
-                            return {
-                                ...cartItem,
-                                quantity: effectiveQuantity,
-                                discount: discountAmount,
-                                lineTotal: calculateLineTotal({
-                                    ...cartItem,
-                                    quantity: effectiveQuantity,
-                                    unitPrice: cartItem.unitPrice || 0,
-                                    discount: discountAmount,
-                                }),
-                            };
-                        }
-                        return cartItem;
-                    });
-
-                    setCartItemsAndRef(updatedCartItemsWithDiscount);
-                } else {
-                    // Promotions are resolved server-side by the evaluate effect, which
-                    // reacts to the quantity change applied here.
-                    setCartItemsAndRef(updatedCartItems);
-                }
-            } finally {
-                setIsLoading(false);
-                setLoadingRowId(null);
-            }
-        } else {
-            setCartItemsAndRef(updatedCartItems);
-        }
+        setCartItemsAndRef(updatedCartItems);
+        setLoadingRowId(null);
     };
 
     const handleUpdateLineManualDiscount = (
@@ -2948,14 +2931,14 @@ const AccountSales = () => {
     const totalQuantity = useMemo(() => cartItems.reduce((sum, item) => sum + item.quantity, 0), [cartItems]);
 
     const totalFreeQuantity = useMemo(() => {
-        if (evaluation?.freeItemOffers?.length) {
-            return evaluation.freeItemOffers.reduce(
+        if (freshEvaluation?.freeItemOffers?.length) {
+            return freshEvaluation.freeItemOffers.reduce(
                 (sum, offer) => sum + offer.rewardItems.reduce((s, reward) => s + (reward.freeQuantity || 0), 0),
                 0,
             );
         }
         return cartItems.reduce((sum, item) => sum + (item?.freeQuantity || 0), 0);
-    }, [cartItems, evaluation]);
+    }, [cartItems, freshEvaluation]);
 
     useEffect(() => {
         const loyaltyDiscountAmount = getLoyaltyDiscount(loyaltyPointRes);
@@ -2964,8 +2947,8 @@ const AccountSales = () => {
         // loyalty redemption is deducted. Without it, the client-side line/promotion
         // discounts stack additively as before. Clamp at zero either way.
         const payable =
-            typeof evaluationBasketTotal === 'number'
-                ? Math.max(0, evaluationBasketTotal - loyaltyDiscountAmount)
+            typeof evaluationPayableTotal === 'number'
+                ? Math.max(0, evaluationPayableTotal - loyaltyDiscountAmount)
                 : Math.max(0, goodsTotal - discountAmount - loyaltyDiscountAmount - appliedPromotionDiscount);
         setValue('goodsTotal', +payable.toFixed(2));
         setValue('discountAmount', discountAmount);
@@ -2982,7 +2965,7 @@ const AccountSales = () => {
         totalFreeQuantity,
         setValue,
         appliedPromotionDiscount,
-        evaluationBasketTotal,
+        evaluationPayableTotal,
     ]);
 
     useEffect(() => {
@@ -3447,6 +3430,15 @@ const AccountSales = () => {
                                 }
                             />
 
+                            {item.evaluatedPromotionDiscount ? (
+                                <div className="mt-1 w-full text-right text-[9px] font-semibold text-green-800">
+                                    {item.evaluationLine?.quantityDiscountId
+                                        ? 'Volume'
+                                        : item.evaluationLine?.promotionName || 'Promo'}{' '}
+                                    -{currencySymbol} {item.evaluatedPromotionDiscount.toFixed(2)}
+                                </div>
+                            ) : null}
+
                             {isDiscountPercent(item.id) ? (
                                 <div className="mt-1 w-full text-right text-[9px] font-semibold text-green-800">
                                     +{discountPercent * 100}% extra off
@@ -3487,7 +3479,11 @@ const AccountSales = () => {
                             <div className={`h-6 w-full justify-end text-sm font-semibold`}>
                                 {currencySymbol} {watch('goodsTotal')}
                             </div>
-                            {appliedPromotionDiscount ? (
+                            {evaluationSubtotal != null && evaluationSubtotal > Number(watch('goodsTotal')) ? (
+                                <div className={`h-6 w-full justify-end text-xs text-gray-500 line-through`}>
+                                    {currencySymbol} {evaluationSubtotal.toFixed(2)}
+                                </div>
+                            ) : appliedPromotionDiscount ? (
                                 <div className={`h-6 w-full justify-end text-xs text-gray-500 line-through`}>
                                     {currencySymbol} {watch('goodsTotal') + appliedPromotionDiscount}
                                 </div>
@@ -3497,20 +3493,22 @@ const AccountSales = () => {
                         <div className="text-sm font-semibold text-green-700">{currencySymbol} 0.00</div>
                     ) : (
                         <>
-                            {(item.evaluatedPromotionalPrice || (item.evaluationLine?.discountAmount ?? 0) > 0) && (
-                                <div className="text-green-700">
-                                    {currencySymbol} {(item.evaluatedLineTotal || 0).toFixed(2)}
-                                </div>
-                            )}
+                            {(item.evaluatedTotalDiscount ?? 0) > 0 &&
+                                item.evaluatedLineTotal !== item.evaluatedLineSubtotal && (
+                                    <div className="text-green-700">
+                                        {currencySymbol} {(item.evaluatedLineTotal || 0).toFixed(2)}
+                                    </div>
+                                )}
 
                             <div
                                 className={`${
-                                    item.evaluatedPromotionalPrice || (item.evaluationLine?.discountAmount ?? 0) > 0
+                                    (item.evaluatedTotalDiscount ?? 0) > 0 &&
+                                    item.evaluatedLineTotal !== item.evaluatedLineSubtotal
                                         ? 'text-xs text-gray-500 line-through'
                                         : ''
                                 }`}
                             >
-                                {currencySymbol} {(item.unitPrice * item.quantity - (item.discount || 0)).toFixed()}
+                                {currencySymbol} {(item.evaluatedLineSubtotal ?? 0).toFixed(2)}
                             </div>
                         </>
                     ),
@@ -3570,7 +3568,7 @@ const AccountSales = () => {
             ];
         }
         return rows;
-    }, [cartItemsForDisplay, freeRewardDisplayItems, isDebtorSelected]);
+    }, [cartItemsForDisplay, freeRewardDisplayItems, isDebtorSelected, evaluationSubtotal]);
 
     const resetFormAndStatesAfterSubmission = (form: UseFormReturn<AnyAccountSale>) => {
         form.reset();
@@ -3712,13 +3710,15 @@ const AccountSales = () => {
         // display-only and must never contribute a second discount or promotion to the payload.
         // The confirmation object (applied rule keys + returned totals) is forwarded so the
         // backend can validate stacking and reject a stale promotion with 409.
-        const clientPromotion = buildClientPromotion(evaluation);
+        const clientPromotion = buildClientPromotion(freshEvaluation);
         const selectedPromotionPayload = {
             ...(evaluationPromotionId || evaluationDiscount || evaluationApplications.length
                 ? {
                       ...(evaluationPromotionId ? { promotionId: evaluationPromotionId } : {}),
                       ...(evaluationPromotionName ? { promotionName: evaluationPromotionName } : {}),
-                      promotionDiscountAmount: evaluationDiscount,
+                      // Manual line discounts travel on the items; only the engine's
+                      // promotion-only amount belongs in this header field.
+                      promotionDiscountAmount: evaluationPromotionDiscount,
                       ...(evaluationApplications.length
                           ? { promotionApplications: evaluationApplications as any }
                           : {}),
@@ -3729,7 +3729,7 @@ const AccountSales = () => {
             ...(clientPromotion ? { clientPromotion: clientPromotion as any } : {}),
             // The exact selection sent to the evaluate endpoint, echoed back so the backend
             // can confirm the client priced the basket with the same rule set.
-            ...(evaluation ? { promotionSelection } : {}),
+            ...(freshEvaluation ? { promotionSelection } : {}),
         };
 
         // goodsTotal is the GROSS basket sum (pre-discount). The discounts travel in their own
@@ -4150,6 +4150,13 @@ const AccountSales = () => {
     };
 
     const handleAccept = async () => {
+        // Never confirm a basket whose promotion pricing is still being recalculated (for
+        // example right after a quantity change). The payload would carry the previous
+        // quantity's evaluation and totals.
+        if (isEvaluationPending) {
+            toast.info('Confirming the latest prices. Please try again in a moment.');
+            return;
+        }
         // Refresh every selected allocation before checkout. Screen data can be stale, so
         // sellability and remaining quantity are re-read and the submit is blocked if
         // anything changed. The backend revalidates atomically either way.
