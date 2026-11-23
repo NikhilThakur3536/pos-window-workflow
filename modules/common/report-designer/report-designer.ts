@@ -52,14 +52,42 @@ export function getPageDimensionsMm(pageConfig?: ReportPageConfig): {
     const base = PAGE_SIZES_MM[size] || PAGE_SIZES_MM.A4;
     const isLandscape = pageConfig?.orientation === 'landscape';
 
-    const width = isLandscape ? base.height : base.width;
-    const height = isLandscape ? base.width : base.height;
+    const standardWidth = isLandscape ? base.height : base.width;
+    const standardHeight = isLandscape ? base.width : base.height;
+    const explicitWidth = Number(pageConfig?.width);
+    const explicitHeight = Number(pageConfig?.height);
+    // Custom paper returned by the engine is already orientation-aware, so do not swap it.
+    const width = Number.isFinite(explicitWidth) && explicitWidth > 0 ? explicitWidth : standardWidth;
+    const height = Number.isFinite(explicitHeight) && explicitHeight > 0 ? explicitHeight : standardHeight;
 
     const margins = getPageMargins(pageConfig);
     const printableWidth = Math.max(10, width - margins.left - margins.right);
     const printableHeight = Math.max(10, height - margins.top - margins.bottom);
 
     return { width, height, printableWidth, printableHeight };
+}
+
+/**
+ * Resolves print-preview geometry from the backend's `rendered.page` first. Custom paper
+ * sizes are authoritative; standard sizes/orientation are the fallback. Margins accept both
+ * the current `margin` key and the legacy `margins` alias on either object.
+ */
+export function getRenderedPageGeometry(renderedPage?: any, pageConfig?: ReportPageConfig) {
+    const explicitMargins = renderedPage?.margin ?? renderedPage?.margins ?? pageConfig?.margin ?? pageConfig?.margins;
+
+    const mergedPageConfig: ReportPageConfig = {
+        ...(pageConfig ?? ({} as ReportPageConfig)),
+        width: renderedPage?.width ?? pageConfig?.width,
+        height: renderedPage?.height ?? pageConfig?.height,
+        margin: explicitMargins,
+        margins: explicitMargins,
+    } as ReportPageConfig;
+
+    const dimensions = getPageDimensionsMm(mergedPageConfig);
+    return {
+        ...dimensions,
+        margins: getPageMargins(mergedPageConfig),
+    };
 }
 
 export function mapReportFieldType(type?: string): DataFieldType {

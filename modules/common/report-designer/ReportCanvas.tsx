@@ -133,12 +133,13 @@ export function ReportCanvas({
 
     return (
         <div
-            className="flex-1 overflow-auto bg-neutral-200/90 flex flex-col items-center py-6 select-none"
+            className="min-w-0 flex-1 overflow-auto overflow-x-auto bg-neutral-200/90 py-6 select-none"
             onClick={onSelectPage}
         >
-            {/* Page Outline */}
+            {/* Page Outline. mx-auto centres a page that fits, but leaves the origin at x=0
+                when the page is wider than the viewport so the ruler/title are reachable. */}
             <div
-                className="bg-white shadow-xl border border-neutral-300 relative flex flex-col"
+                className="relative mx-auto flex flex-col border border-neutral-300 bg-white shadow-xl"
                 style={{
                     width: canvasWidthPx,
                     minHeight: mmToPx(pageDims.height, zoomPercent),

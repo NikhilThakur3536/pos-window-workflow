@@ -23,6 +23,7 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import {
     useDesignerPreview,
+    useGetReportTemplate,
     usePreviewReportTemplate,
     useRunReportTemplate,
     downloadReportExport,
@@ -50,7 +51,7 @@ import {
     FileDown,
     RefreshCw,
 } from 'lucide-react';
-import { mmToPx, getPageDimensionsMm, getPageMargins } from './report-designer';
+import { mmToPx, getRenderedPageGeometry } from './report-designer';
 
 export type PreviewDialogMode = 'DESIGNER_PREVIEW' | 'DRAFT_PREVIEW' | 'PUBLISHED_RUN';
 
@@ -158,6 +159,11 @@ function getBandType(band: any): string {
 function isPageFooterBand(band: any): boolean {
     const normalized = getBandType(band).replace(/[^a-z0-9]/g, '');
     return normalized.includes('pagefooter');
+}
+
+/** Bands the backend marks as pinned sit on the bottom margin in the printable page. */
+function isPinnedToBottomBand(band: any): boolean {
+    return band?.pinToBottom === true || band?.pinToBottom === 'true' || isPageFooterBand(band);
 }
 
 /** True for continuation fragments emitted when a table spans multiple pages. */
@@ -393,9 +399,11 @@ const PRINT_ZOOM = 80;
  */
 function PrintPreviewPane({ result }: { result: ReportExecutionResult | null }) {
     const pages = React.useMemo(() => normalizeRenderedPages(result), [result]);
+    // Geometry can live on `rendered.page`, on the first returned page, or only on the
+    // saved definition. The backend's explicit width/height always win over A4 defaults.
+    const geometrySource = (result as any)?.rendered?.page ?? pages[0] ?? null;
     const pageConfig = result?.definition?.page;
-    const dims = React.useMemo(() => getPageDimensionsMm(pageConfig), [pageConfig]);
-    const margins = React.useMemo(() => getPageMargins(pageConfig), [pageConfig]);
+    const dims = React.useMemo(() => getRenderedPageGeometry(geometrySource, pageConfig), [geometrySource, pageConfig]);
 
     if (pages.length === 0) {
         return (
@@ -412,11 +420,13 @@ function PrintPreviewPane({ result }: { result: ReportExecutionResult | null }) 
     const pageWidthPx = mmToPx(dims.width, PRINT_ZOOM);
     const pageHeightPx = mmToPx(dims.height, PRINT_ZOOM);
     const marginPx = {
-        top: mmToPx(margins.top, PRINT_ZOOM),
-        right: mmToPx(margins.right, PRINT_ZOOM),
-        bottom: mmToPx(margins.bottom, PRINT_ZOOM),
-        left: mmToPx(margins.left, PRINT_ZOOM),
+        top: mmToPx(dims.margins.top, PRINT_ZOOM),
+        right: mmToPx(dims.margins.right, PRINT_ZOOM),
+        bottom: mmToPx(dims.margins.bottom, PRINT_ZOOM),
+        left: mmToPx(dims.margins.left, PRINT_ZOOM),
     };
+    const printableWidthPx = Math.max(0, pageWidthPx - marginPx.left - marginPx.right);
+    const printableHeightPx = Math.max(0, pageHeightPx - marginPx.top - marginPx.bottom);
 
     return (
         <div className="h-full overflow-auto bg-neutral-200/90 py-6">
@@ -424,8 +434,8 @@ function PrintPreviewPane({ result }: { result: ReportExecutionResult | null }) 
             <div className="mx-auto flex w-max min-w-full flex-col items-center gap-6 px-4">
                 {pages.map((page, pageIdx) => {
                     const bands: any[] = Array.isArray(page?.bands) ? page.bands : [];
-                    const contentBands = bands.filter((band) => !isPageFooterBand(band));
-                    const footerBands = bands.filter(isPageFooterBand);
+                    const contentBands = bands.filter((band) => !isPinnedToBottomBand(band));
+                    const pinnedBands = bands.filter(isPinnedToBottomBand);
 
                     const renderBand = (band: any, bandIdx: number) => {
                         const bandHeightPx = mmToPx(band?.height ?? 10, PRINT_ZOOM);
@@ -509,31 +519,45 @@ function PrintPreviewPane({ result }: { result: ReportExecutionResult | null }) 
                     return (
                         <div
                             key={pageIdx}
-                            className="bg-white shadow-xl border border-neutral-300 relative flex flex-col"
+                            className="relative border border-neutral-300 bg-white shadow-xl"
                             style={{
                                 width: pageWidthPx,
+                                height: pageHeightPx,
                                 minHeight: pageHeightPx,
-                                paddingTop: marginPx.top,
-                                paddingBottom: marginPx.bottom,
-                                paddingLeft: marginPx.left,
-                                paddingRight: marginPx.right,
                             }}
                         >
                             <div className="absolute top-1 right-2 text-[9px] text-neutral-400 font-mono">
                                 Page {pageIdx + 1} / {pages.length}
                             </div>
-                            {bands.length === 0 ? (
-                                <div className="flex-1 flex items-center justify-center text-xs text-neutral-400">
-                                    Empty page
-                                </div>
-                            ) : (
-                                <>
-                                    <div className="flex flex-col">{contentBands.map(renderBand)}</div>
-                                    {footerBands.length > 0 && (
-                                        <div className="mt-auto flex flex-col">{footerBands.map(renderBand)}</div>
-                                    )}
-                                </>
-                            )}
+                            {/* Absolute element coordinates are page-relative, so the printable
+                                area must be its own positioned layer inside the margins. */}
+                            <div
+                                className="absolute"
+                                style={{
+                                    left: marginPx.left,
+                                    top: marginPx.top,
+                                    width: printableWidthPx,
+                                    height: printableHeightPx,
+                                }}
+                            >
+                                {bands.length === 0 ? (
+                                    <div className="flex flex-1 items-center justify-center text-xs text-neutral-400">
+                                        Empty page
+                                    </div>
+                                ) : (
+                                    <>
+                                        <div className="flex flex-col">{contentBands.map(renderBand)}</div>
+                                        {pinnedBands.length > 0 && (
+                                            <div
+                                                className="absolute flex flex-col"
+                                                style={{ left: 0, right: 0, bottom: 0 }}
+                                            >
+                                                {pinnedBands.map(renderBand)}
+                                            </div>
+                                        )}
+                                    </>
+                                )}
+                            </div>
                         </div>
                     );
                 })}
@@ -556,6 +580,23 @@ export function ReportPreviewDialog({
     const draftPreviewMutation = usePreviewReportTemplate();
     const publishedRunMutation = useRunReportTemplate();
 
+    // Published/draft runs have no local definition. Load the schema separately so the
+    // runtime controls never depend on a successful execution response existing.
+    const templateSchemaQuery = useGetReportTemplate(
+        templateId,
+        mode === 'PUBLISHED_RUN' ? 'PUBLISHED' : 'DRAFT',
+        open && !definitionJson && !!templateId,
+    );
+    const fetchedSchema = React.useMemo<ReportDefinition | null>(() => {
+        const template = templateSchemaQuery.data?.data as any;
+        return (
+            template?.currentVersion?.definitionJson ??
+            template?.publishedVersion?.definitionJson ??
+            template?.definitionJson ??
+            null
+        );
+    }, [templateSchemaQuery.data]);
+
     const limit = 50;
     const [offset, setOffset] = React.useState(0);
     const [parameterValues, setParameterValues] = React.useState<Record<string, any>>({});
@@ -572,18 +613,27 @@ export function ReportPreviewDialog({
     // Signature of the definition that produced the current result, so edits can be
     // flagged as stale instead of being presented as the current preview.
     const [previewSignature, setPreviewSignature] = React.useState<string | null>(null);
+    // Schema (parameters/filters/field metadata) is kept separate from the last execution
+    // result so a failed run cannot remove the controls the user needs to correct it.
+    const [schemaDefinition, setSchemaDefinition] = React.useState<ReportDefinition | null>(definitionJson ?? null);
+    const [isCriteriaDirty, setIsCriteriaDirty] = React.useState(false);
 
-    // Declared parameters / filters for the runtime inputs. Prefer the live canvas
-    // definition, then fall back to the definition returned with the last execution.
-    const declaredParameters = React.useMemo<ReportParameter[]>(() => {
-        return definitionJson?.parameters ?? result?.definition?.parameters ?? [];
-    }, [definitionJson, result]);
+    // Prefer the live canvas definition, then the separately fetched schema, then the last
+    // schema we have seen. The execution result is only a last resort, never cleared on error.
+    const activeDefinition = React.useMemo<ReportDefinition | null>(
+        () => definitionJson ?? fetchedSchema ?? schemaDefinition ?? result?.definition ?? null,
+        [definitionJson, fetchedSchema, schemaDefinition, result],
+    );
 
-    const declaredFilters = React.useMemo(() => {
-        return definitionJson?.filters ?? result?.definition?.filters ?? [];
-    }, [definitionJson, result]);
+    const declaredParameters: ReportParameter[] = activeDefinition?.parameters ?? [];
+    const declaredFilters = activeDefinition?.filters ?? [];
 
-    const activeDefinition = definitionJson ?? result?.definition;
+    React.useEffect(() => {
+        if (!open) return;
+        const resolved = definitionJson ?? fetchedSchema ?? result?.definition;
+        if (!resolved) return;
+        setSchemaDefinition((prev) => (prev === resolved ? prev : resolved));
+    }, [open, definitionJson, fetchedSchema, result]);
 
     // Resolve a `binding.fieldId` reference to its backend field metadata so filter
     // inputs use the correct control (number/boolean/date/text).
@@ -624,6 +674,23 @@ export function ReportPreviewDialog({
     ) => {
         const params = overrides?.parameters ?? parameterValues;
         const filters = overrides?.filters ?? filterOverrides;
+        const signatureSchema = activeDefinition ?? definitionJson ?? null;
+        const applySuccess = (res: any) => {
+            const execution = res?.data ?? res;
+            const responseSchema = execution?.definition;
+            if (responseSchema) {
+                setSchemaDefinition((prev) => (prev === responseSchema ? prev : responseSchema));
+            }
+            setResult(execution);
+            setPreviewSignature(
+                JSON.stringify({
+                    definitionJson: signatureSchema ?? responseSchema ?? null,
+                    filters,
+                    parameters: params,
+                }),
+            );
+            setIsCriteriaDirty(false);
+        };
         setError(null);
         setExportError(null);
         try {
@@ -640,8 +707,7 @@ export function ReportPreviewDialog({
                     limit: currentLimit,
                     offset: currentOffset,
                 });
-                setResult(res.data ?? (res as any));
-                setPreviewSignature(JSON.stringify({ definitionJson, filters }));
+                applySuccess(res);
             } else if (mode === 'DRAFT_PREVIEW') {
                 if (!templateId) return;
                 const res = await draftPreviewMutation.mutateAsync({
@@ -652,8 +718,7 @@ export function ReportPreviewDialog({
                     limit: currentLimit,
                     offset: currentOffset,
                 });
-                setResult(res.data ?? (res as any));
-                setPreviewSignature(null);
+                applySuccess(res);
             } else {
                 if (!templateId) return;
                 const res = await publishedRunMutation.mutateAsync({
@@ -663,8 +728,7 @@ export function ReportPreviewDialog({
                     limit: currentLimit,
                     offset: currentOffset,
                 });
-                setResult(res.data ?? (res as any));
-                setPreviewSignature(null);
+                applySuccess(res);
             }
         } catch (error: any) {
             const status = error?.response?.status;
@@ -685,9 +749,12 @@ export function ReportPreviewDialog({
             } else {
                 message = serverMessage || error.message || 'Failed to execute report.';
             }
-            // A failed request must never render as "No data returned".
+            // A failed request must never render as "No data returned" or reuse an old count.
             setError(message);
             setResult(null);
+            setOffset(0);
+            setPreviewSignature(null);
+            setIsCriteriaDirty(false);
             toast.dismiss();
             toast.error(message);
         }
@@ -699,10 +766,11 @@ export function ReportPreviewDialog({
     const prevOpenRef = React.useRef(false);
     React.useEffect(() => {
         if (open && !prevOpenRef.current) {
-            const initialParams = buildInitialParams(definitionJson?.parameters ?? []);
+            const initialSchema = definitionJson ?? fetchedSchema ?? schemaDefinition;
+            const initialParams = buildInitialParams(initialSchema?.parameters ?? []);
             // Seed the filter controls from the saved literal values so preview and
             // export use the same effective criteria.
-            const initialFilters = buildInitialFilterOverrides(definitionJson?.filters ?? []);
+            const initialFilters = buildInitialFilterOverrides(initialSchema?.filters ?? []);
             setOffset(0);
             setParameterValues(initialParams);
             setFilterOverrides(initialFilters);
@@ -711,6 +779,8 @@ export function ReportPreviewDialog({
             setError(null);
             setExportError(null);
             setPreviewSignature(null);
+            setIsCriteriaDirty(false);
+            setSchemaDefinition(definitionJson ?? fetchedSchema ?? null);
             setViewMode('data');
             executeRun(0, limit, { parameters: initialParams, filters: initialFilters });
         }
@@ -721,7 +791,7 @@ export function ReportPreviewDialog({
     // (published runs have no local definition). Never clears an existing value.
     React.useEffect(() => {
         if (!open) return;
-        const resolved = definitionJson?.parameters ?? result?.definition?.parameters ?? [];
+        const resolved = activeDefinition?.parameters ?? [];
         if (resolved.length === 0) return;
         setParameterValues((prev) => {
             let changed = false;
@@ -734,13 +804,13 @@ export function ReportPreviewDialog({
             }
             return changed ? next : prev;
         });
-    }, [open, definitionJson, result, buildInitialParams]);
+    }, [open, activeDefinition, buildInitialParams]);
 
     // Seed filter controls from the returned definition (draft/published runs have no
     // local definition). Never clears a value the user has already changed.
     React.useEffect(() => {
         if (!open) return;
-        const resolved = definitionJson?.filters ?? result?.definition?.filters ?? [];
+        const resolved = activeDefinition?.filters ?? [];
         if (resolved.length === 0) return;
         setFilterOverrides((prev) => {
             let changed = false;
@@ -754,7 +824,7 @@ export function ReportPreviewDialog({
             }
             return changed ? next : prev;
         });
-    }, [open, definitionJson, result]);
+    }, [open, activeDefinition]);
 
     const isRunning =
         designerPreviewMutation.isPending ||
@@ -807,23 +877,26 @@ export function ReportPreviewDialog({
 
     const totalRows = result?.pagination?.totalRows ?? previewRows.length;
     const hasMore = result?.pagination?.hasMore ?? offset + limit < totalRows;
-    const isStale =
-        mode === 'DESIGNER_PREVIEW' &&
-        !!result &&
-        !!definitionJson &&
-        previewSignature !== null &&
-        previewSignature !== JSON.stringify({ definitionJson, filters: filterOverrides });
+    const currentSignature = JSON.stringify({
+        definitionJson: activeDefinition ?? definitionJson ?? null,
+        filters: filterOverrides,
+        parameters: parameterValues,
+    });
+    const isStale = isCriteriaDirty || (!!result && previewSignature !== null && previewSignature !== currentSignature);
 
-    // Any parameter / filter change invalidates the current page window, so reset to page 1.
+    // Any parameter / filter change invalidates the current page window, so reset to page 1
+    // and mark the previously rendered result as stale until Apply & Run succeeds again.
     const handleParameterChange = (id: string, value: any) => {
         setParameterValues((prev) => ({ ...prev, [id]: value }));
         setOffset(0);
+        setIsCriteriaDirty(true);
     };
 
     const handleFilterChange = (id: string, value: any) => {
         // Never remove the key: "" / null / [] are meaningful "cleared" values to the API.
         setFilterOverrides((prev) => ({ ...prev, [id]: value === undefined ? null : value }));
         setOffset(0);
+        setIsCriteriaDirty(true);
     };
 
     const handleNextPage = () => {
@@ -929,7 +1002,7 @@ export function ReportPreviewDialog({
 
                 {/* Parameters & Filters Bar */}
                 {(declaredParameters.length > 0 || declaredFilters.length > 0) && (
-                    <div className="p-3 bg-neutral-50 border rounded-md space-y-2">
+                    <div className="shrink-0 space-y-2 rounded-md border bg-neutral-50 p-3">
                         <div className="text-xs font-semibold text-neutral-700 flex items-center gap-1.5">
                             <Filter className="h-3.5 w-3.5 text-neutral-500" />
                             Runtime Parameters & Filters
@@ -1029,6 +1102,21 @@ export function ReportPreviewDialog({
                                 );
                             })}
                         </div>
+                        {error && (
+                            <div
+                                role="alert"
+                                className="flex items-start gap-2 rounded border border-rose-200 bg-rose-50 px-2 py-1.5 text-[11px] text-rose-700"
+                            >
+                                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                                <div className="min-w-0">
+                                    <p className="font-semibold">Report could not be executed</p>
+                                    <p className="break-words">{error}</p>
+                                    <p className="mt-0.5 text-rose-600/80">
+                                        Correct the criteria above and select Apply &amp; Run again.
+                                    </p>
+                                </div>
+                            </div>
+                        )}
                         <div className="flex items-center justify-end gap-2 pt-1">
                             {isStale && (
                                 <span className="text-[11px] text-amber-700 flex items-center gap-1">
@@ -1049,7 +1137,7 @@ export function ReportPreviewDialog({
                                 ) : (
                                     <Play className="h-3 w-3 mr-1" />
                                 )}
-                                {isRunning ? 'Executing…' : isStale ? 'Refresh Preview' : 'Apply & Run'}
+                                {isRunning ? 'Executing…' : 'Apply & Run'}
                             </Button>
                         </div>
                     </div>
@@ -1184,7 +1272,7 @@ export function ReportPreviewDialog({
 
                 {/* Pagination & Export Bar */}
                 <div className="flex flex-wrap items-center justify-between gap-2 mt-2 pt-2 border-t">
-                    {!error && !exportError ? (
+                    {!error && !exportError && !isCriteriaDirty ? (
                         <div className="flex flex-col gap-1 text-xs text-neutral-500">
                             <div className="flex items-center gap-3">
                                 <span>

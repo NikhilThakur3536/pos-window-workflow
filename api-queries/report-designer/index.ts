@@ -44,6 +44,10 @@ export interface ReportPageMargins {
 export interface ReportPageConfig {
     size: 'A4' | 'Letter' | 'Legal' | string;
     orientation: 'portrait' | 'landscape';
+    /** Explicit custom paper width in mm. Takes precedence over `size`/`orientation`. */
+    width?: number;
+    /** Explicit custom paper height in mm. Takes precedence over `size`/`orientation`. */
+    height?: number;
     /** Preferred margin key in the current backend contract. */
     margin?: ReportPageMargins;
     /** Legacy alias still present on older revisions. */
