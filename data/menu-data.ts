@@ -143,8 +143,9 @@ export const getMenuData = (
     ];
     const isSynchronizationMenuPermission = () => isAnyMenuPermission(...SYNCHRONIZATION_SUBMENU_CODES);
 
-    // Report Designer is granted under both REPORTS (70510) and Utilities -> Report
-    // (11073). Accept either so the menu works with the current backend module tree.
+    // Report Designer may be granted under the legacy REPORTS code or under Utilities ->
+    // Report. Accept either for permission checks; the menu item itself only lives under
+    // Utilities -> Report.
     const REPORT_DESIGNER_CODES: string[] = [
         SYSTEM_MODULES.REPORTS.REPORT_DESIGNER.code,
         SYSTEM_MODULES.UTILITIES.REPORT.REPORT_DESIGNER.code,
@@ -269,7 +270,6 @@ export const getMenuData = (
                           ? [{ id: 'point-of-sale', label: 'Point of Sale' }]
                           : []),
                       ...(isOperationsMenuPermission() ? [{ id: 'operations', label: 'Operations' }] : []),
-                      ...(isReportDesignerPermission() ? [{ id: 'reports', label: 'Reports' }] : []),
                   ]
                 : [
                       ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.code)
@@ -286,7 +286,6 @@ export const getMenuData = (
                           ? [{ id: 'point-of-sale', label: 'Point of Sale' }]
                           : []),
                       ...(isOperationsMenuPermission() ? [{ id: 'operations', label: 'Operations' }] : []),
-                      ...(isReportDesignerPermission() ? [{ id: 'reports', label: 'Reports' }] : []),
                       //   { id: 'support', label: 'Support', href: '/' },
                       //   { id: 'windows', label: 'Windows', href: '/' },
                       //   { id: 'help', label: 'Help' },
@@ -1313,10 +1312,12 @@ export const getMenuData = (
                                   {
                                       label: 'X-Report',
                                       href: '/utilities/reports/x-report',
+                                      icon: BarChart,
                                   },
                                   {
                                       label: 'Pos-Report',
                                       href: '/utilities/reports/pos-report',
+                                      icon: Receipt,
                                   },
                                   ...reportDesignerMenuItem,
                               ],
@@ -1582,17 +1583,6 @@ export const getMenuData = (
                                 ]
                               : []),
                       ],
-                      ...(isReportDesignerPermission()
-                          ? {
-                                'reports': [
-                                    {
-                                        label: 'Report Designer',
-                                        href: '/report-designer',
-                                        icon: FileBarChart,
-                                    },
-                                ],
-                            }
-                          : {}),
                   }
                 : {
                       'processing': [
@@ -2718,10 +2708,12 @@ export const getMenuData = (
                                                       {
                                                           label: 'X-Report',
                                                           href: '/utilities/reports/x-report',
+                                                          icon: BarChart,
                                                       },
                                                       {
                                                           label: 'Pos-Report',
                                                           href: '/utilities/reports/pos-report',
+                                                          icon: Receipt,
                                                       },
                                                       ...reportDesignerMenuItem,
                                                   ],
@@ -3108,17 +3100,6 @@ export const getMenuData = (
                                 ]
                               : []),
                       ],
-                      ...(isReportDesignerPermission()
-                          ? {
-                                'reports': [
-                                    {
-                                        label: 'Report Designer',
-                                        href: '/report-designer',
-                                        icon: FileBarChart,
-                                    },
-                                ],
-                            }
-                          : {}),
                       //   'support': [{ label: 'Help Center', href: '/', icon: LifeBuoy }],
                       //   'windows': [{ label: 'Open Window', href: '/', icon: MonitorDot }],
                       //   'help': [
