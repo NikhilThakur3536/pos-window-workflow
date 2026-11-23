@@ -130,6 +130,12 @@ const ImageManager = ({
                     toast.error(`No image was returned for ${file.name}.`);
                     continue;
                 }
+                if (!isManaged && uploaded.some((img) => !img.imageUrl)) {
+                    // The create payload needs a URL for every attached image. Do not queue
+                    // an image that would silently serialize without `imageUrl`.
+                    toast.error(`Upload response did not include an image URL for ${file.name}.`);
+                    continue;
+                }
                 if (isManaged) {
                     await refreshList();
                 } else {

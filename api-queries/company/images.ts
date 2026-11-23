@@ -62,13 +62,28 @@ export interface ImagesResponse {
 
 const asString = (v: unknown): string | undefined => (v === undefined || v === null ? undefined : String(v));
 const asNumber = (v: unknown): number | undefined => (v === undefined || v === null ? undefined : Number(v));
+const asUrl = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v : undefined);
+
+const firstUrl = (...values: unknown[]): string | undefined => values.map(asUrl).find(Boolean);
 
 const pickImage = (raw: Record<string, unknown>): ScopedImage | null => {
     if (!raw || typeof raw !== 'object') return null;
     return {
         id: asString(raw.id) ?? asString(raw.imageId) ?? asString(raw.productImageId),
         imageKey: asString(raw.imageKey) ?? asString(raw.key),
-        imageUrl: asString(raw.imageUrl) ?? asString(raw.url) ?? asString(raw.previewUrl),
+        // Upload endpoints have returned the URL under several names across versions.
+        // Normalize them here so productImages[] always carries an imageUrl when one is available.
+        imageUrl: firstUrl(
+            raw.imageUrl,
+            raw.url,
+            raw.previewUrl,
+            raw.fileUrl,
+            raw.publicUrl,
+            raw.imagePath,
+            raw.path,
+            raw.location,
+            raw.uri,
+        ),
         fileName: asString(raw.fileName) ?? asString(raw.name),
         mimeType: asString(raw.mimeType) ?? asString(raw.contentType),
         fileSize: asNumber(raw.fileSize) ?? asNumber(raw.size),

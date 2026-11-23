@@ -25,7 +25,7 @@ export const createStockBaseSchema = z.object({
     generalCode: z.string().optional(),
     stockType: z.string().optional(),
     categoryId: z.string().min(1, 'Category is Required'),
-    subCategoryId: z.string().min(1, 'Sub Category is Required'),
+    subCategoryId: z.string().optional(),
     genericType: z.string().optional(),
     brand: z.string().optional(),
     model: z.string().optional(),

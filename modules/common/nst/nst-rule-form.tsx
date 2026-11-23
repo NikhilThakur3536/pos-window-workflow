@@ -268,8 +268,16 @@ const NSTRuleForm = ({ open, onClose, editData }: NSTRuleFormProps) => {
 
         const toOptionalNumber = (value: number | string | undefined) =>
             value === undefined || value === '' ? undefined : Number(value);
+        // Send all three flags explicitly, including false. Relying on a spread or a
+        // backend default lets an unticked switch be treated as "not supplied".
+        const ruleFlags = {
+            allowSale: values.allowSale !== false,
+            allowPromotionStacking: values.allowPromotionStacking === true,
+            requireApproval: values.requireApproval === true,
+        };
         const payload = cleanDataPayload({
             ...values,
+            ...ruleFlags,
             nearExpiryFromDays: Number(values.nearExpiryFromDays),
             nearExpiryToDays: Number(values.nearExpiryToDays),
             discountValue: toOptionalNumber(values.discountValue),
@@ -281,12 +289,18 @@ const NSTRuleForm = ({ open, onClose, editData }: NSTRuleFormProps) => {
         // A brand new rule has to be live to match candidates, so creation is always ACTIVE.
         const createPayload: DispositionRuleCreateSchema = {
             ...(payload as DispositionRuleCreateSchema),
+            ...ruleFlags,
             status: 'ACTIVE',
         };
 
         if (isEditing && editData) {
             return updateRule.mutate(
-                { ...(payload as Partial<DispositionRuleUpdateSchema>), id: editData.id, status: editData.status },
+                {
+                    ...(payload as Partial<DispositionRuleUpdateSchema>),
+                    ...ruleFlags,
+                    id: editData.id,
+                    status: editData.status,
+                },
                 {
                     onSuccess: (data) => {
                         if (data?.success) {

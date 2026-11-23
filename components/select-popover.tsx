@@ -3,7 +3,7 @@ import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 import { ChevronDown, Loader2, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type UIEvent } from 'react';
 
 interface Option {
     value: string;
@@ -15,6 +15,8 @@ interface SelectPopoverProps {
     onlyTitle?: string;
     options: Option[];
     selectedValue?: string | null;
+    /** Keeps a selected label visible when the paged option list no longer contains it. */
+    selectedLabel?: string;
     onSelect: (value: any | null) => void;
     wrapperClass?: string;
     selectClass?: string;
@@ -31,6 +33,7 @@ export default function SelectPopover({
     onlyTitle,
     options,
     selectedValue,
+    selectedLabel,
     onSelect,
     wrapperClass,
     selectClass,
@@ -52,6 +55,7 @@ export default function SelectPopover({
 
     const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const prevSearch = useRef<string>('');
+    const loadMoreLock = useRef(false);
 
     useEffect(() => {
         if (!onSearch) return;
@@ -65,6 +69,26 @@ export default function SelectPopover({
             if (searchTimer.current) clearTimeout(searchTimer.current);
         };
     }, [searchQuery, onSearch]);
+
+    // Reset the one-shot guard whenever the page/search result changes so a single
+    // scroll event cannot fire duplicate "load more" requests.
+    useEffect(() => {
+        loadMoreLock.current = false;
+    }, [options.length, hasMore, isSearching]);
+
+    const requestLoadMore = () => {
+        if (!hasMore || !onLoadMore || isSearching || loadMoreLock.current) return;
+        loadMoreLock.current = true;
+        onLoadMore();
+    };
+
+    const handleListScroll = (event: UIEvent<HTMLDivElement>) => {
+        event.stopPropagation();
+        const list = event.currentTarget;
+        if (list.scrollTop + list.clientHeight >= list.scrollHeight - 24) {
+            requestLoadMore();
+        }
+    };
 
     const handleClear = () => {
         if (!disabled) onSelect('');
@@ -82,7 +106,7 @@ export default function SelectPopover({
                         <div
                             className={`${selectedOption ? '' : 'text-gray-600'} flex items-center gap-2 overflow-hidden font-normal`}
                         >
-                            {selectedOption ? selectedOption.label : onlyTitle || `Select ${title}`}
+                            {selectedOption?.label || selectedLabel || onlyTitle || `Select ${title}`}
                         </div>
                         <ChevronDown className={`${!mandatoryField && selectedValue ? 'mr-2' : ''} h-4 w-4`} />
                     </Button>
@@ -95,7 +119,7 @@ export default function SelectPopover({
                                 placeholder={`Search ${title || ''}`}
                                 onValueChange={(value) => setSearchQuery(value)}
                             />
-                            <CommandList>
+                            <CommandList onScroll={handleListScroll}>
                                 {filteredOptions.length === 0 && !isSearching ? (
                                     <CommandEmpty>No results found.</CommandEmpty>
                                 ) : (
@@ -123,7 +147,7 @@ export default function SelectPopover({
                                         {filteredOptions.length > 0 && hasMore && onLoadMore && (
                                             <button
                                                 type="button"
-                                                onClick={onLoadMore}
+                                                onClick={requestLoadMore}
                                                 disabled={isSearching}
                                                 className="flex w-full items-center justify-center gap-2 border-t px-2 py-2 text-center text-xs font-medium text-blue-600 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
                                             >

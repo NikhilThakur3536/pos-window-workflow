@@ -190,8 +190,12 @@ function StockDetailsWrapper({
             }
         }
 
+        // Sub Category is optional. Omit a blank value instead of posting an empty id.
+        const stockPayload = { ...data } as Record<string, unknown>;
+        if (!stockPayload.subCategoryId) delete stockPayload.subCategoryId;
+
         if (isEditing) {
-            updateStock.mutate(data as UpdateStockDetailsSchema, {
+            updateStock.mutate(stockPayload as UpdateStockDetailsSchema, {
                 onSuccess: (res) => {
                     if (res.success) {
                         toast.success('Stock updated successfully');
@@ -205,9 +209,13 @@ function StockDetailsWrapper({
                 },
             });
         } else {
+            if (pendingProductImages.some((img) => !img.imageUrl)) {
+                toast.error('One or more images are missing a URL. Please retry the upload.');
+                return;
+            }
             const productImages = pendingProductImages.length
                 ? pendingProductImages.map((img, i) => ({
-                      imageUrl: img.imageUrl,
+                      imageUrl: img.imageUrl as string,
                       imageKey: img.imageKey,
                       fileName: img.fileName,
                       mimeType: img.mimeType,
@@ -215,14 +223,14 @@ function StockDetailsWrapper({
                       sortOrder: i,
                       isPrimary: i === 0,
                   }))
-                : null;
+                : undefined;
             createStock.mutate(
                 {
-                    ...(data as CreateStockDetailsSchema),
+                    ...stockPayload,
                     ...(productImages ? { productImages } : {}),
                 } as CreateStockDetailsSchema & {
                     productImages?: {
-                        imageUrl?: string;
+                        imageUrl: string;
                         imageKey?: string;
                         fileName?: string;
                         mimeType?: string;
@@ -434,9 +442,7 @@ function StockDetailsWrapper({
                                 name="subCategoryId"
                                 render={({ field }) => (
                                     <FormItem className="flex items-start gap-2">
-                                        <FormLabel className="w-28 gap-0 text-xs">
-                                            Sub Category <MandatoryField />
-                                        </FormLabel>
+                                        <FormLabel className="w-28 gap-0 text-xs">Sub Category</FormLabel>
                                         <div className="w-full">
                                             <FormControl>
                                                 <Select onValueChange={field.onChange} value={field.value}>

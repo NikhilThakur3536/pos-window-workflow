@@ -198,10 +198,11 @@ export const companyStockDetailsList = async (
     }
 };
 
-export const useCompanyStockDetailsList = (params: StockDetailsQuery) => {
+export const useCompanyStockDetailsList = (params: StockDetailsQuery, enabled = true) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.stocks), params],
         queryFn: async () => await companyStockDetailsList(params),
+        enabled,
     });
 };
 

@@ -131,20 +131,28 @@ export const dispositionRuleBaseSchema = z.object({
     scopes: z.array(scopeSchema).default([]),
 });
 
-export const dispositionRuleCreateSchema = dispositionRuleBaseSchema.superRefine((val, ctx) => {
-    // A discount can never exceed the configured maximum for that rule. Only meaningful
-    // for percentage discounts; a fixed-amount/price rule has no comparable percentage.
-    if (
-        val.discountType === 'PERCENTAGE' &&
-        val.discountValue != null &&
-        val.maximumDiscountPercentage != null &&
-        val.discountValue > val.maximumDiscountPercentage
-    ) {
-        const message = 'Discount value cannot be greater than the maximum discount';
-        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['discountValue'], message });
-        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['maximumDiscountPercentage'], message });
-    }
-});
+// Create always sends explicit flag values. Making them required here prevents a
+// missing/false flag from being silently dropped or defaulted by the backend.
+export const dispositionRuleCreateSchema = dispositionRuleBaseSchema
+    .extend({
+        allowSale: z.boolean(),
+        allowPromotionStacking: z.boolean(),
+        requireApproval: z.boolean(),
+    })
+    .superRefine((val, ctx) => {
+        // A discount can never exceed the configured maximum for that rule. Only meaningful
+        // for percentage discounts; a fixed-amount/price rule has no comparable percentage.
+        if (
+            val.discountType === 'PERCENTAGE' &&
+            val.discountValue != null &&
+            val.maximumDiscountPercentage != null &&
+            val.discountValue > val.maximumDiscountPercentage
+        ) {
+            const message = 'Discount value cannot be greater than the maximum discount';
+            ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['discountValue'], message });
+            ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['maximumDiscountPercentage'], message });
+        }
+    });
 
 export type DispositionRuleCreateSchema = z.infer<typeof dispositionRuleCreateSchema>;
 

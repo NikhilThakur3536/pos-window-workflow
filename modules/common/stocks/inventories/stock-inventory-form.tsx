@@ -29,7 +29,7 @@ import { StockDetails, useCompanyStockDetailsList } from '@/api-queries/company/
 import SelectPopover from '@/components/select-popover';
 import { Separator } from '@/components/ui/separator';
 import { PageLoader } from '@/components/custom-components/PageLoader';
-import { useEffect } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 interface StockInventoryFormProps {
     open: boolean;
@@ -39,6 +39,8 @@ interface StockInventoryFormProps {
     tab?: 'store' | 'warehouse';
     presetDebtorId?: string;
 }
+
+const PRODUCT_PAGE_SIZE = 10;
 
 const StockInventoryForm = ({
     open,
@@ -64,7 +66,74 @@ const StockInventoryForm = ({
     const domainId = useAuthUser((state) => state?.user?.domainId);
     const debtors = useDebtorList({companyDebtorType: 'COMPANY_OWNED'})?.data?.data?.rows;
 
-    const stockDetails = companyStockDetailId ? [] : useCompanyStockDetailsList({})?.data?.data?.rows;
+    // The product picker is only shown on the global inventory screen. Load it in
+    // small pages so the dropdown stays usable even with a large product catalogue.
+    const [productSearch, setProductSearch] = useState('');
+    const [productOffset, setProductOffset] = useState(0);
+    const [productRows, setProductRows] = useState<StockDetails[]>([]);
+    const [selectedProductLabel, setSelectedProductLabel] = useState(() => {
+        const product = editData?.CompanyStockDetail;
+        return product ? `${product.description} (${product.itemCode})` : '';
+    });
+
+    const productListQuery = useCompanyStockDetailsList(
+        {
+            limit: PRODUCT_PAGE_SIZE,
+            offset: productOffset,
+            ...(productSearch ? { search: productSearch } : {}),
+        },
+        open && !companyStockDetailId,
+    );
+    const productResponse = productListQuery.data?.data;
+    const productPage = useMemo(() => productResponse?.rows ?? [], [productResponse]);
+    const productCount = productResponse?.count ?? 0;
+    const isFetchingProducts = productListQuery.isFetching;
+
+    useEffect(() => {
+        if (open) return;
+        setProductSearch('');
+        setProductOffset(0);
+        setProductRows([]);
+        setSelectedProductLabel('');
+    }, [open]);
+
+    useEffect(() => {
+        if (!productListQuery.isSuccess) return;
+        setProductRows((current) => {
+            if (productOffset === 0) return productPage;
+            const merged = [...current];
+            const seen = new Set(merged.map((row) => row.id));
+            for (const row of productPage) {
+                if (seen.has(row.id)) continue;
+                merged.push(row);
+                seen.add(row.id);
+            }
+            return merged;
+        });
+    }, [productListQuery.isSuccess, productOffset, productPage]);
+
+    const productOptions = useMemo(
+        () =>
+            productRows.map((data: StockDetails) => ({
+                label: `${data.description} (${data.itemCode})`,
+                value: data.id,
+            })),
+        [productRows],
+    );
+
+    const hasMoreProducts =
+        productCount > 0 ? productRows.length < productCount : productPage.length === PRODUCT_PAGE_SIZE;
+
+    const handleProductSearch = useCallback((search: string) => {
+        setProductSearch(search);
+        setProductOffset(0);
+        setProductRows([]);
+    }, []);
+
+    const handleProductLoadMore = useCallback(() => {
+        if (isFetchingProducts || !hasMoreProducts) return;
+        setProductOffset((current) => current + PRODUCT_PAGE_SIZE);
+    }, [hasMoreProducts, isFetchingProducts]);
 
     const isEditing = !!editData;
     const showPhysicalCount = isEditing && !isStoreUser;
@@ -168,7 +237,7 @@ const StockInventoryForm = ({
                         >
                             <div className="max-h-[70vh] space-y-2 overflow-auto">
                                 <div className="grid grid-cols-3 items-start gap-3">
-                                    {!companyStockDetailId && stockDetails ? (
+                                    {!companyStockDetailId ? (
                                         <FormField
                                             control={control}
                                             name="companyStockDetailId"
@@ -180,13 +249,24 @@ const StockInventoryForm = ({
 
                                                     <FormControl>
                                                         <SelectPopover
-                                                            options={stockDetails.map((data: StockDetails) => ({
-                                                                label: `${data.description} (${data.itemCode})`,
-                                                                value: data.id,
-                                                            }))}
+                                                            options={productOptions}
                                                             title="product"
                                                             selectedValue={field.value}
-                                                            onSelect={field.onChange}
+                                                            selectedLabel={
+                                                                field.value ? selectedProductLabel : undefined
+                                                            }
+                                                            onSelect={(value) => {
+                                                                field.onChange(value);
+                                                                setSelectedProductLabel(
+                                                                    productOptions.find(
+                                                                        (option) => option.value === value,
+                                                                    )?.label || '',
+                                                                );
+                                                            }}
+                                                            onSearch={handleProductSearch}
+                                                            isSearching={isFetchingProducts}
+                                                            hasMore={hasMoreProducts}
+                                                            onLoadMore={handleProductLoadMore}
                                                             selectClass="h-7 text-xs"
                                                         />
                                                     </FormControl>
