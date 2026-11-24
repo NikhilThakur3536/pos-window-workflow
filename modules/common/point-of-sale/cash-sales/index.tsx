@@ -75,6 +75,7 @@ import {
     getLinePromotionDiscount,
     getLineManualDiscount,
     getLineTotalAfterDiscounts,
+    getLineTotalBeforeManualDiscount,
     getEvaluationSubtotal,
     getEvaluationTotalDiscount,
     getEvaluationPromotionDiscount,
@@ -785,6 +786,7 @@ export default function POSScreen() {
         freeQuantity: number;
         manualDiscount: number;
         discountPercentage: number;
+        // Payable line total after promotions and the cashier's manual discount.
         lineTotal: number;
     };
     const cartLineViews = useMemo(() => {
@@ -2042,7 +2044,8 @@ export default function POSScreen() {
             // Overlay the server-evaluated price onto each cart line (matched by lineKey) so
             // every downstream value — checkout line totals, totalPrice and the printed /
             // offline lines — uses the evaluated lineTotal, discount and unit price rather
-            // than the client-side estimate.
+            // than the client-side estimate. The create payload keeps evaluate's pre-manual
+            // `lineTotal` because the manual discount travels in its own fields.
             const evaluationLineByKey = new Map((promotionEvaluation?.lines ?? []).map((line) => [line.lineKey, line]));
             const effectiveCartItems = cartItems.map((item, index) => {
                 // A discounted-stock line keeps the cart's allocation price. Evaluate is sent
@@ -2063,11 +2066,12 @@ export default function POSScreen() {
                     lineKey,
                     companyStockPricingId: line.companyStockPricingId || item.companyStockPricingId,
                     unitPrice: getLineUnitPrice(line),
-                    // Subtotal stays gross (before promotion/discount); lineTotal is the
-                    // payable main total returned by evaluate.
+                    // Subtotal stays gross (before promotion/discount); lineTotal is
+                    // evaluate's post-promotion, pre-manual total posted with the manual
+                    // discount fields. Display uses `lineTotalAfterDiscounts` instead.
                     lineSubtotal: getLineSubtotal(line),
                     discount: getLinePromotionDiscount(line),
-                    lineTotal: getLineTotalAfterDiscounts(line),
+                    lineTotal: getLineTotalBeforeManualDiscount(line),
                     ...(isPromotionalPrice && typeof line.finalUnitPrice === 'number'
                         ? { promotionalPrice: line.finalUnitPrice }
                         : {}),

@@ -538,11 +538,12 @@ export type EvaluatePromotionLine = {
     // Gross line amount before any promotion or discount is applied (unitPrice * quantity).
     lineSubtotal: number;
     discountAmount: number;
-    // Main line total returned by evaluate: the amount actually payable for this line after
-    // promotions and the manual discount. This is authoritative — never re-subtract a
-    // discount from it on the client.
+    // Engine total after promotions but BEFORE the cashier's manual discount. The create
+    // payload posts this alongside the manual discount fields, so it must not be replaced by
+    // the post-manual display total.
     lineTotal: number;
-    // Legacy alias for `lineTotal`. Kept optional for older responses; `lineTotal` wins.
+    // Payable line total after promotions AND the cashier's manual discount. This is the
+    // authoritative value for display; prefer it over `lineTotal` when both are present.
     lineTotalAfterDiscounts?: number;
     // Newer engine naming. Promotions are reported separately from the cashier's manual
     // discount. Kept optional alongside the legacy `discountAmount` so older backends still
@@ -670,6 +671,8 @@ export type EvaluatePromotionData = {
     lines: EvaluatePromotionLine[];
     applications?: EvaluatePromotionApplication[];
     subtotal: number;
+    // Promotion discounts only. Manual line discounts are reported separately and must never
+    // be added into this confirmation total.
     totalDiscount: number;
     // Newer engine naming for the promotion + manual discount total. Read through
     // `getEvaluationTotalDiscount` so both shapes render identically.
@@ -746,10 +749,21 @@ export const getLinePromotionDiscount = (line: EvaluatePromotionLine) => {
     return Math.max(0, (asNumber(line.discountAmount) ?? 0) - getLineManualDiscount(line));
 };
 
-// `lineTotal` is the engine's main (payable) line total. `lineTotalAfterDiscounts` is only a
-// legacy alias, so a response that carries both is read from `lineTotal`.
+// `lineTotal` is the engine's total after promotions but before the cashier's manual
+// discount. It is the value the create payload posts beside `manualDiscountAmount`, so never
+// derive it from the post-manual display total.
+export const getLineTotalBeforeManualDiscount = (line: EvaluatePromotionLine) => {
+    const beforeManual = asNumber(line.lineTotal);
+    if (beforeManual !== undefined) return beforeManual;
+    // Older shapes that only carry the post-manual total do not need reconstruction: they
+    // also predate the split manual field, so the echoed manual amount is already included.
+    return asNumber(line.lineTotalAfterDiscounts) ?? 0;
+};
+
+// Display total. `lineTotalAfterDiscounts` includes the cashier's manual discount and wins
+// when present; `lineTotal` is only the fallback for older response shapes.
 export const getLineTotalAfterDiscounts = (line: EvaluatePromotionLine) =>
-    asNumber(line.lineTotal) ?? asNumber(line.lineTotalAfterDiscounts) ?? 0;
+    asNumber(line.lineTotalAfterDiscounts) ?? asNumber(line.lineTotal) ?? 0;
 
 export const getEvaluationSubtotal = (evaluation: EvaluatePromotionData) =>
     asNumber(evaluation.subtotal) ?? (evaluation.lines ?? []).reduce((sum, line) => sum + getLineSubtotal(line), 0);
@@ -761,6 +775,11 @@ export const getEvaluationTotalDiscount = (evaluation: EvaluatePromotionData) =>
 // must stay out of the promotion name/badge and out of the create payload's
 // `promotionDiscountAmount` — otherwise the backend subtracts the manual discount twice.
 export const getEvaluationPromotionDiscount = (evaluation: EvaluatePromotionData) => {
+    // The engine's confirmation object is the most direct promotion-only value: `totalDiscount`
+    // there excludes cashier manual discounts. Never substitute `totalDiscountAmount`, which
+    // is the combined promotion + manual amount.
+    const confirmed = asNumber(evaluation.clientPromotion?.totalDiscount);
+    if (confirmed !== undefined) return confirmed;
     const lineTotal = (evaluation.lines ?? []).reduce((sum, line) => sum + getLinePromotionDiscount(line), 0);
     const topLevel = asNumber(evaluation.promotionDiscountAmount);
     if (topLevel !== undefined && (topLevel > 0 || lineTotal === 0)) return topLevel;
@@ -802,8 +821,8 @@ export function getStockDispositionTotalCorrection<
     return items.reduce((sum, item, index) => {
         if (!item.stockDispositionId) return sum;
         const line = evaluatedLines.get(getLineKey(item, index));
-        if (!line || typeof line.lineTotal !== 'number') return sum;
-        return sum + ((item.lineTotal ?? 0) - line.lineTotal);
+        if (!line || asNumber(line.lineTotal) === undefined) return sum;
+        return sum + ((item.lineTotal ?? 0) - getLineTotalBeforeManualDiscount(line));
     }, 0);
 }
 
@@ -855,9 +874,10 @@ export function getEvaluatedRuleKeyForPromotion(
     return appliedKeys.length === 1 && appliedKeys[0].endsWith(`:${promotionId}`) ? appliedKeys[0] : undefined;
 }
 
-// Builds the confirmation object sent on create / update. The engine's own object is
-// preferred verbatim; otherwise the applied rule keys and the confirmation totals are
-// assembled from the evaluation. Returns undefined when there is nothing to confirm.
+// Builds the confirmation object sent on create / update. The engine's own object is copied
+// verbatim — its `totalDiscount` is promotion-only and must never be overwritten with the
+// combined `totalDiscountAmount`. Only when the engine omits the object are the applied rule
+// keys and promotion-only totals assembled from the evaluation.
 export function buildClientPromotion(
     evaluation: EvaluatePromotionData | null | undefined,
 ): EvaluatePromotionClientPromotion | undefined {
@@ -875,25 +895,13 @@ export function buildClientPromotion(
     );
 
     const explicit = evaluation.clientPromotion;
-    if (explicit && typeof explicit === 'object') {
-        // Keep the engine's confirmation object for any extra fields it carries, but the
-        // confirmation totals must be the evaluated totals of the basket the create endpoint
-        // will receive (including any free line), and the rule keys must use the `TYPE:uuid`
-        // form the create endpoint validates.
-        return {
-            ...explicit,
-            ...(appliedRuleKeys.length ? { appliedRuleKeys } : {}),
-            subtotal: evaluation.subtotal,
-            totalDiscount: getEvaluationTotalDiscount(evaluation),
-            total: evaluation.total,
-        };
-    }
+    if (explicit && typeof explicit === 'object') return { ...explicit };
 
     const clientPromotion: EvaluatePromotionClientPromotion = {
         appliedRuleKeys,
         appliedRules: applications,
         subtotal: evaluation.subtotal,
-        totalDiscount: getEvaluationTotalDiscount(evaluation),
+        totalDiscount: getEvaluationPromotionDiscount(evaluation),
         // The confirmation total is the engine's evaluated total (pre payment-level
         // discounts), NOT totalAfterDiscounts / basketTotal.
         total: evaluation.total,
