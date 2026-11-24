@@ -11,6 +11,9 @@ import {
     createBlankReportDefinition,
     getReportDataSourceFn,
     pickStarterField,
+    getReportApiErrorMessage,
+    notifyReportError,
+    notifyReportSuccess,
     type ReportDefinition,
     type ReportBand,
     type ReportElement,
@@ -155,6 +158,7 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
         data: templateResp,
         isLoading,
         isError,
+        error: templateError,
         refetch,
     } = useGetReportTemplate(reportId, 'DRAFT', !!reportId);
 
@@ -390,7 +394,7 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
 
         const validationError = validateDefinitionForSave(definition);
         if (validationError) {
-            toast.error(validationError);
+            notifyReportError(validationError);
             return false;
         }
 
@@ -411,16 +415,16 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
             loadedSignatureRef.current = null;
             clearDirty();
             toast.dismiss();
-            toast.success('Draft revision saved successfully.');
+            notifyReportSuccess('Draft revision saved successfully.');
             return true;
         } catch (error: any) {
             toast.dismiss();
             if (error?.response?.status === 409) {
                 setConflictModalOpen(true);
             } else if (error?.response?.status === 422) {
-                toast.error(error?.response?.data?.message || 'Invalid layout or oversized template definition.');
+                notifyReportError(error, 'Invalid layout or oversized template definition.');
             } else {
-                toast.error(error?.response?.data?.message || error.message || 'Failed to save template.');
+                notifyReportError(error, 'Failed to save template.');
             }
             // Keep the canvas exactly as it is on failure.
             return false;
@@ -431,7 +435,7 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
     const handlePublishDirect = async () => {
         if (!lastLoadedVersionId) {
             toast.dismiss();
-            toast.error('Save a draft revision before publishing this report.');
+            notifyReportError('Save a draft revision before publishing this report.');
             return;
         }
         try {
@@ -441,23 +445,24 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
                 expectedCurrentVersionId: lastLoadedVersionId,
             });
             toast.dismiss();
-            toast.success(`Published revision v${templateData?.currentVersion?.version ?? 1} successfully.`);
+            notifyReportSuccess(`Published revision v${templateData?.currentVersion?.version ?? 1} successfully.`);
             setPublishConfirmOpen(false);
             refetch();
         } catch (error: any) {
             const status = error?.response?.status;
-            const serverMessage = error?.response?.data?.message || error?.response?.data?.error;
             toast.dismiss();
             if (status === 409) {
                 setConflictModalOpen(true);
-            } else if (status === 403) {
-                toast.error(serverMessage || 'You do not have permission to publish this report.');
-            } else if (status === 422) {
-                toast.error(serverMessage || 'This revision cannot be published (invalid layout or limits exceeded).');
-            } else if (status === 400) {
-                toast.error(serverMessage || 'The revision is not valid and cannot be published.');
             } else {
-                toast.error(serverMessage || error.message || 'Failed to publish.');
+                const fallback =
+                    status === 403
+                        ? 'You do not have permission to publish this report.'
+                        : status === 422
+                          ? 'This revision cannot be published (invalid layout or limits exceeded).'
+                          : status === 400
+                            ? 'The revision is not valid and cannot be published.'
+                            : 'Failed to publish.';
+                notifyReportError(error, fallback);
             }
         }
     };
@@ -474,7 +479,7 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
             });
             const label = format === 'xlsx' ? 'Excel' : format.toUpperCase();
             toast.dismiss();
-            toast.success(`Exported ${label} successfully`);
+            notifyReportSuccess(`Exported ${label} successfully`);
         } catch {
             // Handled inside downloadDesignerExport
         } finally {
@@ -651,7 +656,7 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
 
     const handleDeleteBand = (bandId: string) => {
         if (!definition || definition.bands.length <= 1) {
-            toast.error('The report must have at least one band.');
+            notifyReportError('The report must have at least one band.');
             return;
         }
         updateDefinitionWithHistory((prev) => ({
@@ -718,7 +723,12 @@ export default function ReportDesignerPage({ reportId }: ReportDesignerPageProps
                 <AlertCircle className="h-10 w-10 text-rose-500 mb-2" />
                 <h2 className="text-lg font-bold text-neutral-800">Failed to load report</h2>
                 <p className="text-sm text-neutral-500 mt-1 max-w-sm">
-                    This report could not be found or you do not have permission to access it.
+                    {templateError
+                        ? getReportApiErrorMessage(
+                              templateError,
+                              'This report could not be found or you do not have permission to access it.',
+                          )
+                        : 'This report could not be found or you do not have permission to access it.'}
                 </p>
                 <div className="flex items-center gap-2 mt-4">
                     <Button variant="outline" onClick={() => router.push('/report-designer')}>

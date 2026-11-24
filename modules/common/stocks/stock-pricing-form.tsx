@@ -1,3 +1,4 @@
+import { queryKeys } from '@/api-queries';
 import { useCompanyStockPricingLevelList } from '@/api-queries/company/stock-level';
 import {
     CompanyStockPricing,
@@ -7,6 +8,7 @@ import {
 } from '@/api-queries/company/stock-pricing';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
 import moment from 'moment-timezone';
+import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Form, FormControl, FormField, FormItem, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
@@ -17,8 +19,9 @@ import PricingTypeCombobox from '../company/pricing/pricing-type-combobox';
 import { createStockPricingSchema, CreateStockPricingSchema } from '@/schema/company/stock-details';
 import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { Badge } from '@/components/ui/badge';
-import { Save, Loader2 } from 'lucide-react';
+import { Save, Loader2, Clock } from 'lucide-react';
 import { Fragment, HTMLInputTypeAttribute, ReactNode, useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { useCompanyStockPricingTypeList, CompanyStockPricingType } from '@/api-queries/company/stock-pricing-type';
@@ -42,6 +45,8 @@ import {
     RULE_SOURCE_LABELS,
     useValidatePricingPolicy,
 } from '@/api-queries/pricing-policy/cost-consistency';
+import SchedulePricingDialog from '../scheduled-pricing/schedule-pricing-dialog';
+import StockPricingSchedules from '../scheduled-pricing/stock-pricing-schedules';
 
 const EMPTY_ROW = {
     companyStockPricingTypeId: '',
@@ -82,6 +87,17 @@ interface RowPolicyCheck {
     error?: string;
 }
 
+interface ScheduleTarget {
+    pricingId: string;
+    priceExclusive?: number | null;
+    priceInclusive?: number | null;
+    typeName?: string;
+}
+
+function optionalNumber(value: unknown): number | undefined {
+    return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
 function StockPricingWrapper({
     initialData,
     stockId,
@@ -97,6 +113,8 @@ function StockPricingWrapper({
 }) {
     const isAdmin = useAuthUser((state) => state.user?.companyUserGroups?.[0]?.group?.name)?.toLowerCase() === 'admin';
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
+    const queryClient = useQueryClient();
+    const [scheduleTarget, setScheduleTarget] = useState<ScheduleTarget | null>(null);
 
     const authUserType = useAuthUser((state) => state.user?.userType);
 
@@ -130,6 +148,17 @@ function StockPricingWrapper({
     const pricingTypesList = pricingTypesQuery.data?.data?.rows?.filter((data) =>
         authUserType === 'COMPANY-DEBTOR-USER' ? data.code === 'P1' : true,
     );
+    // Scheduling needs the saved pricing row id, not the stock item or pricing-type id.
+    const savedPricingRows = initialData?.pricingTypes ?? [];
+    const savedPricingRowIdByType = new Map(
+        savedPricingRows
+            .filter((row) => row.id && row.companyStockPricingTypeId)
+            .map((row) => [row.companyStockPricingTypeId as string, row.id as string]),
+    );
+    const refreshPricingData = () => {
+        void queryClient.invalidateQueries({ queryKey: [queryKeys.COMPANY.STOCK_PRICING, stockId] });
+        void queryClient.refetchQueries({ queryKey: [queryKeys.COMPANY.STOCK_PRICING, stockId] });
+    };
     const masterDataLoading =
         variantGroupsQuery.isLoading || costLevelsQuery.isLoading || pricingTypesQuery.isLoading;
     const masterDataError = [
@@ -399,6 +428,9 @@ function StockPricingWrapper({
             return;
         }
 
+        // Future Cost is only a projected-cost input. It never becomes isFuturePrice,
+        // and changing it never calls the scheduling endpoint. The corrected backend
+        // stores normal saves with isFuturePrice: false and current effective/applied dates.
         const payload: any = {
             ...data,
             ...(initialData?.id ? { id: initialData.id } : {}),
@@ -438,6 +470,7 @@ function StockPricingWrapper({
                 if (res?.success) {
                     toast.success(`Stock pricing ${stockId ? 'updated' : 'created'} successfully`);
                     setRowChecks({});
+                    refreshPricingData();
                     form.reset();
                     onClose();
                     return;
@@ -531,11 +564,17 @@ function StockPricingWrapper({
                                             {col.label}
                                         </th>
                                     ))}
+                                    <th className="border p-2 font-medium text-gray-700">Schedule</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {pricingTypes.fields.map((field, idx) => {
                                     const check = rowChecks[idx];
+                                    const pricingTypeId = formValues.pricingTypes?.[idx]?.companyStockPricingTypeId;
+                                    const savedPricingRowId = pricingTypeId
+                                        ? savedPricingRowIdByType.get(pricingTypeId)
+                                        : undefined;
+                                    const currentRow = formValues.pricingTypes?.[idx];
                                     return (
                                         <Fragment key={field.id}>
                                             <tr className="even:bg-gray-50">
@@ -596,11 +635,39 @@ function StockPricingWrapper({
                                                 />
                                             </td>
                                         ))}
+                                            <td className="border p-2 text-center">
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    className="h-7 px-2 text-xs"
+                                                    disabled={!savedPricingRowId}
+                                                    title={
+                                                        savedPricingRowId
+                                                            ? 'Schedule a future selling price for this saved pricing row'
+                                                            : 'Save this pricing row before scheduling a future price'
+                                                    }
+                                                    onClick={() =>
+                                                        savedPricingRowId &&
+                                                        setScheduleTarget({
+                                                            pricingId: savedPricingRowId,
+                                                            priceExclusive: optionalNumber(currentRow?.priceExclusive),
+                                                            priceInclusive: optionalNumber(currentRow?.priceInclusive),
+                                                            typeName: pricingTypesList?.find(
+                                                                (type) => type.id === pricingTypeId,
+                                                            )?.name,
+                                                        })
+                                                    }
+                                                >
+                                                    <Clock className="mr-1 h-3 w-3" />
+                                                    Schedule Price
+                                                </Button>
+                                            </td>
                                             </tr>
                                             {check ? (
                                                 <tr>
                                                     <td
-                                                        colSpan={2 + FIELD_KEYS.length}
+                                                        colSpan={3 + FIELD_KEYS.length}
                                                         className="border bg-slate-50 p-2"
                                                     >
                                                         {check.loading ? (
@@ -756,6 +823,13 @@ function StockPricingWrapper({
                             </tbody>
                         </table>
                     </div>
+
+                    <StockPricingSchedules
+                        stockId={stockId}
+                        pricingRows={savedPricingRows}
+                        onRefreshPricing={refreshPricingData}
+                    />
+
                     {reasonRequired && (
                         <div className="mt-3">
                             <Label className="text-xs">
@@ -1037,6 +1111,18 @@ function StockPricingWrapper({
                         </div>
                     )}
                 </form>
+
+                {scheduleTarget && (
+                    <SchedulePricingDialog
+                        open
+                        onClose={() => setScheduleTarget(null)}
+                        initialStockId={stockId}
+                        initialPricingId={scheduleTarget.pricingId}
+                        initialPriceExclusive={scheduleTarget.priceExclusive}
+                        initialPriceInclusive={scheduleTarget.priceInclusive}
+                        taxRate={taxRate}
+                    />
+                )}
 
                 <ApprovalDialog
                     open={approvalCtl.openApproval}

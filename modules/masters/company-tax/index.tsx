@@ -20,6 +20,7 @@ import useTableFilters from '@/components/list-only-table/use-table-filters';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { Input } from '@/components/ui/input';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
+import { getBackendErrorMessage } from '@/utils/helpers';
 
 const CompanyTaxRateList = () => {
   const userGroupPermissions = useUsersPermissions();
@@ -82,29 +83,39 @@ const CompanyTaxRateList = () => {
     {
       id: 'actions',
       header: () => <div className="text-center">Actions</div>,
-      cell: ({ row }) => (
-        <div className="flex items-center justify-center gap-1">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => onEditData(row.original)}
-            className="h-8 w-8 p-0"
-          >
-            <Edit className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              setSelectedItem(row.original);
-              setIsDeleteOpen(true);
-            }}
-            className="h-8 w-8 p-0 text-red-600 hover:bg-red-50 hover:text-red-700"
-          >
-            <Trash2 className="h-4 w-4" />
-          </Button>
-        </div>
-      ),
+      cell: ({ row }) => {
+        const isDefault = row.original.default;
+        return (
+          <div className="flex items-center justify-center gap-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => onEditData(row.original)}
+              className="h-8 w-8 p-0"
+            >
+              <Edit className="h-4 w-4" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setSelectedItem(row.original);
+                setIsDeleteOpen(true);
+              }}
+              disabled={isDefault}
+              title={isDefault ? 'Set another rate as default first' : undefined}
+              className="h-8 w-8 p-0 text-red-600 hover:bg-red-50 hover:text-red-700 disabled:opacity-40"
+            >
+              <Trash2 className="h-4 w-4" />
+            </Button>
+            {isDefault && (
+              <span className="whitespace-nowrap text-[10px] text-muted-foreground">
+                Set another rate as default first
+              </span>
+            )}
+          </div>
+        );
+      },
     },
   ];
 
@@ -143,7 +154,7 @@ const CompanyTaxRateList = () => {
           toast.success('Tax Rate deleted successfully');
         },
         onError: (error: any) => {
-          toast.error(error?.response?.data?.message || 'Internal Server Error!');
+          toast.error(getBackendErrorMessage(error, 'Internal Server Error!'));
         },
       });
     }

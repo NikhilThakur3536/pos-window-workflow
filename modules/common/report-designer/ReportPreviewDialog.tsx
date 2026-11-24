@@ -35,6 +35,9 @@ import {
     type ReportExecutionResult,
     type ReportPreviewColumn,
     type ExportFormat,
+    getReportApiErrorMessage,
+    notifyReportError,
+    notifyReportSuccess,
 } from '@/api-queries/report-designer';
 import { toast } from 'sonner';
 import {
@@ -52,6 +55,7 @@ import {
     RefreshCw,
 } from 'lucide-react';
 import { mmToPx, getRenderedPageGeometry } from './report-designer';
+import { useAuthUser } from '@/stores/auth-user.store';
 
 export type PreviewDialogMode = 'DESIGNER_PREVIEW' | 'DRAFT_PREVIEW' | 'PUBLISHED_RUN';
 
@@ -68,6 +72,13 @@ interface ReportPreviewDialogProps {
 }
 
 type SimpleFieldType = 'string' | 'number' | 'boolean' | 'date';
+
+interface LastRunCriteria {
+    /** Only designer previews can change the design while the dialog is open. */
+    definition: string | null;
+    filters: Record<string, any>;
+    parameters: Record<string, any>;
+}
 
 /** Reduces a backend field type to the input control we should render. */
 function normalizeFieldType(type?: string): SimpleFieldType {
@@ -223,6 +234,46 @@ function parseListValue(raw: string, fieldType: SimpleFieldType): any[] {
         .map((s) => s.trim())
         .filter((s) => s !== '')
         .map((s) => (fieldType === 'number' ? Number(s) : s));
+}
+
+/**
+ * Runtime criteria are compared exactly the way the API interprets them: text is trimmed,
+ * and `''`, `null`, `undefined` and `[]` all mean "cleared". Falsy values that carry data
+ * (`0`, `false`) are preserved.
+ */
+function normalizeCriteriaValue(value: any): any {
+    if (value === null || value === undefined) return '';
+    if (Array.isArray(value)) {
+        const items = value.map(normalizeCriteriaValue).filter((item) => item !== '');
+        // An empty list is just another cleared value, so it compares equal to null / ''.
+        return items.length > 0 ? items : '';
+    }
+    if (typeof value === 'string') return value.trim();
+    return value;
+}
+
+function normalizeCriteriaMap(
+    values: Record<string, any> | undefined,
+    declarations: Array<{ id: string; defaultValue?: any; value?: any }> | undefined,
+): Record<string, any> {
+    const normalized: Record<string, any> = {};
+    for (const declaration of declarations ?? []) {
+        // Parameters use `defaultValue`; saved filters use `value`. An absent runtime
+        // override means "use the saved value" for both.
+        const savedValue =
+            declaration.defaultValue !== undefined ? declaration.defaultValue : (declaration as any).value;
+        const raw = values && declaration.id in values ? values[declaration.id] : savedValue;
+        normalized[declaration.id] = normalizeCriteriaValue(raw);
+    }
+    return normalized;
+}
+
+function criteriaMapsEqual(a: Record<string, any>, b: Record<string, any>): boolean {
+    const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+    for (const key of keys) {
+        if (JSON.stringify(a[key]) !== JSON.stringify(b[key])) return false;
+    }
+    return true;
 }
 
 /** Resolves the printable image source from a rendered element, including its data URL. */
@@ -429,7 +480,7 @@ function PrintPreviewPane({ result }: { result: ReportExecutionResult | null }) 
     const printableHeightPx = Math.max(0, pageHeightPx - marginPx.top - marginPx.bottom);
 
     return (
-        <div className="h-full overflow-auto bg-neutral-200/90 py-6">
+        <div className="min-h-[260px] overflow-auto bg-neutral-200/90 py-6">
             {/* w-max + mx-auto keeps narrow viewports scrollable instead of centering the page off-screen. */}
             <div className="mx-auto flex w-max min-w-full flex-col items-center gap-6 px-4">
                 {pages.map((page, pageIdx) => {
@@ -580,6 +631,16 @@ export function ReportPreviewDialog({
     const draftPreviewMutation = usePreviewReportTemplate();
     const publishedRunMutation = useRunReportTemplate();
 
+    // A dedicated toast id keeps run errors scoped to this dialog: dismissing one never
+    // removes unrelated app notifications, and unmount/close can clear it deterministically.
+    const runToastId = React.useRef(`report-run-${Math.random().toString(36).slice(2)}`);
+    const runGenerationRef = React.useRef(0);
+    const dismissRunToast = React.useCallback(() => {
+        toast.dismiss(runToastId.current);
+    }, []);
+    const activeCompanyId = useAuthUser((state) => state.company?.id);
+    const activeUserId = useAuthUser((state) => state.user?.id);
+
     // Published/draft runs have no local definition. Load the schema separately so the
     // runtime controls never depend on a successful execution response existing.
     const templateSchemaQuery = useGetReportTemplate(
@@ -610,9 +671,10 @@ export function ReportPreviewDialog({
     const [error, setError] = React.useState<string | null>(null);
     const [exportError, setExportError] = React.useState<string | null>(null);
     const [isExporting, setIsExporting] = React.useState(false);
-    // Signature of the definition that produced the current result, so edits can be
-    // flagged as stale instead of being presented as the current preview.
-    const [previewSignature, setPreviewSignature] = React.useState<string | null>(null);
+    // Exact criteria used by the last successful run. Keep the values that were sent,
+    // not the values that happened to arrive later with the schema, so opening a report
+    // never produces a false "changed" warning.
+    const [lastRunCriteria, setLastRunCriteria] = React.useState<LastRunCriteria | null>(null);
     // Schema (parameters/filters/field metadata) is kept separate from the last execution
     // result so a failed run cannot remove the controls the user needs to correct it.
     const [schemaDefinition, setSchemaDefinition] = React.useState<ReportDefinition | null>(definitionJson ?? null);
@@ -674,29 +736,36 @@ export function ReportPreviewDialog({
     ) => {
         const params = overrides?.parameters ?? parameterValues;
         const filters = overrides?.filters ?? filterOverrides;
-        const signatureSchema = activeDefinition ?? definitionJson ?? null;
+        const schemaUsedForRun = activeDefinition ?? definitionJson ?? null;
+        const generation = ++runGenerationRef.current;
         const applySuccess = (res: any) => {
+            if (generation !== runGenerationRef.current) return;
             const execution = res?.data ?? res;
             const responseSchema = execution?.definition;
             if (responseSchema) {
                 setSchemaDefinition((prev) => (prev === responseSchema ? prev : responseSchema));
             }
             setResult(execution);
-            setPreviewSignature(
-                JSON.stringify({
-                    definitionJson: signatureSchema ?? responseSchema ?? null,
-                    filters,
-                    parameters: params,
-                }),
-            );
+            // Store exactly what was sent. Normalization happens at compare time with the
+            // schema currently driving the controls, so a late schema response cannot
+            // create a false "changed since preview" warning.
+            setLastRunCriteria({
+                definition: JSON.stringify(schemaUsedForRun ?? null),
+                filters: { ...filters },
+                parameters: { ...params },
+            });
             setIsCriteriaDirty(false);
+            dismissRunToast();
         };
+        // Starting another run clears the previous run's toast immediately. If this run
+        // fails, its own toast is created below with a short, bounded duration.
+        dismissRunToast();
         setError(null);
         setExportError(null);
         try {
             if (mode === 'DESIGNER_PREVIEW') {
                 if (!definitionJson) {
-                    toast.error('No definition available to preview.');
+                    notifyReportError('No definition available to preview.', undefined, runToastId.current);
                     return;
                 }
                 const res = await designerPreviewMutation.mutateAsync({
@@ -731,32 +800,26 @@ export function ReportPreviewDialog({
                 applySuccess(res);
             }
         } catch (error: any) {
+            if (generation !== runGenerationRef.current) return;
             const status = error?.response?.status;
-            const serverMessage = error?.response?.data?.message || error?.response?.data?.error;
-            let message: string;
-            if (status === 400) {
-                message = serverMessage || 'The report definition or filter values are invalid.';
-            } else if (status === 403) {
-                message = serverMessage || 'You do not have permission to run this report.';
-            } else if (status === 409) {
-                message =
-                    serverMessage ||
-                    'Publish required: no published revision exists for this report yet.';
-            } else if (status === 422) {
-                message =
-                    serverMessage ||
-                    'The layout or relationship exceeds the supported limits. Adjust the design and try again.';
-            } else {
-                message = serverMessage || error.message || 'Failed to execute report.';
-            }
+            const fallback =
+                status === 400
+                    ? 'The report definition or filter values are invalid.'
+                    : status === 403
+                      ? 'You do not have permission to run this report.'
+                      : status === 409
+                        ? 'Publish required: no published revision exists for this report yet.'
+                        : status === 422
+                          ? 'The layout or relationship exceeds the supported limits. Adjust the design and try again.'
+                          : 'Failed to execute report.';
+            const message = getReportApiErrorMessage(error, fallback);
             // A failed request must never render as "No data returned" or reuse an old count.
             setError(message);
             setResult(null);
             setOffset(0);
-            setPreviewSignature(null);
+            setLastRunCriteria(null);
             setIsCriteriaDirty(false);
-            toast.dismiss();
-            toast.error(message);
+            notifyReportError(message, undefined, runToastId.current);
         }
     };
 
@@ -771,6 +834,7 @@ export function ReportPreviewDialog({
             // Seed the filter controls from the saved literal values so preview and
             // export use the same effective criteria.
             const initialFilters = buildInitialFilterOverrides(initialSchema?.filters ?? []);
+            dismissRunToast();
             setOffset(0);
             setParameterValues(initialParams);
             setFilterOverrides(initialFilters);
@@ -778,7 +842,7 @@ export function ReportPreviewDialog({
             setResult(null);
             setError(null);
             setExportError(null);
-            setPreviewSignature(null);
+            setLastRunCriteria(null);
             setIsCriteriaDirty(false);
             setSchemaDefinition(definitionJson ?? fetchedSchema ?? null);
             setViewMode('data');
@@ -786,6 +850,45 @@ export function ReportPreviewDialog({
         }
         prevOpenRef.current = open;
     }, [open]);
+
+    // Closing the dialog, navigating away, switching company or switching user must never
+    // leave a run error toast or another tenant's cached result behind.
+    React.useEffect(() => {
+        if (!open) {
+            runGenerationRef.current += 1;
+            dismissRunToast();
+        }
+    }, [open, dismissRunToast]);
+
+    React.useEffect(
+        () => () => {
+            runGenerationRef.current += 1;
+            dismissRunToast();
+        },
+        [dismissRunToast],
+    );
+
+    const runContextRef = React.useRef<string | null>(null);
+    React.useEffect(() => {
+        const signature = [activeCompanyId ?? '', activeUserId ?? '', templateId ?? '', mode].join('|');
+        if (!open) {
+            runContextRef.current = null;
+            return;
+        }
+        const previous = runContextRef.current;
+        runContextRef.current = signature;
+        // The open transition effect owns the initial reset/run. Only clear cached data
+        // when the active report or tenant actually changes while the dialog stays open.
+        if (previous === null || previous === signature) return;
+        runGenerationRef.current += 1;
+        dismissRunToast();
+        setResult(null);
+        setError(null);
+        setExportError(null);
+        setLastRunCriteria(null);
+        setOffset(0);
+        setIsCriteriaDirty(false);
+    }, [templateId, mode, activeCompanyId, activeUserId, open, dismissRunToast]);
 
     // Seed any parameter inputs the backend declares once the first execution returns
     // (published runs have no local definition). Never clears an existing value.
@@ -877,12 +980,20 @@ export function ReportPreviewDialog({
 
     const totalRows = result?.pagination?.totalRows ?? previewRows.length;
     const hasMore = result?.pagination?.hasMore ?? offset + limit < totalRows;
-    const currentSignature = JSON.stringify({
-        definitionJson: activeDefinition ?? definitionJson ?? null,
-        filters: filterOverrides,
-        parameters: parameterValues,
-    });
-    const isStale = isCriteriaDirty || (!!result && previewSignature !== null && previewSignature !== currentSignature);
+    const currentFilters = normalizeCriteriaMap(filterOverrides, declaredFilters);
+    const currentParameters = normalizeCriteriaMap(parameterValues, declaredParameters);
+    const lastFilters = normalizeCriteriaMap(lastRunCriteria?.filters, declaredFilters);
+    const lastParameters = normalizeCriteriaMap(lastRunCriteria?.parameters, declaredParameters);
+    const designChanged =
+        mode === 'DESIGNER_PREVIEW' &&
+        !!lastRunCriteria?.definition &&
+        JSON.stringify(definitionJson ?? null) !== lastRunCriteria.definition;
+    const criteriaChanged =
+        !!result &&
+        !!lastRunCriteria &&
+        (!criteriaMapsEqual(currentFilters, lastFilters) ||
+            !criteriaMapsEqual(currentParameters, lastParameters));
+    const isStale = isCriteriaDirty || designChanged || criteriaChanged;
 
     // Any parameter / filter change invalidates the current page window, so reset to page 1
     // and mark the previously rendered result as stale until Apply & Run succeeds again.
@@ -901,6 +1012,7 @@ export function ReportPreviewDialog({
 
     const handleNextPage = () => {
         if (!hasMore) return;
+        dismissRunToast();
         const next = offset + limit;
         setOffset(next);
         executeRun(next, limit);
@@ -908,6 +1020,7 @@ export function ReportPreviewDialog({
 
     const handlePrevPage = () => {
         if (offset <= 0) return;
+        dismissRunToast();
         const prev = Math.max(0, offset - limit);
         setOffset(prev);
         executeRun(prev, limit);
@@ -921,9 +1034,9 @@ export function ReportPreviewDialog({
                 // Export the exact unsaved canvas so the file matches what is on screen.
                 if (!definitionJson) {
                     const message = 'No design available to export.';
+                    dismissRunToast();
                     setExportError(message);
-                    toast.dismiss();
-                    toast.error(message);
+                    notifyReportError(message);
                     return;
                 }
                 await downloadDesignerExport({
@@ -936,9 +1049,9 @@ export function ReportPreviewDialog({
             } else {
                 if (!templateId) {
                     const message = 'Save the template first to export.';
+                    dismissRunToast();
                     setExportError(message);
-                    toast.dismiss();
-                    toast.error(message);
+                    notifyReportError(message);
                     return;
                 }
                 await downloadReportExport({
@@ -950,12 +1063,12 @@ export function ReportPreviewDialog({
                     fileName: `${reportName.replace(/[^a-zA-Z0-9_-]/g, '_')}.${format}`,
                 });
             }
-            toast.dismiss();
-            toast.success(exportSuccessMessage(format));
+            dismissRunToast();
+            notifyReportSuccess(exportSuccessMessage(format));
         } catch (error: any) {
             // performBlobExport already shows the server message; keep it inline too so
             // the stale "Export includes all N matching rows" text is replaced.
-            setExportError(error?.message || 'Failed to export report.');
+            setExportError(getReportApiErrorMessage(error, 'Failed to export report.'));
         } finally {
             setIsExporting(false);
         }
@@ -972,9 +1085,15 @@ export function ReportPreviewDialog({
     const canExportNow = canExport && (mode === 'DESIGNER_PREVIEW' ? !!definitionJson : !!templateId);
 
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="flex max-h-[90vh] max-w-[min(64rem,calc(100vw-2rem))] flex-col p-4 sm:p-6">
-                <DialogHeader>
+        <Dialog
+            open={open}
+            onOpenChange={(next) => {
+                if (!next) dismissRunToast();
+                onOpenChange(next);
+            }}
+        >
+            <DialogContent className="flex max-h-[90vh] max-w-[min(64rem,calc(100vw-2rem))] flex-col overflow-y-auto p-4 sm:p-6">
+                <DialogHeader className="shrink-0">
                     <div className="flex items-center justify-between pr-6">
                         <div className="flex items-center gap-2">
                             <Layers className="h-5 w-5 text-blue-600" />
@@ -1147,7 +1266,7 @@ export function ReportPreviewDialog({
                 <Tabs
                     value={viewMode}
                     onValueChange={(v: any) => setViewMode(v)}
-                    className="flex-1 flex flex-col overflow-hidden my-2"
+                    className="flex min-h-[280px] flex-col my-2"
                 >
                     <TabsList className="h-8 bg-neutral-100 w-fit">
                         <TabsTrigger value="data" className="text-xs h-7 px-3">
@@ -1159,17 +1278,17 @@ export function ReportPreviewDialog({
                         </TabsTrigger>
                     </TabsList>
 
-                    <TabsContent value="data" className="flex-1 overflow-hidden m-0 mt-2">
-                        <div className="h-full overflow-auto border rounded-md bg-white min-h-[260px]">
+                    <TabsContent value="data" className="m-0 mt-2">
+                        <div className="min-h-[260px] max-h-[55vh] overflow-auto border rounded-md bg-white">
                             {isRunning ? (
-                                <div className="flex flex-col items-center justify-center h-full p-12">
+                                <div className="flex min-h-[260px] flex-col items-center justify-center p-12">
                                     <Loader2 className="h-8 w-8 animate-spin text-blue-500 mb-2" />
                                     <span className="text-sm text-neutral-500">
                                         Resolving data and calculating totals…
                                     </span>
                                 </div>
                             ) : error ? (
-                                <div className="flex flex-col items-center justify-center h-full p-8 text-center">
+                                <div className="flex min-h-[260px] flex-col items-center justify-center p-8 text-center">
                                     <AlertCircle className="h-8 w-8 text-rose-500 mb-2" />
                                     <p className="font-medium text-rose-700 text-sm">Report could not be executed</p>
                                     <p className="text-xs text-neutral-500 mt-1 max-w-md">{error}</p>
@@ -1238,15 +1357,15 @@ export function ReportPreviewDialog({
                         </div>
                     </TabsContent>
 
-                    <TabsContent value="print" className="flex-1 overflow-hidden m-0 mt-2">
-                        <div className="h-full overflow-hidden border rounded-md bg-neutral-200/90 min-h-[260px]">
+                    <TabsContent value="print" className="m-0 mt-2">
+                        <div className="min-h-[260px] max-h-[55vh] overflow-auto border rounded-md bg-neutral-200/90">
                             {isRunning ? (
-                                <div className="flex flex-col items-center justify-center h-full p-12">
+                                <div className="flex min-h-[260px] flex-col items-center justify-center p-12">
                                     <Loader2 className="h-8 w-8 animate-spin text-blue-500 mb-2" />
                                     <span className="text-sm text-neutral-500">Rendering printable layout…</span>
                                 </div>
                             ) : error ? (
-                                <div className="flex flex-col items-center justify-center h-full p-8 text-center">
+                                <div className="flex min-h-[260px] flex-col items-center justify-center p-8 text-center">
                                     <AlertCircle className="h-8 w-8 text-rose-500 mb-2" />
                                     <p className="font-medium text-rose-700 text-sm">Layout could not be rendered</p>
                                     <p className="text-xs text-neutral-500 mt-1 max-w-md">{error}</p>
@@ -1271,7 +1390,7 @@ export function ReportPreviewDialog({
                 )}
 
                 {/* Pagination & Export Bar */}
-                <div className="flex flex-wrap items-center justify-between gap-2 mt-2 pt-2 border-t">
+                <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 mt-2 pt-2 border-t">
                     {!error && !exportError && !isCriteriaDirty ? (
                         <div className="flex flex-col gap-1 text-xs text-neutral-500">
                             <div className="flex items-center gap-3">
@@ -1360,7 +1479,15 @@ export function ReportPreviewDialog({
                                     </Button>
                                 </>
                             )}
-                            <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => onOpenChange(false)}>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                className="h-8 text-xs"
+                                onClick={() => {
+                                    dismissRunToast();
+                                    onOpenChange(false);
+                                }}
+                            >
                                 Close
                             </Button>
                         </div>

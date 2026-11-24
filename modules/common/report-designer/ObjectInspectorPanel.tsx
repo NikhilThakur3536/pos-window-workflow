@@ -33,6 +33,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { notifyReportError, notifyReportSuccess } from '@/api-queries/report-designer';
 import type {
     ReportDefinition,
     ReportElement,
@@ -42,7 +43,6 @@ import type {
     ReportField,
     ReportTableColumn,
 } from '@/api-queries/report-designer';
-import { toast } from 'sonner';
 import { getPageMargins } from './report-designer';
 
 /** Display-only numeric formats offered for field/expression/table cells. */
@@ -133,7 +133,7 @@ export function ObjectInspectorPanel({
         if (!selectedInfo) return;
         const columns = selectedInfo.element.columns || [];
         if (columns.length >= 50) {
-            toast.error('A table can have at most 50 columns.');
+            notifyReportError('A table can have at most 50 columns.');
             return;
         }
         onUpdateElement(selectedInfo.band.id, selectedInfo.element.id, {
@@ -223,7 +223,7 @@ export function ObjectInspectorPanel({
         if (!file || !selectedInfo) return;
 
         if (file.size > 750 * 1024) {
-            toast.error('Image must be under 750KB. Resize or compress the image before uploading.');
+            notifyReportError('Image must be under 750KB. Resize or compress the image before uploading.');
             return;
         }
 
@@ -235,7 +235,7 @@ export function ObjectInspectorPanel({
                 onUpdateElement(selectedInfo.band.id, selectedInfo.element.id, {
                     src: base64,
                 });
-                toast.success('Embedded image updated');
+                notifyReportSuccess('Embedded image updated');
             }
         };
         reader.readAsDataURL(file);

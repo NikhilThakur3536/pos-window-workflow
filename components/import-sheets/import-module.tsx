@@ -12,9 +12,10 @@ type ImportModuleProps = {
     customRoute?: string;
     fileFieldName?: string;
     label?: string;
+    onImported?: () => void;
 };
 
-function ImportModule({ module, route, noLabel, hasPermission = true, customRoute, fileFieldName, label }: ImportModuleProps) {
+function ImportModule({ module, route, noLabel, hasPermission = true, customRoute, fileFieldName, label, onImported }: ImportModuleProps) {
     const [openImport, setOpenImport] = useState(false);
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
 
@@ -47,6 +48,7 @@ function ImportModule({ module, route, noLabel, hasPermission = true, customRout
                           onClose={onCloseHandler}
                           customRoute={customRoute}
                           fileFieldName={fileFieldName}
+                          onImported={onImported}
                       />
                   )
                 : isPermissionDeniedOpen && (

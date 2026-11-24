@@ -36,11 +36,17 @@ import { Input } from '@/components/ui/input';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import { Badge } from '@/components/ui/badge';
 
-// The company-scoped inventory summary returns an internal inventory id in each row.
-// It is not useful in the dialog, so keep it out of the generated table columns.
-const isInventoryIdColumn = (key: string) => {
-    const normalized = key.toLowerCase().replace(/_/g, '');
-    return normalized === 'id' || normalized.endsWith('inventoryid');
+// The inventory summary returns internal ids that are not useful in this dialog.
+// Match across camelCase, snake_case and spaced labels such as "Inventory ID" /
+// "Company Stock Detail ID" so none of them become generated table columns.
+const HIDDEN_INVENTORY_SUMMARY_ID_COLUMNS = new Set(['id', 'inventoryid', 'companystockdetailid']);
+const isHiddenInventorySummaryIdColumn = (key: string) => {
+    const normalized = key.toLowerCase().replace(/[^a-z0-9]/g, '');
+    return (
+        HIDDEN_INVENTORY_SUMMARY_ID_COLUMNS.has(normalized) ||
+        normalized.endsWith('inventoryid') ||
+        normalized.endsWith('companystockdetailid')
+    );
 };
 
 const CompaniesList = () => {
@@ -369,7 +375,9 @@ const CompaniesList = () => {
 
     const inventoryRows: any[] = inventoryReport?.data || [];
     const inventoryColumns =
-        inventoryRows.length > 0 ? Object.keys(inventoryRows[0]).filter((key) => !isInventoryIdColumn(key)) : [];
+        inventoryRows.length > 0
+            ? Object.keys(inventoryRows[0]).filter((key) => !isHiddenInventorySummaryIdColumn(key))
+            : [];
 
     return (
         <PageLoader isLoading={isLoading}>

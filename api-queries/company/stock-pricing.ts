@@ -138,6 +138,9 @@ export interface CompanyStockPricingDetails {
 export type CompanyStockPricingListResponse = {
     count: number;
     rows: CompanyStockPricing[];
+    taxRate?: {
+        percent: number | null;
+    } | null;
 };
 
 export async function companyStockPricingList(companyStockDetailId: string): Promise<CompanyStockPricingListResponse> {

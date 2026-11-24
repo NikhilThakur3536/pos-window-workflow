@@ -30,7 +30,7 @@ import {
 } from '@/api-queries/company-details/tax-rates/tax-report-positions';
 import { useGetTaxControlAccounts } from '@/api-queries/company-details/tax-rates/tax-control-accounts';
 import { TaxAgencyDetails, useGetTaxAgencies } from '@/api-queries/company-details/tax-rates/tax-agencies';
-import { cleanDataPayload, toNumberOrNil } from '@/utils/helpers';
+import { cleanDataPayload, getBackendErrorMessage, toNumberOrNil } from '@/utils/helpers';
 
 interface TaxRateFormProps {
     open: boolean;
@@ -88,12 +88,11 @@ const TaxRateForm = ({ open, editData, onClose }: TaxRateFormProps) => {
                         form.reset();
                         onClose();
                     } else {
-                        toast.error('Tax Rate updation failed');
+                        toast.error(data.message || 'Tax Rate updation failed');
                     }
                 },
                 onError: (error) => {
-                    // @ts-ignore
-                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                    toast.error(getBackendErrorMessage(error, 'Internal Server Error!'));
                 },
             });
         }
@@ -105,12 +104,11 @@ const TaxRateForm = ({ open, editData, onClose }: TaxRateFormProps) => {
                     form.reset();
                     onClose();
                 } else {
-                    toast.error('Tax Rate creation failed');
+                    toast.error(data.message || 'Tax Rate creation failed');
                 }
             },
             onError: (error) => {
-                // @ts-ignore
-                toast.error(error?.response.data.message || 'Internal Server Error!');
+                toast.error(getBackendErrorMessage(error, 'Internal Server Error!'));
             },
         });
     }
@@ -120,11 +118,18 @@ const TaxRateForm = ({ open, editData, onClose }: TaxRateFormProps) => {
         onClose();
     }
 
+    const isCurrentDefault = !!editData?.default;
+    const defaultRateHint = 'Set another rate as default first';
     const checkboxItems = [
-        { value: 'taxOnly', label: 'Tax Only' },
-        { value: 'priorityRate', label: 'Priority Rate' },
-        { value: 'default', label: 'Default Rate' },
-        { value: 'userSelectable', label: 'User Selectable' },
+        { value: 'taxOnly', label: 'Tax Only', disabled: false, hint: undefined },
+        { value: 'priorityRate', label: 'Priority Rate', disabled: false, hint: undefined },
+        {
+            value: 'default',
+            label: 'Default Rate',
+            disabled: isCurrentDefault,
+            hint: isCurrentDefault ? defaultRateHint : undefined,
+        },
+        { value: 'userSelectable', label: 'User Selectable', disabled: false, hint: undefined },
     ];
 
     return (
@@ -199,6 +204,8 @@ const TaxRateForm = ({ open, editData, onClose }: TaxRateFormProps) => {
                                                 <Input
                                                     type="number"
                                                     step="0.01"
+                                                    min={0}
+                                                    max={100}
                                                     {...field}
                                                     value={field.value ?? ''}
                                                     onChange={(e) => field.onChange(toNumberOrNil(e.target.value))}
@@ -269,15 +276,23 @@ const TaxRateForm = ({ open, editData, onClose }: TaxRateFormProps) => {
                                             control={control}
                                             name={item.value as keyof TaxRateCreateSchema}
                                             render={({ field }) => (
-                                                <FormItem className="flex items-center">
-                                                    <FormControl>
-                                                        <Checkbox
-                                                            checked={!!field.value}
-                                                            onCheckedChange={field.onChange}
-                                                            className="h-4 w-4"
-                                                        />
-                                                    </FormControl>
-                                                    <Label className="text-xs capitalize">{item.label}</Label>
+                                                <FormItem className="flex flex-col items-start gap-1">
+                                                    <div className="flex items-center gap-2">
+                                                        <FormControl>
+                                                            <Checkbox
+                                                                checked={!!field.value}
+                                                                onCheckedChange={field.onChange}
+                                                                disabled={item.disabled}
+                                                                className="h-4 w-4"
+                                                            />
+                                                        </FormControl>
+                                                        <Label className="text-xs capitalize">{item.label}</Label>
+                                                    </div>
+                                                    {item.hint ? (
+                                                        <span className="text-[10px] text-muted-foreground">
+                                                            {item.hint}
+                                                        </span>
+                                                    ) : null}
                                                 </FormItem>
                                             )}
                                         />

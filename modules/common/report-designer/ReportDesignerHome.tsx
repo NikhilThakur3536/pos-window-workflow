@@ -56,6 +56,9 @@ import {
     downloadReportExport,
     createBlankReportDefinition,
     getReportDataSourceFn,
+    getReportApiErrorMessage,
+    notifyReportError,
+    notifyReportSuccess,
     type ReportField,
     type ReportTemplate,
 } from '@/api-queries/report-designer';
@@ -86,6 +89,7 @@ export function ReportDesignerHome() {
         data: templatesResp,
         isLoading,
         isError,
+        error: listError,
         refetch,
     } = useListReportTemplates(permissions.canAccess, {
         page,
@@ -146,7 +150,7 @@ export function ReportDesignerHome() {
 
     const handleCreateReport = async () => {
         if (!newName.trim()) {
-            toast.error('Please enter a report name.');
+            notifyReportError('Please enter a report name.');
             return;
         }
 
@@ -161,7 +165,7 @@ export function ReportDesignerHome() {
                 const fieldResp = await getReportDataSourceFn(selectedSource.id);
                 sourceFields = fieldResp.data?.fields;
             } catch (error: any) {
-                toast.error(error?.response?.data?.message || 'Failed to load data source fields.');
+                notifyReportError(error, 'Failed to load data source fields.');
                 return;
             }
         }
@@ -182,7 +186,7 @@ export function ReportDesignerHome() {
             });
 
             const createdId = resp?.data?.id ?? (resp as any)?.id;
-            toast.success('Report created successfully.');
+            notifyReportSuccess('Report created successfully.');
             setNewReportOpen(false);
             setNewName('');
             setNewCode('');
@@ -194,7 +198,7 @@ export function ReportDesignerHome() {
                 refetch();
             }
         } catch (error: any) {
-            toast.error(error?.response?.data?.message || error.message || 'Failed to create report.');
+            notifyReportError(error, 'Failed to create report.');
         }
     };
 
@@ -202,11 +206,11 @@ export function ReportDesignerHome() {
         if (!deleteTarget) return;
         try {
             await deleteMutation.mutateAsync(deleteTarget.id);
-            toast.success(`Report '${deleteTarget.name}' deleted.`);
+            notifyReportSuccess(`Report '${deleteTarget.name}' deleted.`);
             setDeleteTarget(null);
             refetch();
         } catch (error: any) {
-            toast.error(error?.response?.data?.message || error.message || 'Failed to delete report.');
+            notifyReportError(error, 'Failed to delete report.');
         }
     };
 
@@ -226,31 +230,30 @@ export function ReportDesignerHome() {
                 expectedCurrentVersionId: versionId,
             });
             toast.dismiss();
-            toast.success(`Published '${publishConfirm.name}' successfully.`);
+            notifyReportSuccess(`Published '${publishConfirm.name}' successfully.`);
             setPublishConfirm(null);
             refetch();
         } catch (error: any) {
             const status = error?.response?.status;
-            const serverMessage = error?.response?.data?.message || error?.response?.data?.error;
+            const fallback =
+                status === 409
+                    ? 'This report changed. Reload and review your changes.'
+                    : status === 403
+                      ? 'You do not have permission to publish this report.'
+                      : status === 422
+                        ? 'This revision cannot be published (invalid layout or limits exceeded).'
+                        : status === 400
+                          ? 'The revision is not valid and cannot be published.'
+                          : 'Failed to publish report.';
             toast.dismiss();
-            if (status === 409) {
-                toast.error(serverMessage || 'This report changed. Reload and review your changes.');
-            } else if (status === 403) {
-                toast.error(serverMessage || 'You do not have permission to publish this report.');
-            } else if (status === 422) {
-                toast.error(serverMessage || 'This revision cannot be published (invalid layout or limits exceeded).');
-            } else if (status === 400) {
-                toast.error(serverMessage || 'The revision is not valid and cannot be published.');
-            } else {
-                toast.error(serverMessage || error.message || 'Failed to publish report.');
-            }
+            notifyReportError(error, fallback);
         }
     };
 
     const handleExportDirect = async (template: ReportTemplate, format: 'pdf' | 'xlsx' | 'csv') => {
         if (!template.publishedVersionId && !template.publishedVersionSummary && !template.publishedVersion) {
             toast.dismiss();
-            toast.error('Not published yet: Run and export are available for published reports only.');
+            notifyReportError('Not published yet: Run and export are available for published reports only.');
             return;
         }
         if (exportingId) return;
@@ -263,7 +266,7 @@ export function ReportDesignerHome() {
             });
             const label = format === 'xlsx' ? 'Excel' : format.toUpperCase();
             toast.dismiss();
-            toast.success(`Exported ${label} successfully`);
+            notifyReportSuccess(`Exported ${label} successfully`);
         } catch {
             // Handled in downloadReportExport
         } finally {
@@ -332,6 +335,11 @@ export function ReportDesignerHome() {
                     <div className="flex flex-col items-center justify-center p-12 text-center">
                         <AlertCircle className="h-8 w-8 text-rose-500 mb-2" />
                         <p className="text-sm font-medium text-neutral-800">Failed to load reports</p>
+                        {listError && (
+                            <p className="text-xs text-rose-600 mt-1 max-w-md">
+                                {getReportApiErrorMessage(listError, 'The report list could not be loaded.')}
+                            </p>
+                        )}
                         <Button variant="outline" size="sm" onClick={() => refetch()} className="mt-3">
                             Retry
                         </Button>

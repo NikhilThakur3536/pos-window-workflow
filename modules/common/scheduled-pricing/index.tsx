@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Plus, XCircle, Clock } from 'lucide-react';
 import SchedulePricingDialog from './schedule-pricing-dialog';
@@ -10,6 +10,8 @@ import {
     ScheduledPricingFilterProps,
     ScheduledPricingDetails,
     useCancelScheduledPricing,
+    isAppliedScheduleStatus,
+    isPendingScheduleStatus,
 } from '@/api-queries/scheduled-pricing';
 import { toast } from 'sonner';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
@@ -20,20 +22,23 @@ import { Input } from '@/components/ui/input';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import { Badge } from '@/components/ui/badge';
 import ConfirmDialog from '@/components/confirm-dialog';
+import ApprovalDialog from '@/components/approval/ApprovalDialog';
+import { isApprovalRequiredError, useApprovalRequired } from '@/hooks/use-approval-required';
 import moment from 'moment';
 
-const SCHEDULE_STATUS_OPTIONS = ['SCHEDULED', 'ACTIVE', 'CANCELLED', 'EXPIRED'];
-
 const ScheduleStatusBadge = ({ status }: { status?: string }) => {
-    const variant =
-        status === 'SCHEDULED'
-            ? 'default'
-            : status === 'ACTIVE'
-              ? 'default'
-              : status === 'CANCELLED'
-                ? 'destructive'
-                : 'secondary';
-    return <Badge variant={variant} className="text-xs">{status || 'N/A'}</Badge>;
+    const variant = isPendingScheduleStatus(status)
+        ? 'default'
+        : isAppliedScheduleStatus(status)
+          ? 'outline'
+          : status === 'CANCELLED' || status === 'FAILED'
+            ? 'destructive'
+            : 'secondary';
+    return (
+        <Badge variant={variant} className="text-xs">
+            {status || 'N/A'}
+        </Badge>
+    );
 };
 
 const ScheduledPricing = () => {
@@ -42,6 +47,8 @@ const ScheduledPricing = () => {
     const [open, setOpen] = useState(false);
     const [cancelItem, setCancelItem] = useState<ScheduledPricingDetails | null>(null);
     const [isCancelOpen, setIsCancelOpen] = useState(false);
+    const approval = useApprovalRequired();
+    const pendingCancelRef = useRef<{ pricingId: string; reason?: string } | null>(null);
 
     const initialFilters: ScheduledPricingFilterProps = {
         search: '',
@@ -70,7 +77,7 @@ const ScheduledPricing = () => {
     const totalRowCount = query?.data?.data?.count || 0;
     const scheduledList = data?.data?.rows || [];
 
-    const { mutate: cancelPricing } = useCancelScheduledPricing();
+    const { mutateAsync: cancelPricing } = useCancelScheduledPricing();
 
     const columns: ColumnDef<ScheduledPricingDetails>[] = [
         {
@@ -92,24 +99,34 @@ const ScheduledPricing = () => {
             cell: ({ row }) => row.original?.CompanyStockPricing?.CompanyStockPricingType?.name || 'N/A',
         },
         {
-            accessorKey: 'priceExclusive',
-            header: 'Price (Excl.)',
+            accessorKey: 'scheduledPriceExclusive',
+            header: 'Scheduled Price (Excl.)',
             cell: ({ row }) => (
-                <div className="text-right">{Number(row.original.priceExclusive ?? 0).toFixed(2)}</div>
+                <div className="text-right">
+                    {Number(
+                        row.original.scheduledPriceExclusive ?? row.original.priceExclusive ?? 0,
+                    ).toFixed(2)}
+                </div>
             ),
         },
         {
-            accessorKey: 'priceInclusive',
-            header: 'Price (Incl.)',
+            accessorKey: 'scheduledPriceInclusive',
+            header: 'Scheduled Price (Incl.)',
             cell: ({ row }) => (
-                <div className="text-right">{Number(row.original.priceInclusive ?? 0).toFixed(2)}</div>
+                <div className="text-right">
+                    {Number(
+                        row.original.scheduledPriceInclusive ?? row.original.priceInclusive ?? 0,
+                    ).toFixed(2)}
+                </div>
             ),
         },
         {
-            accessorKey: 'effectiveAt',
+            accessorKey: 'scheduledEffectiveAt',
             header: 'Effective Date',
-            cell: ({ row }) =>
-                row.original.effectiveAt ? moment(row.original.effectiveAt).format('DD MMM YYYY HH:mm') : 'N/A',
+            cell: ({ row }) => {
+                const value = row.original.scheduledEffectiveAt ?? row.original.effectiveAt;
+                return value ? moment(value).format('DD MMM YYYY HH:mm') : 'N/A';
+            },
         },
         {
             accessorKey: 'scheduleStatus',
@@ -120,7 +137,7 @@ const ScheduledPricing = () => {
             id: 'actions',
             header: () => <div className="text-center">Actions</div>,
             cell: ({ row }) => {
-                const isScheduled = row.original.scheduleStatus === 'SCHEDULED';
+                const isScheduled = isPendingScheduleStatus(row.original.scheduleStatus);
                 return (
                     <div className="flex items-center justify-center">
                         {isScheduled && (
@@ -153,25 +170,47 @@ const ScheduledPricing = () => {
 
     const onClose = () => setOpen(false);
 
+    const performCancel = async (
+        payload: { pricingId: string; reason?: string },
+        approvalToken?: string,
+    ) => {
+        try {
+            const res = await cancelPricing({ ...payload, approvalToken });
+            if (!res?.success) {
+                toast.error(res?.message || 'Failed to cancel scheduled pricing');
+                return;
+            }
+            toast.success('Scheduled pricing cancelled');
+            pendingCancelRef.current = null;
+            approval.closeApproval();
+            setCancelItem(null);
+            setIsCancelOpen(false);
+        } catch (error: any) {
+            const info = isApprovalRequiredError(error);
+            if (info) {
+                pendingCancelRef.current = payload;
+                approval.setApproval({ ...info, actionLabel: 'Cancel Scheduled Price' });
+                return;
+            }
+            toast.error(
+                error?.response?.status === 403
+                    ? 'Access denied: you cannot cancel scheduled prices.'
+                    : error?.response?.data?.message ||
+                          error?.response?.data?.error ||
+                          'Failed to cancel scheduled pricing',
+            );
+        }
+    };
+
     const handleCancel = () => {
         if (!cancelItem) return;
-        cancelPricing(
-            { pricingId: cancelItem.pricingId, reason: 'Manual cancellation' },
-            {
-                onSuccess: (res) => {
-                    if (res?.success) {
-                        toast.success('Scheduled pricing cancelled');
-                        setCancelItem(null);
-                        setIsCancelOpen(false);
-                    } else {
-                        toast.error(res?.message || 'Failed to cancel scheduled pricing');
-                    }
-                },
-                onError: (error: any) => {
-                    toast.error(error?.response?.data?.message || 'Failed to cancel scheduled pricing');
-                },
-            },
-        );
+        void performCancel({ pricingId: cancelItem.pricingId, reason: 'Manual cancellation' });
+    };
+
+    const handleApproved = (token: string) => {
+        const pending = pendingCancelRef.current;
+        approval.closeApproval();
+        if (pending) void performCancel(pending, token);
     };
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -244,6 +283,18 @@ const ScheduledPricing = () => {
                     description={`This will cancel the scheduled price change for "${cancelItem?.CompanyStockDetail?.description || 'this stock item'}" effective ${cancelItem?.effectiveAt ? moment(cancelItem.effectiveAt).format('DD MMM YYYY') : ''}.`}
                     confirmBtnTitle="Cancel Price"
                     onConfirm={handleCancel}
+                />
+
+                <ApprovalDialog
+                    open={approval.openApproval}
+                    onClose={approval.closeApproval}
+                    approvalRequestId={approval.approval?.approvalRequestId}
+                    approvals={approval.approval?.approvals}
+                    allowedMethods={approval.approval?.allowedMethods}
+                    actionLabel={approval.approval?.actionLabel || 'Cancel Scheduled Price'}
+                    approverGroupName={approval.approval?.approverGroupName}
+                    scopeLabel={approval.approval?.scopeLabel}
+                    onApproved={handleApproved}
                 />
             </div>
 

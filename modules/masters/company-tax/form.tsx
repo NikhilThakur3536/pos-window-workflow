@@ -20,7 +20,7 @@ import {
   CompanyTaxRateSchema,
   CompanyTaxRateDetails
 } from '@/api-queries/company-tax-rate-master';
-import { toNumberOrNil } from '@/utils/helpers';
+import { getBackendErrorMessage, toNumberOrNil } from '@/utils/helpers';
 
 interface CompanyTaxRateFormProps {
   open: boolean;
@@ -36,7 +36,7 @@ const CompanyTaxRateForm = ({ open, editData, onClose }: CompanyTaxRateFormProps
   const form = useForm<CompanyTaxRateSchema>({
     resolver: zodResolver(companyTaxRateSchema),
     defaultValues: {
-      type: editData?.type || 'TAX-RATE',
+      type: editData?.type === 'TAX-RATE-VARIATION' ? 'TAX-RATE-VARIATION' : 'TAX-RATE',
       internalTaxId: editData?.internalTaxId || 0,
       name: editData?.name || '',
       description: editData?.description || '',
@@ -68,10 +68,12 @@ const CompanyTaxRateForm = ({ open, editData, onClose }: CompanyTaxRateFormProps
             if (data.success) {
               toast.success('Tax Rate updated successfully');
               onClose();
+            } else {
+              toast.error(data.message || 'Update failed');
             }
           },
           onError: (error: any) => {
-            toast.error(error?.response?.data?.message || 'Update failed');
+            toast.error(getBackendErrorMessage(error, 'Update failed'));
           },
         }
       );
@@ -82,10 +84,12 @@ const CompanyTaxRateForm = ({ open, editData, onClose }: CompanyTaxRateFormProps
             toast.success('Tax Rate created successfully');
             form.reset();
             onClose();
+          } else {
+            toast.error(data.message || 'Creation failed');
           }
         },
         onError: (error: any) => {
-          toast.error(error?.response?.data?.message || 'Creation failed');
+          toast.error(getBackendErrorMessage(error, 'Creation failed'));
         },
       });
     }
@@ -134,7 +138,7 @@ const CompanyTaxRateForm = ({ open, editData, onClose }: CompanyTaxRateFormProps
               <div>
                 <Label>Tax Rate % <MandatoryField /></Label>
                 <FormField control={control} name="taxRatePercent" render={({ field }) => (
-                  <FormItem><FormControl><Input type="number" step="0.01" {...field} onChange={(e) => field.onChange(toNumberOrNil(e.target.value))} /></FormControl><FormMessage /></FormItem>
+                  <FormItem><FormControl><Input type="number" step="0.01" min={0} max={100} {...field} onChange={(e) => field.onChange(toNumberOrNil(e.target.value))} /></FormControl><FormMessage /></FormItem>
                 )} />
               </div>
               <div>
@@ -157,14 +161,29 @@ const CompanyTaxRateForm = ({ open, editData, onClose }: CompanyTaxRateFormProps
                 </FormItem>
               )} />
 
-              <FormField control={control} name="default" render={({ field }) => (
-                <FormItem className="flex items-center gap-3">
-                  <FormControl>
-                    <Switch checked={field.value} onCheckedChange={field.onChange} />
-                  </FormControl>
-                  <Label>Default Rate</Label>
-                </FormItem>
-              )} />
+              <FormField control={control} name="default" render={({ field }) => {
+                const isCurrentDefault = isEditing && !!editData?.default;
+                return (
+                  <FormItem className="flex flex-col items-start gap-1">
+                    <div className="flex items-center gap-3">
+                      <FormControl>
+                        <Switch
+                          checked={field.value}
+                          onCheckedChange={field.onChange}
+                          disabled={isCurrentDefault}
+                          title={isCurrentDefault ? 'Set another rate as default first' : undefined}
+                        />
+                      </FormControl>
+                      <Label>Default Rate</Label>
+                    </div>
+                    {isCurrentDefault && (
+                      <span className="text-[11px] text-muted-foreground">
+                        Set another rate as default first
+                      </span>
+                    )}
+                  </FormItem>
+                );
+              }} />
             </div>
 
             {/* More fields can be added similarly (Accounts, Positions, Dates, etc.) */}

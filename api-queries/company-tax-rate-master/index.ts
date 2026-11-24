@@ -70,23 +70,39 @@ export interface MutateCompanyTaxRateResponse {
 }
 
 
+function toMutationResponse(response: { status?:number; data?:MutateCompanyTaxRateResponse | void }):MutateCompanyTaxRateResponse {
+    if (response.status === 204 || !response.data) {
+        return { success:true, message:"" };
+    }
+    return response.data as MutateCompanyTaxRateResponse;
+}
+
+
+function invalidateTaxRateQueries(queryClient:ReturnType<typeof useQueryClient>) {
+    queryClient.invalidateQueries({ queryKey:[getApiKey(apiUrls.companyTaxRate)] });
+    queryClient.invalidateQueries({ queryKey:[getApiKey(apiUrls.taxRates)] });
+}
+
+
 // ---------------------------------------
 // SCHEMA
 // ---------------------------------------
 
 export const companyTaxRateSchema = z.object({
 
-    type:z.string(),
+    type:z.enum(["TAX-RATE", "TAX-RATE-VARIATION"]),
 
     internalTaxId:z.number(),
 
     taxRateId:z.number().optional(),
 
-    name:z.string(),
+    name:z.string({ error: "Name is required" }).trim().min(1, "Name is required"),
 
     description:z.string(),
 
-    taxRatePercent:z.number(),
+    taxRatePercent:z.number({ error: "Tax Rate % is required" })
+        .min(0, "Tax Rate % must be between 0 and 100")
+        .max(100, "Tax Rate % must be between 0 and 100"),
 
     taxOnly:z.boolean(),
 
@@ -211,7 +227,7 @@ export async function createCompanyTaxRate(
     data:CompanyTaxRateSchema
 ):Promise<MutateCompanyTaxRateResponse>{
 
-    return (
+    return toMutationResponse(
         await axiosInstance({
 
             url:apiUrls.companyTaxRate.create.url,
@@ -221,7 +237,7 @@ export async function createCompanyTaxRate(
             data,
 
         })
-    ).data;
+    );
 
 }
 
@@ -239,13 +255,7 @@ export const useCreateCompanyTaxRate = ()=>{
 
         onSuccess(){
 
-            queryClient.invalidateQueries({
-
-                queryKey:[
-                    getApiKey(apiUrls.companyTaxRate)
-                ]
-
-            });
+            invalidateTaxRateQueries(queryClient);
 
         }
 
@@ -263,7 +273,7 @@ export async function updateCompanyTaxRate(
     data:Partial<CompanyTaxRateSchema>
 ):Promise<MutateCompanyTaxRateResponse>{
 
-    return (
+    return toMutationResponse(
         await axiosInstance({
 
             url:`${apiUrls.companyTaxRate.update.url}/${id}`,
@@ -273,7 +283,7 @@ export async function updateCompanyTaxRate(
             data,
 
         })
-    ).data;
+    );
 
 }
 
@@ -295,13 +305,7 @@ export const useUpdateCompanyTaxRate = () => {
 
         onSuccess() {
 
-            queryClient.invalidateQueries({
-
-                queryKey: [
-                    getApiKey(apiUrls.companyTaxRate)
-                ]
-
-            });
+            invalidateTaxRateQueries(queryClient);
 
         }
 
@@ -318,7 +322,7 @@ export async function deleteCompanyTaxRate(
     id:string
 ):Promise<MutateCompanyTaxRateResponse>{
 
-    return (
+    return toMutationResponse(
         await axiosInstance({
 
             url:`${apiUrls.companyTaxRate.delete.url}/${id}`,
@@ -326,7 +330,7 @@ export async function deleteCompanyTaxRate(
             method:apiUrls.companyTaxRate.delete.method,
 
         })
-    ).data;
+    );
 
 }
 
@@ -344,13 +348,7 @@ export const useDeleteCompanyTaxRate = ()=>{
 
         onSuccess(){
 
-            queryClient.invalidateQueries({
-
-                queryKey:[
-                    getApiKey(apiUrls.companyTaxRate)
-                ]
-
-            });
+            invalidateTaxRateQueries(queryClient);
 
         }
 

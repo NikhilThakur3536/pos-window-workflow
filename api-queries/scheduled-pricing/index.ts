@@ -11,7 +11,24 @@ export type ScheduledPricingFilterProps = {
     offset?: number;
     search?: string;
     scheduleStatus?: string;
+    /** Narrows the schedule list to one stock item (QA/screen contract). */
+    companyStockDetailId?: string;
 };
+
+/**
+ * The backend has used ACTIVE/EXPIRED and APPLIED/FAILED in different releases.
+ * Read both so a returned status is displayed verbatim instead of being inferred
+ * from `isFuturePrice`.
+ */
+export const SCHEDULE_STATUSES = ['SCHEDULED', 'APPLIED', 'ACTIVE', 'CANCELLED', 'FAILED', 'EXPIRED'] as const;
+export type ScheduleStatus = (typeof SCHEDULE_STATUSES)[number];
+
+export const isPendingScheduleStatus = (status?: string | null): boolean => status === 'SCHEDULED';
+
+/** Only a refreshed backend APPLIED status means activation has completed. */
+export const isAppliedScheduleStatus = (status?: string | null): boolean => status === 'APPLIED';
+
+export const getScheduleDisplayStatus = (status?: string | null): string => status || 'N/A';
 
 export interface ScheduledPricingDetails {
     id: string;
@@ -20,10 +37,15 @@ export interface ScheduledPricingDetails {
     domainId: string;
     companyDebtorId?: string | null;
     companyWarehouseId?: string | null;
+    /** Legacy/current-price field names. */
     priceExclusive: number;
     priceInclusive: number;
     effectiveAt: string;
-    scheduleStatus: 'SCHEDULED' | 'ACTIVE' | 'CANCELLED' | 'EXPIRED';
+    /** Separate scheduled-price fields returned by the corrected backend. */
+    scheduledPriceExclusive?: number | null;
+    scheduledPriceInclusive?: number | null;
+    scheduledEffectiveAt?: string | null;
+    scheduleStatus: ScheduleStatus | (string & {});
     createdAt: string;
     updatedAt: string;
     canceledAt?: string | null;
@@ -58,9 +80,11 @@ export async function getScheduledPricings(props: ScheduledPricingFilterProps): 
 }
 
 export const useGetScheduledPricings = (props: ScheduledPricingFilterProps) => {
+    const scopedToStock = Object.prototype.hasOwnProperty.call(props, 'companyStockDetailId');
     return useQuery({
         queryKey: [getApiKey(apiUrls.companyStockPricing), props],
         queryFn: async () => await getScheduledPricings(props),
+        enabled: !scopedToStock || !!props.companyStockDetailId,
     });
 };
 
@@ -77,14 +101,31 @@ export type ScheduledPricingSchema = z.infer<typeof scheduledPricingSchema>;
 export type MutateScheduledPricingResponse = {
     success: boolean;
     message?: string;
+    data?: Partial<ScheduledPricingDetails> & {
+        scheduleStatus?: string;
+        scheduledPriceExclusive?: number | null;
+        scheduledPriceInclusive?: number | null;
+        scheduledEffectiveAt?: string | null;
+    };
 };
 
-export async function schedulePricing(data: ScheduledPricingSchema): Promise<MutateScheduledPricingResponse> {
+type WithApprovalToken<T> = T & { approvalToken?: string };
+
+/** Keeps the supervisor token out of the JSON body, matching the pricing create/update APIs. */
+function withApprovalConfig(approvalToken?: string) {
+    return approvalToken ? { headers: { 'X-Approval-Token': approvalToken } } : undefined;
+}
+
+export async function schedulePricing(
+    data: WithApprovalToken<ScheduledPricingSchema>,
+): Promise<MutateScheduledPricingResponse> {
+    const { approvalToken, ...payload } = data;
     return (
         await axiosInstance({
             url: apiUrls.companyStockPricing.schedule.url,
             method: apiUrls.companyStockPricing.schedule.method,
-            data,
+            data: payload,
+            ...withApprovalConfig(approvalToken),
         })
     ).data;
 }
@@ -94,21 +135,22 @@ export const useSchedulePricing = () => {
     return useMutation({
         mutationFn: schedulePricing,
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.companyStockPricing)] });
+            void queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.companyStockPricing)] });
         },
     });
 };
 
 // Cancel
-export async function cancelScheduledPricing(data: {
-    pricingId: string;
-    reason?: string;
-}): Promise<MutateScheduledPricingResponse> {
+export async function cancelScheduledPricing(
+    data: WithApprovalToken<{ pricingId: string; reason?: string }>,
+): Promise<MutateScheduledPricingResponse> {
+    const { approvalToken, ...payload } = data;
     return (
         await axiosInstance({
             url: apiUrls.companyStockPricing.cancelSchedule.url,
             method: apiUrls.companyStockPricing.cancelSchedule.method,
-            data,
+            data: payload,
+            ...withApprovalConfig(approvalToken),
         })
     ).data;
 }
@@ -118,7 +160,7 @@ export const useCancelScheduledPricing = () => {
     return useMutation({
         mutationFn: cancelScheduledPricing,
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.companyStockPricing)] });
+            void queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.companyStockPricing)] });
         },
     });
 };

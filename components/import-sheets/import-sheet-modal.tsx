@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import moment from 'moment-timezone';
 import { HumanVerification } from '../human-verification';
 import FileUploadLoader from '@/modules/common/hoc/file-loader';
+import { getBackendErrorMessage } from '@/utils/helpers';
 
 type ImportSheetModalProps = {
     open: boolean;
@@ -18,6 +19,7 @@ type ImportSheetModalProps = {
     type?: string;
     customRoute?: string;
     fileFieldName?: string;
+    onImported?: () => void;
 };
 
 const ImportSheetModal = ({
@@ -28,6 +30,7 @@ const ImportSheetModal = ({
     type = 'company',
     customRoute,
     fileFieldName,
+    onImported,
 }: ImportSheetModalProps) => {
     const [showVerification, setShowVerification] = useState(false);
     const [mathQuestion, setMathQuestion] = useState({ a: 0, b: 0 });
@@ -64,10 +67,15 @@ const ImportSheetModal = ({
                 return response;
             })
             .catch((error) => {
-                toast.error(error?.response?.data?.error);
+                toast.error(
+                    getBackendErrorMessage(error, 'Import failed. Check Import History for details.'),
+                );
                 setIsUploading(false);
             })
-            .finally(() => setIsReloadRequired(true));
+            .finally(() => {
+                setIsReloadRequired(true);
+                onImported?.();
+            });
 
         const body = resData?.data;
         setResponse(body || null);
@@ -75,7 +83,11 @@ const ImportSheetModal = ({
             if (body.success) {
                 toast.success(body.message || body.data?.message || 'Import completed successfully');
             } else {
-                toast.error(body.error || body.message || 'Import failed. Check Import History for details.');
+                toast.error(
+                    (typeof body.message === 'string' && body.message) ||
+                        body.error ||
+                        'Import failed. Check Import History for details.',
+                );
             }
         }
     };

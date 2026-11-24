@@ -16,6 +16,9 @@ import {
     useListReportTemplateVersions,
     usePublishReportTemplate,
     useRollbackReportTemplate,
+    getReportApiErrorMessage,
+    notifyReportError,
+    notifyReportSuccess,
     type ReportTemplateVersion,
     type ReportAuthorRef,
 } from '@/api-queries/report-designer';
@@ -53,20 +56,17 @@ function renderAuthor(name?: string, details?: ReportAuthorRef, fallbackId?: str
  */
 function mapVersionActionError(error: any, action: 'publish' | 'rollback'): string {
     const status = error?.response?.status;
-    const serverMessage = error?.response?.data?.message || error?.response?.data?.error;
-    if (status === 400) {
-        return serverMessage || `The revision is not valid and cannot be ${action === 'publish' ? 'published' : 'restored'}.`;
-    }
-    if (status === 403) {
-        return serverMessage || `You do not have permission to ${action} revisions.`;
-    }
-    if (status === 409) {
-        return serverMessage || 'This report changed. Reload and review your changes.';
-    }
-    if (status === 422) {
-        return serverMessage || 'The revision exceeds the supported limits and cannot be applied.';
-    }
-    return serverMessage || error?.message || `Failed to ${action} revision.`;
+    const fallback =
+        status === 400
+            ? `The revision is not valid and cannot be ${action === 'publish' ? 'published' : 'restored'}.`
+            : status === 403
+              ? `You do not have permission to ${action} revisions.`
+              : status === 409
+                ? 'This report changed. Reload and review your changes.'
+                : status === 422
+                  ? 'The revision exceeds the supported limits and cannot be applied.'
+                  : `Failed to ${action} revision.`;
+    return getReportApiErrorMessage(error, fallback);
 }
 
 interface ReportVersionsDialogProps {
@@ -116,13 +116,13 @@ export function ReportVersionsDialog({
                 expectedCurrentVersionId: currentVersionId || publishConfirm.id,
             });
             toast.dismiss();
-            toast.success(`Published revision v${publishConfirm.version} successfully.`);
+            notifyReportSuccess(`Published revision v${publishConfirm.version} successfully.`);
             setPublishConfirm(null);
             refetch();
             onVersionPublishedOrRolledBack?.();
         } catch (error: any) {
             toast.dismiss();
-            toast.error(mapVersionActionError(error, 'publish'));
+            notifyReportError(mapVersionActionError(error, 'publish'));
         }
     };
 
@@ -135,13 +135,13 @@ export function ReportVersionsDialog({
                 expectedCurrentVersionId: currentVersionId || rollbackConfirm.id,
             });
             toast.dismiss();
-            toast.success(`Rolled back to revision v${rollbackConfirm.version} successfully.`);
+            notifyReportSuccess(`Rolled back to revision v${rollbackConfirm.version} successfully.`);
             setRollbackConfirm(null);
             refetch();
             onVersionPublishedOrRolledBack?.();
         } catch (error: any) {
             toast.dismiss();
-            toast.error(mapVersionActionError(error, 'rollback'));
+            notifyReportError(mapVersionActionError(error, 'rollback'));
         }
     };
 

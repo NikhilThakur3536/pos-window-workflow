@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Edit, Trash2, Plus, Check, X } from 'lucide-react';
 import TaxRateForm from './tax-rate-form';
@@ -24,6 +25,8 @@ import moment from 'moment';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import ImportModule from '@/components/import-sheets/import-module';
 import ExportSheets from '@/components/export-sheets';
+import { apiUrls } from '@/api-queries';
+import { getApiKey, getBackendErrorMessage } from '@/utils/helpers';
 
 const TaxRates = () => {
     const userGroupPermissions = useUsersPermissions();
@@ -54,6 +57,12 @@ const TaxRates = () => {
     });
     const { data: taxRates, isLoading } = query;
     const totalRowCount = query?.data?.data?.count || 0;
+    const queryClient = useQueryClient();
+
+    const handleTaxRatesImported = () => {
+        queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.taxRates)] });
+        queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.companyTaxRate)] });
+    };
 
     const columns: ColumnDef<TaxRateDetails>[] = [
         {
@@ -173,56 +182,66 @@ const TaxRates = () => {
         {
             id: 'actions',
             header: ({ column }) => <div className="text-center">Actions</div>,
-            cell: ({ row }) => (
-                <div className="flex items-center justify-center gap-1">
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={(e) => {
-                            if (
-                                hasPermission(
-                                    userGroupPermissions,
-                                    SYSTEM_MODULES.UTILITIES.SETUP.COMPANY_DETAILS.TAX_RATES.code,
-                                    [SYSTEM_PERMISSIONS.UPDATE],
-                                )
-                            ) {
-                                e.stopPropagation();
-                                onEditData(row.original);
-                            } else {
-                                setIsPermissionDeniedOpen(true);
-                                return;
-                            }
-                        }}
-                        className="h-8 w-8 p-0"
-                    >
-                        <Edit className="h-4 w-4" />
-                    </Button>
+            cell: ({ row }) => {
+                const isDefault = row.original.default;
+                return (
+                    <div className="flex items-center justify-center gap-1">
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={(e) => {
+                                if (
+                                    hasPermission(
+                                        userGroupPermissions,
+                                        SYSTEM_MODULES.UTILITIES.SETUP.COMPANY_DETAILS.TAX_RATES.code,
+                                        [SYSTEM_PERMISSIONS.UPDATE],
+                                    )
+                                ) {
+                                    e.stopPropagation();
+                                    onEditData(row.original);
+                                } else {
+                                    setIsPermissionDeniedOpen(true);
+                                    return;
+                                }
+                            }}
+                            className="h-8 w-8 p-0"
+                        >
+                            <Edit className="h-4 w-4" />
+                        </Button>
 
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={(e) => {
-                            if (
-                                hasPermission(
-                                    userGroupPermissions,
-                                    SYSTEM_MODULES.UTILITIES.SETUP.COMPANY_DETAILS.TAX_RATES.code,
-                                    [SYSTEM_PERMISSIONS.DELETE],
-                                )
-                            ) {
-                                e.preventDefault();
-                                setSelectedItem(row.original);
-                                setIsDeleteOpen(true);
-                            } else {
-                                setIsPermissionDeniedOpen(true);
-                                return;
-                            }
-                        }}
-                        className="h-8 w-8 p-0 text-red-600 hover:bg-red-50 hover:text-red-700"
-                    >
-                        <Trash2 className="h-4 w-4" />
-                    </Button>
-                </div>
-            ),
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={(e) => {
+                                if (
+                                    hasPermission(
+                                        userGroupPermissions,
+                                        SYSTEM_MODULES.UTILITIES.SETUP.COMPANY_DETAILS.TAX_RATES.code,
+                                        [SYSTEM_PERMISSIONS.DELETE],
+                                    )
+                                ) {
+                                    e.preventDefault();
+                                    setSelectedItem(row.original);
+                                    setIsDeleteOpen(true);
+                                } else {
+                                    setIsPermissionDeniedOpen(true);
+                                    return;
+                                }
+                            }}
+                            disabled={isDefault}
+                            title={isDefault ? 'Set another rate as default first' : undefined}
+                            className="h-8 w-8 p-0 text-red-600 hover:bg-red-50 hover:text-red-700 disabled:opacity-40"
+                        >
+                            <Trash2 className="h-4 w-4" />
+                        </Button>
+                        {isDefault && (
+                            <span className="whitespace-nowrap text-[10px] text-muted-foreground">
+                                Set another rate as default first
+                            </span>
+                        )}
+                    </div>
+                );
+            },
         },
     ];
 
@@ -269,8 +288,7 @@ const TaxRates = () => {
                     toast.success('Tax rate deleted successfully');
                 },
                 onError: (error) => {
-                    // @ts-ignore
-                    toast.error(error?.response.data.message || 'Internal Server Error!');
+                    toast.error(getBackendErrorMessage(error, 'Internal Server Error!'));
                 },
             });
     };
@@ -323,6 +341,7 @@ const TaxRates = () => {
                                 module="Tax_Rates"
                                 route="companyTaxRate"
                                 noLabel
+                                onImported={handleTaxRatesImported}
                                 hasPermission={hasPermission(
                                     userGroupPermissions,
                                     SYSTEM_MODULES.UTILITIES.SETUP.COMPANY_DETAILS.TAX_RATES.code,

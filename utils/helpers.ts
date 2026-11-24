@@ -88,6 +88,13 @@ export function toNumberOrNil(value: unknown, decimals = 2): number | undefined 
     return Number(num.toFixed(decimals));
 }
 
+/** Preserve a backend 4xx message verbatim instead of replacing it with a generic toast. */
+export function getBackendErrorMessage(error: unknown, fallback: string): string {
+    const data = (error as { response?: { data?: { message?: unknown; error?: unknown } } })?.response?.data;
+    const message = data?.message ?? data?.error;
+    return typeof message === 'string' && message.length > 0 ? message : fallback;
+}
+
 /** toNumberOrNil with a fallback of 0 - payload-safe for submitted values. */
 export function toNumber(value: unknown, decimals = 2): number {
     return toNumberOrNil(value, decimals) ?? 0;

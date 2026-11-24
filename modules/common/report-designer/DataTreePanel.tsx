@@ -46,6 +46,8 @@ import {
     useGetReportDataSource,
     useGetAvailableDataSources,
     getReportDataSourceFn,
+    notifyReportError,
+    notifyReportSuccess,
     type ReportDefinition,
     type ReportDataSourceSummary,
     type ReportField,
@@ -55,7 +57,6 @@ import {
     type ReportGroup,
 } from '@/api-queries/report-designer';
 import { mapReportFieldType } from './report-designer';
-import { toast } from 'sonner';
 
 interface DataTreePanelProps {
     definition: ReportDefinition;
@@ -252,7 +253,7 @@ export function DataTreePanel({
                 setSelectedRelatedId(items[0].id);
             }
         } catch (error: any) {
-            toast.error(error?.response?.data?.message || 'Failed to fetch related data sources.');
+            notifyReportError(error, 'Failed to fetch related data sources.');
         } finally {
             setLoadingRelated(false);
         }
@@ -262,7 +263,7 @@ export function DataTreePanel({
         if (!selectedRelatedId) return;
         const exists = definition.dataSources.some((d) => d.sourceId === selectedRelatedId);
         if (exists) {
-            toast.error('This data source is already added.');
+            notifyReportError('This data source is already added.');
             return;
         }
 
@@ -276,9 +277,9 @@ export function DataTreePanel({
         try {
             await getReportDataSourceFn(selectedRelatedId);
         } catch (error: any) {
-            toast.error(
-                error?.response?.data?.message ||
-                    `This relationship is not supported: ${candidate?.name || selectedRelatedId}`,
+            notifyReportError(
+                error,
+                `This relationship is not supported: ${candidate?.name || selectedRelatedId}`,
             );
             return;
         }
@@ -293,7 +294,7 @@ export function DataTreePanel({
 
         setExpandedSources((prev) => ({ ...prev, [selectedRelatedId]: true }));
         setRelatedModalOpen(false);
-        toast.success(`Added related source ${candidate?.name || selectedRelatedId}`);
+        notifyReportSuccess(`Added related source ${candidate?.name || selectedRelatedId}`);
     };
 
     const applySourceRemoval = (bindings: { id: string; sourceId: string }[]) => {
@@ -391,7 +392,7 @@ export function DataTreePanel({
 
     const handleRemoveSource = async (bindingId: string, sourceId: string) => {
         if (definition.dataSources.length <= 1) {
-            toast.error('At least one data source is required.');
+            notifyReportError('At least one data source is required.');
             return;
         }
         const references = collectSourceReferences(definition, bindingId);
@@ -405,7 +406,7 @@ export function DataTreePanel({
             return;
         }
         applySourceRemoval([{ id: bindingId, sourceId }]);
-        toast.success('Removed source.');
+        notifyReportSuccess('Removed source.');
     };
 
     const confirmRemoveSource = () => {
@@ -416,7 +417,7 @@ export function DataTreePanel({
         ];
         applySourceRemoval(bindings);
         setPendingRemoval(null);
-        toast.success('Removed source and its dependent references.');
+        notifyReportSuccess('Removed source and its dependent references.');
     };
 
     // Parameter Add Form State
@@ -428,7 +429,7 @@ export function DataTreePanel({
         if (!paramId.trim()) return;
         const cleanId = paramId.trim().replace(/[^a-zA-Z0-9_]/g, '');
         if (definition.parameters.some((p) => p.id === cleanId)) {
-            toast.error('Parameter identifier already exists.');
+            notifyReportError('Parameter identifier already exists.');
             return;
         }
         onChangeDefinition((prev) => ({
@@ -529,7 +530,7 @@ export function DataTreePanel({
 
     const handleAddFilter = () => {
         if (!filterField) {
-            toast.error('Select a field for the filter.');
+            notifyReportError('Select a field for the filter.');
             return;
         }
         const op = filterOp.toUpperCase();
@@ -540,13 +541,13 @@ export function DataTreePanel({
             value = null;
         } else if (filterValueMode === 'parameter') {
             if (!filterParam) {
-                toast.error('Select a parameter to bind to this filter.');
+                notifyReportError('Select a parameter to bind to this filter.');
                 return;
             }
             value = { parameter: filterParam };
         } else if (isBetweenOperator(op)) {
             if (filterLiteral === '' || filterLiteralTo === '') {
-                toast.error('BETWEEN requires two values (from and to).');
+                notifyReportError('BETWEEN requires two values (from and to).');
                 return;
             }
             value = [coerceFilterValue(filterLiteral), coerceFilterValue(filterLiteralTo)];
@@ -556,21 +557,21 @@ export function DataTreePanel({
                 .map((s) => s.trim())
                 .filter((s) => s !== '');
             if (tokens.length === 0) {
-                toast.error(`${op} requires at least one value (comma-separated).`);
+                notifyReportError(`${op} requires at least one value (comma-separated).`);
                 return;
             }
             const t = String(selectedFilterFieldMeta?.type || 'string').toLowerCase();
             if (t === 'number' || t === 'currency') {
                 const invalid = tokens.filter((tok) => Number.isNaN(Number(tok)));
                 if (invalid.length > 0) {
-                    toast.error(`Invalid numeric value(s): ${invalid.join(', ')}.`);
+                    notifyReportError(`Invalid numeric value(s): ${invalid.join(', ')}.`);
                     return;
                 }
             }
             value = tokens.map((tok) => coerceFilterValue(tok));
         } else {
             if (filterLiteral === '') {
-                toast.error('Enter a value for the filter.');
+                notifyReportError('Enter a value for the filter.');
                 return;
             }
             value = coerceFilterValue(filterLiteral);

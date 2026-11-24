@@ -867,29 +867,81 @@ function resolveExportFileName(disposition: string | undefined, fallback: string
 
 /** Extracts the backend's user-facing message from common API error envelopes. */
 function extractApiErrorMessage(payload: any): string | undefined {
-    return (
-        payload?.message ||
-        payload?.error ||
-        payload?.data?.message ||
-        payload?.data?.error ||
-        payload?.response?.data?.message ||
-        payload?.response?.data?.error ||
-        undefined
-    );
+    // For Axios errors the HTTP body must win over `error.message` ("Request failed with
+    // status code 422"). For already-unwrapped JSON envelopes, `message` is authoritative.
+    const isAxiosLike = payload?.response !== undefined || payload?.isAxiosError === true;
+    const body = isAxiosLike ? payload?.response?.data : payload?.data;
+    const candidates = isAxiosLike
+        ? [body?.message, body?.error, payload?.message, payload?.error]
+        : [payload?.message, payload?.error, body?.message, body?.error];
+    if (typeof body === 'string' && body.trim()) candidates.splice(isAxiosLike ? 0 : 2, 0, body);
+    for (const candidate of candidates) {
+        if (typeof candidate === 'string' && candidate.trim()) return candidate;
+    }
+    return undefined;
+}
+
+/**
+ * One message resolver for every Report Designer error path. The backend always supplies
+ * `message`; preserve it verbatim (including access-denied / not-found text), then fall
+ * back to a thrown Error message and finally to a caller-supplied generic message.
+ */
+export function getReportApiErrorMessage(error: any, fallback: string): string {
+    return extractApiErrorMessage(error) || (typeof error?.message === 'string' ? error.message : '') || fallback;
+}
+
+/** Report toasts must not sit over the preview or its buttons for the default 20s. */
+export const REPORT_TOAST_DURATION = 5000;
+
+/** Shared toast helpers keep every Report Designer message scoped and short-lived. */
+export function notifyReportError(errorOrMessage: any, fallback?: string, id?: string): void {
+    const message =
+        typeof errorOrMessage === 'string'
+            ? errorOrMessage
+            : getReportApiErrorMessage(errorOrMessage, fallback ?? 'Something went wrong.');
+    toast.error(message, {
+        ...(id ? { id } : {}),
+        duration: REPORT_TOAST_DURATION,
+    });
+}
+
+export function notifyReportSuccess(message: string): void {
+    toast.success(message, { duration: REPORT_TOAST_DURATION });
+}
+
+/** True for reply bodies that must never be saved as an export file. */
+function isNonFileExportContentType(contentType: string): boolean {
+    return /json|text\/plain|text\/html|xml/i.test(contentType);
+}
+
+/** Reads a Blob/string/JSON reply so error messages survive `responseType: 'blob'`. */
+async function readResponseText(payload: any): Promise<string> {
+    if (payload == null) return '';
+    if (typeof payload === 'string') return payload;
+    if (typeof payload?.text === 'function') return payload.text();
+    if (typeof TextDecoder !== 'undefined' && (payload instanceof ArrayBuffer || ArrayBuffer.isView(payload))) {
+        return new TextDecoder().decode(payload as ArrayBuffer);
+    }
+    if (typeof payload === 'object') {
+        try {
+            return JSON.stringify(payload);
+        } catch {
+            return '';
+        }
+    }
+    return '';
 }
 
 /** Decodes an error payload returned as a Blob (the export endpoints use `responseType: 'blob'`). */
 async function readBlobErrorMessage(payload: any): Promise<string | undefined> {
     if (!payload) return undefined;
-    if (payload instanceof Blob) {
-        const text = await payload.text();
-        try {
-            return extractApiErrorMessage(JSON.parse(text)) || text.trim() || undefined;
-        } catch {
-            return text.trim() || undefined;
-        }
+    const text = await readResponseText(payload);
+    if (!text) return getReportApiErrorMessage(payload, '') || undefined;
+    try {
+        return getReportApiErrorMessage(JSON.parse(text), '') || text.trim() || undefined;
+    } catch {
+        return text.trim() || undefined;
     }
-    return extractApiErrorMessage(payload) || (typeof payload === 'string' ? payload.trim() : undefined);
 }
 
 function saveBlobToDisk(data: BlobPart, format: ExportFormat, fileName: string) {
@@ -916,28 +968,37 @@ async function performBlobExport(
 ): Promise<void> {
     try {
         const response = await request;
-        const contentType = String(response.headers?.['content-type'] || '');
-        if (contentType.includes('application/json')) {
-            const text = await (response.data as Blob).text();
-            let parsed: any = { message: 'Export failed' };
+        const responseBody = response.data;
+        const contentType = String(response.headers?.['content-type'] || responseBody?.type || '');
+        // A 200 JSON/text body is still an error: never hand it to the browser as a
+        // .csv/.xlsx/.pdf, and never show a generic "download succeeded" toast for it.
+        if (isNonFileExportContentType(contentType)) {
+            const text = await readResponseText(responseBody);
+            let parsed: any;
             try {
                 parsed = JSON.parse(text);
             } catch {}
-            throw new Error(parsed?.message || parsed?.error || 'Export failed');
+            throw new Error(getReportApiErrorMessage(parsed ?? text, text.trim() || 'Export failed'));
+        }
+
+        if (
+            !(responseBody instanceof Blob) &&
+            typeof responseBody?.text !== 'function' &&
+            typeof responseBody !== 'string'
+        ) {
+            throw new Error('The export response was not a file. Please try again.');
         }
 
         const disposition = response.headers?.['content-disposition'];
         const resolvedFileName = resolveExportFileName(disposition, fallbackFileName);
-        saveBlobToDisk(response.data, format, resolvedFileName);
+        saveBlobToDisk(responseBody, format, resolvedFileName);
     } catch (error: any) {
         const message =
             (await readBlobErrorMessage(error?.response?.data)) ||
-            extractApiErrorMessage(error) ||
-            error?.message ||
-            'Failed to export report';
+            getReportApiErrorMessage(error, 'Failed to export report');
         // One toast per failure: dismiss anything stale first so an old error does not linger.
         toast.dismiss();
-        toast.error(message);
+        notifyReportError(message);
         const wrapped = new Error(message);
         (wrapped as any).response = error?.response;
         (wrapped as any).cause = error;

@@ -106,7 +106,7 @@ export const taxRateBaseSchema = z.object({
     type: z.enum(['TAX-RATE', 'TAX-RATE-VARIATION']),
     internalTaxId: z.number().min(1, 'Internal Tax ID is required'),
     taxRateId: z.number().min(1, 'Tax Rate ID is required'),
-    description: z.string().min(1, 'Description is required'),
+    description: z.string({ error: 'Description is required' }).trim().min(1, 'Description is required'),
     positionTaxReportOutput: z.string().optional(),
     positionTaxReportInput: z.string().optional(),
     taxInputControlAccountId: z.string().optional(),
@@ -117,7 +117,9 @@ export const taxRateBaseSchema = z.object({
     priorityRate: z.boolean(),
     default: z.boolean(),
     userSelectable: z.boolean(),
-    taxRatePercent: z.number().min(0, 'Percentage is required'),
+    taxRatePercent: z.number({ error: 'Tax Rate Percentage is required' })
+        .min(0, 'Tax Rate Percentage must be between 0 and 100')
+        .max(100, 'Tax Rate Percentage must be between 0 and 100'),
     taxAgencyId: z.string().optional(),
 });
 
@@ -136,16 +138,29 @@ export type TaxRateCreateSchema = z.infer<typeof taxRateCreateSchema>;
 
 export type MutateTaxRateResponse = {
     success: boolean;
+    message?: string;
 };
 
+function toMutationResponse(response: { status?: number; data?: MutateTaxRateResponse | void }): MutateTaxRateResponse {
+    if (response.status === 204 || !response.data) {
+        return { success: true, message: '' };
+    }
+    return response.data as MutateTaxRateResponse;
+}
+
+function invalidateTaxRateQueries(queryClient: ReturnType<typeof useQueryClient>) {
+    queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.taxRates)] });
+    queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.companyTaxRate)] });
+}
+
 export async function createTaxRate(data: TaxRateCreateSchema): Promise<MutateTaxRateResponse> {
-    return (
+    return toMutationResponse(
         await axiosInstance({
             url: apiUrls.taxRates.create.url,
             method: apiUrls.taxRates.create.method,
             data,
         })
-    ).data;
+    );
 }
 
 export const useCreateTaxRate = () => {
@@ -153,7 +168,7 @@ export const useCreateTaxRate = () => {
     return useMutation({
         mutationFn: createTaxRate,
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.taxRates)] });
+            invalidateTaxRateQueries(queryClient);
         },
     });
 };
@@ -166,13 +181,13 @@ export type TaxRateUpdateSchema = z.infer<typeof taxRateUpdateSchema>;
 
 export async function updateTaxRate(data: TaxRateUpdateSchema): Promise<MutateTaxRateResponse> {
     const { id, ...payload } = data;
-    return (
+    return toMutationResponse(
         await axiosInstance({
             url: apiUrls.taxRates.update.url(id),
             method: apiUrls.taxRates.update.method,
             data: payload,
         })
-    ).data;
+    );
 }
 
 export const useUpdateTaxRate = () => {
@@ -180,7 +195,7 @@ export const useUpdateTaxRate = () => {
     return useMutation({
         mutationFn: updateTaxRate,
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.taxRates)] });
+            invalidateTaxRateQueries(queryClient);
         },
     });
 };
@@ -188,12 +203,12 @@ export const useUpdateTaxRate = () => {
 // Tax Rate Delete
 
 export async function removeTaxRate(id: string): Promise<MutateTaxRateResponse> {
-    return (
+    return toMutationResponse(
         await axiosInstance({
             url: apiUrls.taxRates.delete.url(id),
             method: apiUrls.taxRates.delete.method,
         })
-    ).data;
+    );
 }
 
 export const useRemoveTaxRate = () => {
@@ -201,7 +216,7 @@ export const useRemoveTaxRate = () => {
     return useMutation({
         mutationFn: removeTaxRate,
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.taxRates)] });
+            invalidateTaxRateQueries(queryClient);
         },
     });
 };
