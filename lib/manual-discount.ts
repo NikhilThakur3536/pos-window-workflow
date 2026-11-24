@@ -13,6 +13,10 @@ export interface ManualDiscountSource {
     manualDiscountType?: ManualDiscountType;
 }
 
+export interface DiscountLine extends ManualDiscountSource {
+    lineTotal?: number;
+}
+
 export const roundDiscount = (value: number) => Math.round((Number.isFinite(value) ? value : 0) * 100) / 100;
 
 export const clampDiscount = (value: number, min: number, max: number) =>
@@ -45,11 +49,19 @@ export function getManualDiscountAmount(item: ManualDiscountSource, grossAmount:
         : roundDiscount(clampDiscount(value.amount, 0, gross));
 }
 
-export function toManualDiscountPayload(item: ManualDiscountSource) {
+// `grossAmount` is the line's own total (unit price x quantity). When supplied, an amount
+// discount is clamped to it so neither the evaluate nor the create payload can charge more
+// discount than the line is worth and drive the payable line total negative.
+export function toManualDiscountPayload(item: ManualDiscountSource, grossAmount?: number) {
     const value = getManualDiscountValue(item);
+    const hasGross = grossAmount !== undefined;
+    const gross = hasGross ? Math.max(0, Number.isFinite(grossAmount) ? (grossAmount as number) : 0) : 0;
 
     return {
-        manualDiscountAmount: value.mode === 'AMOUNT' ? roundDiscount(Math.max(0, value.amount)) : 0,
+        manualDiscountAmount:
+            value.mode === 'AMOUNT'
+                ? roundDiscount(hasGross ? clampDiscount(value.amount, 0, gross) : Math.max(0, value.amount))
+                : 0,
         discountPercentage: value.mode === 'PERCENT' ? roundDiscount(clampDiscount(value.percentage, 0, 100)) : 0,
     };
 }
@@ -77,8 +89,7 @@ export function withManualDiscount<T extends ManualDiscountSource>(
     const mode = value.mode;
     const amount = mode === 'AMOUNT' ? roundDiscount(clampDiscount(value.amount, 0, gross)) : 0;
     const percentage = mode === 'PERCENT' ? roundDiscount(clampDiscount(value.percentage, 0, 100)) : 0;
-    const effectiveAmount =
-        mode === 'PERCENT' ? roundDiscount((gross * percentage) / 100) : amount;
+    const effectiveAmount = mode === 'PERCENT' ? roundDiscount((gross * percentage) / 100) : amount;
 
     // Keep the automatic (quantity-wise) discount already on the line: editing the manual
     // discount or toggling its mode must never clear it. The legacy `discount` field carries
@@ -91,6 +102,25 @@ export function withManualDiscount<T extends ManualDiscountSource>(
         manualDiscountType: mode,
         manualDiscountAmount: amount,
         discountPercentage: percentage,
+        discount: totalDiscount,
+        lineTotal: roundDiscount(gross - totalDiscount),
+    };
+}
+
+// Normalises a cart line after its quantity or price changed. The stored manual amount can
+// become larger than the new line total, so it is clamped and every dependent value is
+// rebuilt from the clamped figure. The automatic/legacy discount is kept, but the combined
+// discount can never exceed the line total.
+export function withClampedLineDiscount<T extends DiscountLine>(item: T, grossAmount: number): T {
+    const gross = Math.max(0, Number.isFinite(grossAmount) ? grossAmount : 0);
+    const manualPayload = toManualDiscountPayload(item, gross);
+    const normalized = { ...item, ...manualPayload };
+    const manualAmount = getManualDiscountAmount(normalized, gross);
+    const automaticAmount = getAutomaticDiscountAmount(normalized, gross);
+    const totalDiscount = roundDiscount(Math.min(gross, automaticAmount + manualAmount));
+
+    return {
+        ...normalized,
         discount: totalDiscount,
         lineTotal: roundDiscount(gross - totalDiscount),
     };

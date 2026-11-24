@@ -75,6 +75,10 @@ function StockDetailsWrapper({
             alternativeDescription: initialData?.alternativeDescription || '',
             barcode: initialData?.barcode || '',
             generalCode: initialData?.generalCode || '',
+            stockType: initialData?.stockTypeId || '',
+            unitCode: initialData?.unitCode || '',
+            caseCode: initialData?.caseCode || '',
+            shrinkCode: initialData?.shrinkCode || '',
             storageBinLocation: initialData?.storageLocation || '',
             packSize:
                 initialData?.packSize !== undefined && initialData?.packSize !== null
@@ -110,6 +114,13 @@ function StockDetailsWrapper({
             domesticReverseCharge: initialData?.domesticReverseCharge ?? false,
             abcClassification: initialData?.abcClassification || '',
             overrideGrvLabelQty: initialData?.overrideGrvLabelQuantity ?? false,
+            overrideQty:
+                initialData?.overrideGrvLabelQuantityValue !== undefined &&
+                initialData?.overrideGrvLabelQuantityValue !== null
+                    ? String(initialData.overrideGrvLabelQuantityValue)
+                    : '',
+            excludeFromExtraCharge: initialData?.excludeFromExtraChargeCostAllocationOnGrv ?? false,
+            ignoreQuantityChange: initialData?.ignoreQuantityChangeSecurityOverride ?? false,
             allowSellingUnderCost: initialData?.allowSellingUnderCost ?? false,
             allowSellingIntoNegative: initialData?.allowSellingIntoNegative ?? false,
             allowDiscount: initialData?.allowDiscount ?? false,
@@ -119,6 +130,7 @@ function StockDetailsWrapper({
                     ? String(initialData.dormantDays)
                     : '',
             scaleItem: initialData?.scaleItem ?? false,
+            storeSerialNumbers: initialData?.storeSerialNumbers ?? false,
             categoryId: initialData?.categoryId || '',
             subCategoryId: initialData?.subCategoryId || '',
             rangeId: initialData?.rangeId || '',
@@ -153,6 +165,7 @@ function StockDetailsWrapper({
     };
 
     const categories = useGetCategories({})?.data?.data?.rows;
+    const stockType = watch('stockType');
     const categoryId = watch('categoryId');
     const subCategories = useGetSubCategories(categoryId ? { categoryId } : {})?.data?.data?.rows;
     const subCategoryId = watch('subCategoryId');
@@ -396,6 +409,9 @@ function StockDetailsWrapper({
                                                 <SelectContent>
                                                     <SelectItem value="stock">Stock</SelectItem>
                                                     <SelectItem value="non-stock">Non-Stock</SelectItem>
+                                                    {stockType && stockType !== 'stock' && stockType !== 'non-stock' ? (
+                                                        <SelectItem value={stockType}>{stockType}</SelectItem>
+                                                    ) : null}
                                                 </SelectContent>
                                             </Select>
                                         </FormControl>
@@ -1742,18 +1758,22 @@ function StockDetailsWrapper({
 
 export default function StockDetailsForm({
     stockId,
+    initialData,
     backButton,
     onClose,
 }: {
     stockId: string;
+    initialData?: StockDetails;
     backButton?: ReactNode;
     onClose: () => void;
 }) {
-    const stockDetails = useCompanyStockDetailById(stockId);
+    // The dialog already fetched the detail record before mounting this tab. Reuse it so each
+    // edit click performs exactly one GET; fall back to fetching only when used standalone.
+    const stockDetails = useCompanyStockDetailById(initialData ? '' : stockId);
     return (
         <StockDetailsWrapper
             stockId={stockId}
-            initialData={stockDetails.data?.data}
+            initialData={initialData ?? stockDetails.data?.data}
             backButton={backButton}
             onClose={onClose}
         />

@@ -1671,6 +1671,7 @@ import {
     getManualDiscountValue,
     hasManualDiscount,
     toManualDiscountPayload,
+    withClampedLineDiscount,
     withManualDiscount,
 } from '@/lib/manual-discount';
 
@@ -1952,7 +1953,7 @@ const AccountSales = () => {
                           stockDispositionVersion: item.stockDispositionVersion ?? 1,
                       }
                     : {}),
-                ...toManualDiscountPayload(item),
+                ...toManualDiscountPayload(item, (item.unitPrice || 0) * item.quantity),
             })),
             ...rewardLines.map((reward, index) => toEvaluateRewardItem(reward, `line-free-${index + 1}`)),
         ],
@@ -2221,6 +2222,7 @@ const AccountSales = () => {
                 manualDiscountAmount: soItem.manualDiscountAmount,
                 discountPercentage: soItem.discountPercentage,
             });
+            const grossAmount = unitPrice * quantity;
             const manualAmount = hasManualMetadata
                 ? getManualDiscountAmount(
                       {
@@ -2228,9 +2230,9 @@ const AccountSales = () => {
                           manualDiscountAmount: manualValue.amount,
                           discountPercentage: manualValue.percentage,
                       },
-                      unitPrice * quantity,
+                      grossAmount,
                   )
-                : Math.min(Math.max(soItem.discount || 0, 0), unitPrice * quantity);
+                : Math.min(Math.max(soItem.discount || 0, 0), grossAmount);
             const selectedPricing: CartItemPricingType = {
                 id: soItem.companyStockPricingId || '',
                 companyStockPricingTypeId: soItem.companyStockPricingTypeId || '',
@@ -2239,21 +2241,24 @@ const AccountSales = () => {
                 type: pricingType,
             };
             return [
-                {
-                    ...detail,
-                    quantity,
-                    discount: manualAmount,
-                    manualDiscountType: hasManualMetadata ? manualValue.mode : 'AMOUNT',
-                    manualDiscountAmount: hasManualMetadata ? manualValue.amount : manualAmount,
-                    discountPercentage: hasManualMetadata ? manualValue.percentage : 0,
-                    unitPrice,
-                    lineTotal: unitPrice * quantity - manualAmount,
-                    companyStockPricingId: soItem.companyStockPricingId,
-                    companyStockPricingTypeId: soItem.companyStockPricingTypeId,
-                    type: pricingType,
-                    selectedPricing,
-                    salesOrderItemId: soItem.id || soItem.salesOrderItemId,
-                } as AccountSaleCartItem,
+                withClampedLineDiscount(
+                    {
+                        ...detail,
+                        quantity,
+                        discount: manualAmount,
+                        manualDiscountType: hasManualMetadata ? manualValue.mode : 'AMOUNT',
+                        manualDiscountAmount: hasManualMetadata ? manualValue.amount : manualAmount,
+                        discountPercentage: hasManualMetadata ? manualValue.percentage : 0,
+                        unitPrice,
+                        lineTotal: grossAmount - manualAmount,
+                        companyStockPricingId: soItem.companyStockPricingId,
+                        companyStockPricingTypeId: soItem.companyStockPricingTypeId,
+                        type: pricingType,
+                        selectedPricing,
+                        salesOrderItemId: soItem.id || soItem.salesOrderItemId,
+                    } as AccountSaleCartItem,
+                    grossAmount,
+                ),
             ];
         });
 
@@ -2383,7 +2388,7 @@ const AccountSales = () => {
                     quantity: item.quantity,
                     unitPrice: item.unitPrice,
                     discount: getAutomaticDiscountAmount(item, (item.unitPrice || 0) * item.quantity),
-                    ...toManualDiscountPayload(item),
+                    ...toManualDiscountPayload(item, (item.unitPrice || 0) * item.quantity),
                     isDiscountOverride: isItemDiscounted(item),
                     isPriceOverride: isItemPriceOverridden(item),
                     ...(item.selectedPricing?.priceInclusive !== undefined
@@ -2476,32 +2481,33 @@ const AccountSales = () => {
     // --------------------------------------- END DISCOUNT / PRICE OVERRIDE ---------------------------------------
 
     useEffect(() => {
-        const formattedCartItems: CartItemReponse[] = cartItems.map((item) => ({
-            companyStockDetailId: item.id,
-            companyStockPricingId: item?.companyStockPricingId || '',
-            companyStockPricingTypeId: item?.companyStockPricingTypeId || '',
-            companyTaxRateId: item?.companyTaxRateId || '',
-            quantity: item.quantity,
-            // Manual discount travels in its own fields; keep the legacy discount field for
-            // automatic/legacy values only so the backend never subtracts it twice.
-            discount: getAutomaticDiscountAmount(item, (item.unitPrice || 0) * item.quantity),
-            ...toManualDiscountPayload(item),
-            unitPrice: item.unitPrice,
-            lineTotal: item.lineTotal,
-            ...(item.stockDispositionId
-                ? {
-                      stockDispositionId: item.stockDispositionId,
-                      stockDispositionVersion: item.stockDispositionVersion ?? 1,
-                  }
-                : {}),
-        }));
+        const formattedCartItems: CartItemReponse[] = cartItems.map((item) => {
+            const grossAmount = (item.unitPrice || 0) * item.quantity;
+            const normalizedItem = withClampedLineDiscount(item, grossAmount);
+
+            return {
+                companyStockDetailId: item.id,
+                companyStockPricingId: item?.companyStockPricingId || '',
+                companyStockPricingTypeId: item?.companyStockPricingTypeId || '',
+                companyTaxRateId: item?.companyTaxRateId || '',
+                quantity: item.quantity,
+                // Manual discount travels in its own fields; keep the legacy discount field for
+                // automatic/legacy values only so the backend never subtracts it twice.
+                discount: getAutomaticDiscountAmount(normalizedItem, grossAmount),
+                ...toManualDiscountPayload(item, grossAmount),
+                unitPrice: item.unitPrice,
+                lineTotal: normalizedItem.lineTotal,
+                ...(item.stockDispositionId
+                    ? {
+                          stockDispositionId: item.stockDispositionId,
+                          stockDispositionVersion: item.stockDispositionVersion ?? 1,
+                      }
+                    : {}),
+            };
+        });
 
         setValue('items', formattedCartItems);
     }, [cartItems, setValue, editingPriceLevelItem]);
-
-    const calculateLineTotal = (item: AccountSaleCartItem) => {
-        return item.unitPrice * item.quantity - item.discount;
-    };
 
     const isInclusivePrice =
         asType === 'SALES_ORDER'
@@ -2793,19 +2799,16 @@ const AccountSales = () => {
                     // cannot swap in a different price level for it.
                     if (item.id === editingPriceLevelItem && !item.stockDispositionId) {
                         const newUnitPrice = priceType.priceInclusive || 0;
-                        return {
-                            ...item,
-                            companyStockPricingId: priceType.id,
-                            selectedPricing: priceType,
-                            unitPrice: newUnitPrice,
-                            lineTotal: calculateLineTotal({
+                        return withClampedLineDiscount(
+                            {
                                 ...item,
+                                companyStockPricingId: priceType.id,
+                                selectedPricing: priceType,
                                 unitPrice: newUnitPrice,
-                                quantity: item.quantity,
-                                discount: item.discount,
-                            }),
-                            type: priceType.type,
-                        };
+                                type: priceType.type,
+                            },
+                            newUnitPrice * item.quantity,
+                        );
                     }
                     return item;
                 }),
@@ -2857,12 +2860,15 @@ const AccountSales = () => {
 
         const updatedCartItems = cartItemsRef.current.map((cartItem) => {
             if (cartItem.id === companyStockDetailId && cartItem.selectedSerialNumber === selectedSerialNumber) {
-                return {
-                    ...cartItem,
-                    quantity: effectiveQuantity,
-                    discount: manualAmount,
-                    lineTotal: provisionalLineTotal,
-                };
+                return withClampedLineDiscount(
+                    {
+                        ...cartItem,
+                        quantity: effectiveQuantity,
+                        discount: manualAmount,
+                        lineTotal: provisionalLineTotal,
+                    },
+                    baseLineAmount,
+                );
             }
             return cartItem;
         });
@@ -3645,7 +3651,10 @@ const AccountSales = () => {
                                     ...i,
                                     stockDispositionVersion: nstVersion(d),
                                     unitPrice: price ?? i.unitPrice,
-                                    lineTotal: (price ?? i.unitPrice) * qty - (i.discount || 0),
+                                    lineTotal: Math.max(
+                                        0,
+                                        (price ?? i.unitPrice) * qty - (i.discount || 0),
+                                    ),
                                     quantity: qty,
                                     dispositionRemainingQuantity: d.remainingQuantity,
                                     dispositionAllowPromotionStacking: nstAllowsPromotionStacking(d),
@@ -3880,7 +3889,7 @@ const AccountSales = () => {
                                     discount,
                                     unitPrice,
                                     ...(hasFreeRewards ? { freeQuantity, isFree, promotionalPrice } : {}),
-                                    lineTotal: item?.unitPrice * item.quantity - item.discount || 0,
+                                    lineTotal: Math.max(0, (item?.unitPrice || 0) * item.quantity - (item.discount || 0)),
                                     companyStockPricingId,
                                     type: item?.type,
                                     selectedPricing,
@@ -3918,7 +3927,7 @@ const AccountSales = () => {
                                     discount,
                                     unitPrice,
                                     ...(hasFreeRewards ? { freeQuantity, isFree, promotionalPrice } : {}),
-                                    lineTotal: item?.unitPrice * item.quantity - item.discount || 0,
+                                    lineTotal: Math.max(0, (item?.unitPrice || 0) * item.quantity - (item.discount || 0)),
                                     companyStockPricingId,
                                     type: item?.type,
                                     selectedPricing,

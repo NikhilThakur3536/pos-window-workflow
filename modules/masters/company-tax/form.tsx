@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect } from 'react';
 import moment from 'moment-timezone';
 import { useForm } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
@@ -28,6 +29,29 @@ interface CompanyTaxRateFormProps {
   editData: CompanyTaxRateDetails | null;
 }
 
+// Maps the API record (or nothing, for create mode) to form values.
+// Uses ?? so valid falsy values like 0 / false are preserved.
+const getDefaultValues = (editData: CompanyTaxRateDetails | null): CompanyTaxRateSchema => ({
+  type: editData?.type === 'TAX-RATE-VARIATION' ? 'TAX-RATE-VARIATION' : 'TAX-RATE',
+  internalTaxId: editData?.internalTaxId ?? 0,
+  name: editData?.name ?? '',
+  description: editData?.description ?? '',
+  taxRatePercent: editData?.taxRatePercent ?? 0,
+  taxOnly: editData?.taxOnly ?? false,
+  default: editData?.default ?? false,
+  priorityRate: editData?.priorityRate ?? false,
+  userSelectable: editData?.userSelectable ?? false,
+  startDate: editData?.startDate ?? '',
+  endDate: editData?.endDate ?? null,
+  taxAgencyId: editData?.taxAgencyId ?? '',
+  taxInputControlAccountId: editData?.taxInputControlAccountId ?? '',
+  taxOutputControlAccountId: editData?.taxOutputControlAccountId ?? '',
+  positionTaxReportInput: editData?.positionTaxReportInput ?? '',
+  positionTaxReportOutput: editData?.positionTaxReportOutput ?? '',
+  timezone: editData?.timezone ?? moment.tz.guess(),
+  locations: editData?.locations ?? [],
+});
+
 const CompanyTaxRateForm = ({ open, editData, onClose }: CompanyTaxRateFormProps) => {
   const isEditing = !!editData;
   const createMutation = useCreateCompanyTaxRate();
@@ -35,29 +59,17 @@ const CompanyTaxRateForm = ({ open, editData, onClose }: CompanyTaxRateFormProps
 
   const form = useForm<CompanyTaxRateSchema>({
     resolver: zodResolver(companyTaxRateSchema),
-    defaultValues: {
-      type: editData?.type === 'TAX-RATE-VARIATION' ? 'TAX-RATE-VARIATION' : 'TAX-RATE',
-      internalTaxId: editData?.internalTaxId || 0,
-      name: editData?.name || '',
-      description: editData?.description || '',
-      taxRatePercent: editData?.taxRatePercent || 0,
-      taxOnly: editData?.taxOnly || false,
-      default: editData?.default || false,
-      priorityRate: editData?.priorityRate || false,
-      userSelectable: editData?.userSelectable || false,
-      startDate: editData?.startDate || '',
-      endDate: editData?.endDate || null,
-      taxAgencyId: editData?.taxAgencyId || '',
-      taxInputControlAccountId: editData?.taxInputControlAccountId || '',
-      taxOutputControlAccountId: editData?.taxOutputControlAccountId || '',
-      positionTaxReportInput: editData?.positionTaxReportInput || '',
-      positionTaxReportOutput: editData?.positionTaxReportOutput || '',
-      timezone: editData?.timezone || moment.tz.guess(),
-      locations: editData?.locations || [],
-    },
+    defaultValues: getDefaultValues(editData),
   });
 
   const { handleSubmit, control } = form;
+
+  // Re-populate the form whenever the dialog opens or the selected record changes
+  useEffect(() => {
+    if (open) {
+      form.reset(getDefaultValues(editData));
+    }
+  }, [open, editData, form]);
 
   function onSubmit(values: CompanyTaxRateSchema) {
     if (isEditing && editData?.id) {
@@ -82,7 +94,7 @@ const CompanyTaxRateForm = ({ open, editData, onClose }: CompanyTaxRateFormProps
         onSuccess: (data) => {
           if (data.success) {
             toast.success('Tax Rate created successfully');
-            form.reset();
+            form.reset(getDefaultValues(null));
             onClose();
           } else {
             toast.error(data.message || 'Creation failed');
@@ -96,7 +108,7 @@ const CompanyTaxRateForm = ({ open, editData, onClose }: CompanyTaxRateFormProps
   }
 
   function onOpenChange() {
-    form.reset();
+    form.reset(getDefaultValues(null));
     onClose();
   }
 
@@ -114,7 +126,7 @@ const CompanyTaxRateForm = ({ open, editData, onClose }: CompanyTaxRateFormProps
               <div>
                 <Label>Name <MandatoryField /></Label>
                 <FormField control={control} name="name" render={({ field }) => (
-                  <FormItem><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>
+                  <FormItem><FormControl><Input {...field} value={field.value ?? ''} /></FormControl><FormMessage /></FormItem>
                 )} />
               </div>
               <div>
@@ -138,17 +150,17 @@ const CompanyTaxRateForm = ({ open, editData, onClose }: CompanyTaxRateFormProps
               <div>
                 <Label>Tax Rate % <MandatoryField /></Label>
                 <FormField control={control} name="taxRatePercent" render={({ field }) => (
-                  <FormItem><FormControl><Input type="number" step="0.01" min={0} max={100} {...field} onChange={(e) => field.onChange(toNumberOrNil(e.target.value))} /></FormControl><FormMessage /></FormItem>
+                  <FormItem><FormControl><Input type="number" step="0.01" min={0} max={100} {...field} value={field.value ?? ''} onChange={(e) => field.onChange(toNumberOrNil(e.target.value))} /></FormControl><FormMessage /></FormItem>
                 )} />
               </div>
               <div>
                 <Label>Internal Tax ID</Label>
                 <FormField control={control} name="internalTaxId" render={({ field }) => (
-                  <FormItem><FormControl><Input type="number" {...field} onChange={(e) => field.onChange(toNumberOrNil(e.target.value))} /></FormControl><FormMessage /></FormItem>
+                  <FormItem><FormControl><Input type="number" {...field} value={field.value ?? ''} onChange={(e) => field.onChange(toNumberOrNil(e.target.value))} /></FormControl><FormMessage /></FormItem>
                 )} />
               </div>
-              {/* Tax Rate ID is auto-generated by the server, so exposed to the user */}
-              </div>
+              {/* Tax Rate ID is auto-generated by the server, so it is not exposed to the user */}
+            </div>
 
             {/* Switches */}
             <div className="grid grid-cols-2 gap-6">
@@ -189,7 +201,7 @@ const CompanyTaxRateForm = ({ open, editData, onClose }: CompanyTaxRateFormProps
             {/* More fields can be added similarly (Accounts, Positions, Dates, etc.) */}
 
             <div className="flex justify-end gap-3 pt-4">
-              <Button type="button" variant="outline" onClick={onClose}>
+              <Button type="button" variant="outline" onClick={onOpenChange}>
                 Cancel
               </Button>
               <Button type="submit" disabled={createMutation.isPending || updateMutation.isPending}>

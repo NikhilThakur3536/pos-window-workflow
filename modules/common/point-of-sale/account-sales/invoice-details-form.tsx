@@ -1850,7 +1850,13 @@ const sourceDocuments: DebtorSourceDocumentItem[] = debtorSourceDocumentData?.da
                                                 {...field}
                                                 type="number"
                                                 step="0.01"
-                                                onChange={(e) => field.onChange(parseFloat(e.target.value) || 0)}
+                                                min="0"
+                                                max="100"
+                                                onChange={(e) =>
+                                                    field.onChange(
+                                                        Math.min(Math.max(parseFloat(e.target.value) || 0, 0), 100),
+                                                    )
+                                                }
                                                 className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
                                             />
                                         </FormControl>

@@ -1117,6 +1117,38 @@ export default function PaymentScreen({
         manualDiscount,
     ]);
 
+    // Payment-level manual discount is capped against the payable basket after every other
+    // discount, so the cashier cannot enter an amount that drives the sale negative.
+    const maxManualDiscount = useMemo(() => {
+        const couponVoucherSum = appliedDiscounts.reduce((sum, d) => sum + d.value, 0);
+        const loyaltyDiscountAmount = getLoyaltyDiscount(loyaltyPointRes);
+
+        if (evaluateData) {
+            return Math.max(
+                0,
+                getEvaluationSaleTotal(evaluateData) +
+                    nstSaleCorrection -
+                    couponVoucherSum -
+                    loyaltyDiscountAmount,
+            );
+        }
+
+        const otherDiscounts = Math.max(0, totalAppliedDiscount - Number(manualDiscount || 0));
+        return Math.max(0, cartTotal - otherDiscounts);
+    }, [
+        appliedDiscounts,
+        cartTotal,
+        evaluateData,
+        loyaltyPointRes,
+        manualDiscount,
+        nstSaleCorrection,
+        totalAppliedDiscount,
+    ]);
+
+    useEffect(() => {
+        setManualDiscount((previous) => Math.min(previous, maxManualDiscount));
+    }, [maxManualDiscount]);
+
     const handleManualDiscountChange = useCallback(
         (e: React.ChangeEvent<HTMLInputElement>) => {
             let value = parseFloat(e.target.value);
@@ -1124,17 +1156,13 @@ export default function PaymentScreen({
                 value = 0;
             }
 
-            const currentCouponVoucherSum = appliedDiscounts.reduce((sum, d) => sum + d.value, 0);
-            const potentialTotalDiscount = value + currentCouponVoucherSum;
-
-            if (potentialTotalDiscount > cartTotal) {
-                toast.error('Total discount cannot be greater than the cart total amount.');
-                value = cartTotal - currentCouponVoucherSum;
-                if (value < 0) value = 0;
+            if (value > maxManualDiscount) {
+                toast.error('Total discount cannot be greater than the amount payable.');
+                value = maxManualDiscount;
             }
             setManualDiscount(value);
         },
-        [cartTotal, appliedDiscounts],
+        [maxManualDiscount],
     );
 
     const isCashCoveringFull = useMemo(() => {
@@ -1471,7 +1499,7 @@ export default function PaymentScreen({
                           stockDispositionVersion: item.stockDispositionVersion,
                       }
                     : {}),
-                ...toManualDiscountPayload(item),
+                ...toManualDiscountPayload(item, (item.unitPrice || 0) * item.quantity),
             })) ?? []),
             ...rewardLines.map((reward, index) =>
                 toEvaluateRewardItem(reward, `line-free-${index + 1}`),

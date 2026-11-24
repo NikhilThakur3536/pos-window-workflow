@@ -58,7 +58,7 @@ export interface ImagesResponse {
 // --------------------------------------- Normalization ---------------------------------------
 //
 // The backend shape is not pinned beyond the curls, so each response is read defensively:
-// an array, a { rows } object, or a single image object are all accepted.
+// an array, a { rows/productImages/categoryImages } object, or a single image object are all accepted.
 
 const asString = (v: unknown): string | undefined => (v === undefined || v === null ? undefined : String(v));
 const asNumber = (v: unknown): number | undefined => (v === undefined || v === null ? undefined : Number(v));
@@ -101,7 +101,13 @@ export const normalizeImagesResponse = (body: unknown): ScopedImage[] => {
     }
     if (target && typeof target === 'object') {
         const record = target as Record<string, unknown>;
-        const rows = record.rows ?? record.list ?? record.images ?? record.items;
+        const rows =
+            record.rows ??
+            record.list ??
+            record.images ??
+            record.items ??
+            record.productImages ??
+            record.categoryImages;
         if (Array.isArray(rows)) {
             return (rows as Record<string, unknown>[]).map(pickImage).filter(Boolean) as ScopedImage[];
         }

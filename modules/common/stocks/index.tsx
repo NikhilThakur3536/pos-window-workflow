@@ -333,7 +333,16 @@ export default function StocksList() {
     return (
         <div className="p-2">
             {action ? (
-                <StockDialog open={action} stockId={stockId} setStockId={setStockId} onClose={() => setAction(false)} />
+                <StockDialog
+                    key={stockId || 'new'}
+                    open={action}
+                    stockId={stockId}
+                    setStockId={setStockId}
+                    onClose={() => {
+                        setAction(false);
+                        setStockId(null);
+                    }}
+                />
             ) : (
                 <PageLoader isLoading={isPending}>
                     <div className="space-y-4 bg-white px-2">
@@ -386,6 +395,7 @@ export default function StocksList() {
                                                             [SYSTEM_PERMISSIONS.CREATE],
                                                         )
                                                     ) {
+                                                        setStockId(null);
                                                         setAction(true);
                                                     } else {
                                                         setIsPermissionDeniedOpen(true);

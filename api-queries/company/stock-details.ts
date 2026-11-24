@@ -135,6 +135,7 @@ export interface StockDetails {
     allowSellingUnderCost: boolean;
     allowSellingIntoNegative: boolean;
     allowDiscount: boolean;
+    storeSerialNumbers?: boolean;
     stockOnHand: number;
     availableStock?: number;
     itemOnHold: boolean;
@@ -254,6 +255,13 @@ export const useCompanyStockDetailById = (stockId: string) => {
         queryKey: [apiUrls.stocks, stockId],
         queryFn: async () => await companyStockDetailById(stockId),
         enabled: !!stockId,
+        // The edit dialog must show the record as it exists when it is opened. Never serve a
+        // cached detail response from a previous edit, and always issue the GET on mount.
+        staleTime: 0,
+        gcTime: 0,
+        refetchOnMount: 'always',
+        refetchOnWindowFocus: false,
+        refetchOnReconnect: false,
     });
 };
 
@@ -306,9 +314,12 @@ export const useUpdateCompanyStockDetail = () => {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: updateCompanyStockDetail,
-        onSuccess: () => {
+        onSuccess: (_data, variables) => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.stocks)] });
             queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.stocks)] });
+            // Detail queries use the API descriptor object as their key prefix, so the list
+            // invalidation above does not cover them.
+            queryClient.invalidateQueries({ queryKey: [apiUrls.stocks, variables.id] });
         },
         onError: (error) => {
             handleError('Stock Details Updation Failed', error);

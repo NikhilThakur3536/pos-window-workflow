@@ -794,12 +794,13 @@ export const getEvaluationManualDiscount = (evaluation: EvaluatePromotionData) =
     return (evaluation.lines ?? []).reduce((sum, line) => sum + getLineManualDiscount(line), 0);
 };
 
-// SALE TOTAL / Amount to Pay. `basketTotal` is the payable base account sales already uses;
-// `totalAfterDiscounts` is the equivalent field in older/newer response shapes. Prefer them
-// over the pre-discount `total` so every screen shows the same payable number.
+// SALE TOTAL / Amount to Pay. `totalAfterDiscounts` is the explicit post-manual payable
+// amount; `basketTotal` is the equivalent legacy/alias field some responses also carry.
+// Prefer the explicit field over `basketTotal` so a cashier's manual line discount is never
+// dropped just because both fields are present. Fall back to `total` only for older shapes.
 export const getEvaluationSaleTotal = (evaluation: EvaluatePromotionData) =>
-    asNumber((evaluation as { basketTotal?: number }).basketTotal) ??
     asNumber(evaluation.totalAfterDiscounts) ??
+    asNumber((evaluation as { basketTotal?: number }).basketTotal) ??
     asNumber(evaluation.total) ??
     (evaluation.lines ?? []).reduce((sum, line) => sum + getLineTotalAfterDiscounts(line), 0);
 

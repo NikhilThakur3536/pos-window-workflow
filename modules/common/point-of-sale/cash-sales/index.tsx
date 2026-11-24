@@ -118,6 +118,7 @@ import {
     hasManualDiscount,
     roundDiscount,
     toManualDiscountPayload,
+    withClampedLineDiscount,
     withManualDiscount,
 } from '@/lib/manual-discount';
 
@@ -445,6 +446,14 @@ export default function POSScreen() {
         return cartItems.find((item) => item.id === quickAddProduct.id && !!item.stockDispositionId) || null;
     }, [quickAddProduct, cartItems]);
 
+    // A quick-add discount is an amount, not a percentage: it can never exceed the line
+    // being added, even after the cashier changes the price or quantity.
+    useEffect(() => {
+        setQuickAddDiscount((previous) =>
+            quickAddExistingNstLine ? 0 : clampDiscount(previous, 0, quickAddLineTotal),
+        );
+    }, [quickAddExistingNstLine, quickAddLineTotal]);
+
     const { data } = useGetCompanyDefaultSettingsOnesList(true, {
         page: 1,
         limit: 100,
@@ -624,7 +633,7 @@ export default function POSScreen() {
                           stockDispositionVersion: item.stockDispositionVersion,
                       }
                     : {}),
-                ...toManualDiscountPayload(item),
+                ...toManualDiscountPayload(item, (item.unitPrice || 0) * item.quantity),
             })) ?? []),
             ...cartRewardLines.map((reward, index) => toEvaluateRewardItem(reward, `line-free-${index + 1}`)),
         ],
@@ -645,7 +654,7 @@ export default function POSScreen() {
                         companyStockPricingTypeId: item.selectedPricing?.companyStockPricingTypeId,
                         stockDispositionId: item.stockDispositionId,
                         stockDispositionVersion: item.stockDispositionVersion,
-                        ...toManualDiscountPayload(item),
+                        ...toManualDiscountPayload(item, (item.unitPrice || 0) * item.quantity),
                     })) ?? [],
                 unitPrices: cartItems?.map((item) => item.unitPrice) ?? [],
                 selection: promotionSelection,
@@ -953,6 +962,8 @@ export default function POSScreen() {
                         ? existingItem.unitPrice * newQuantity
                         : pricing.priceInclusive * newQuantity;
 
+                    const effectiveDiscount =
+                        existingItem.stockDispositionId ? 0 : Math.min(finalDiscount, Math.max(0, baseAmount));
                     const updatedItems = [...prevItems];
 
                     const nextPackageScan =
@@ -968,8 +979,8 @@ export default function POSScreen() {
                     updatedItems[existingItemIndex] = {
                         ...existingItem,
                         quantity: newQuantity,
-                        discount: existingItem.stockDispositionId ? 0 : finalDiscount,
-                        lineTotal: baseAmount - (existingItem.stockDispositionId ? 0 : finalDiscount),
+                        discount: effectiveDiscount,
+                        lineTotal: Math.max(0, baseAmount - effectiveDiscount),
                         comment: '',
                         lineComment: '',
                         companyStockPricingId: pricing.id,
@@ -1613,13 +1624,16 @@ export default function POSScreen() {
 
                             const newLineTotal = (item?.unitPrice || 0) * effectiveQuantity - finalDiscount;
 
-                            return {
-                                ...item,
-                                quantity: effectiveQuantity,
-                                discount: finalDiscount,
-                                lineTotal: newLineTotal,
-                                packageScan: nextPackageScan,
-                            };
+                            return withClampedLineDiscount(
+                                {
+                                    ...item,
+                                    quantity: effectiveQuantity,
+                                    discount: finalDiscount,
+                                    lineTotal: newLineTotal,
+                                    packageScan: nextPackageScan,
+                                },
+                                baseLineAmount,
+                            );
                         })
                         .filter(Boolean) as CashSaleCartItem[],
             );
@@ -1705,7 +1719,7 @@ export default function POSScreen() {
                 quantity: item.quantity,
                 unitPrice: item.unitPrice,
                 ...(item.description ? { description: item.description } : {}),
-                ...toManualDiscountPayload(item),
+                ...toManualDiscountPayload(item, (item.unitPrice || 0) * item.quantity),
                 ...(item.selectedPricing?.priceInclusive != null
                     ? { originalUnitPrice: item.selectedPricing.priceInclusive }
                     : {}),
@@ -2257,7 +2271,7 @@ export default function POSScreen() {
                             // The FE never sends an automatic / promotion discount. Only the
                             // cashier's manual line discount is forwarded; the backend prices
                             // the promotion from the same evaluate result shown on screen.
-                            ...toManualDiscountPayload(item),
+                            ...toManualDiscountPayload(item, (item.unitPrice || 0) * item.quantity),
                             comment: item.comment,
                             lineComment: item.lineComment,
                             // Backlog 3013: the scan line posts the exact barcode
@@ -3082,7 +3096,7 @@ export default function POSScreen() {
                     unitPrice: item.unitPrice,
                     lineTotal: item.lineTotal,
                     discount: getAutomaticDiscountAmount(item, (item.unitPrice || 0) * item.quantity),
-                    ...toManualDiscountPayload(item),
+                    ...toManualDiscountPayload(item, (item.unitPrice || 0) * item.quantity),
                     comment: item.comment,
                     lineComment: item.lineComment,
                 })),
@@ -3137,7 +3151,12 @@ export default function POSScreen() {
                         ? (unitPrice * quantity * manual.percentage) / 100
                         : clampDiscount(manual.amount, 0, unitPrice * quantity);
                 const hasManual = manual.mode === 'PERCENT' ? manual.percentage > 0 : manualAmount > 0;
-                const lineDiscount = hasManual ? manualAmount : item?.discount || 0;
+                const grossAmount = unitPrice * quantity;
+                const lineDiscount = clampDiscount(
+                    hasManual ? manualAmount : item?.discount || 0,
+                    0,
+                    grossAmount,
+                );
                 const selectedPricing =
                     item?.selectedPricing ||
                     ({
@@ -3483,7 +3502,7 @@ export default function POSScreen() {
                                         } else {
                                             const num = parseFloat(val);
                                             if (!isNaN(num)) {
-                                                setFormDiscount(num);
+                                                setFormDiscount(clampDiscount(num, 0, 100));
                                             }
                                         }
                                     }}
@@ -3770,7 +3789,9 @@ export default function POSScreen() {
                                         value={quickAddExistingNstLine ? 0 : quickAddDiscount}
                                         onChange={(e) =>
                                             setQuickAddDiscount(
-                                                quickAddExistingNstLine ? 0 : Math.max(0, Number(e.target.value) || 0),
+                                                quickAddExistingNstLine
+                                                    ? 0
+                                                    : clampDiscount(Number(e.target.value) || 0, 0, quickAddLineTotal),
                                             )
                                         }
                                         onKeyDown={(e) => {

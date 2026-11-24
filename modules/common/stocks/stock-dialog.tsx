@@ -91,6 +91,7 @@ export default function StockDialog({ open, onClose, stockId, setStockId }: Stoc
                                   {/* @ts-ignore */}
                                   <item.Comp
                                       stockId={stockId || ''}
+                                      initialData={stockId ? data?.data : undefined}
                                       backButton={
                                           <Button onClick={handleClose} variant="outline" className="h-auto px-6">
                                               <ArrowLeft className="h-5 w-5" />
