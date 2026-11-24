@@ -41,6 +41,65 @@ const FW = {
     heavy: 700,
 } as const;
 
+// The create response returns monetary fields both as numbers and strings ("23.6300").
+type CashSlipAmount = number | string | null | undefined;
+
+type CashSlipApplication = {
+    ruleType?: string;
+    promotionName?: string;
+    totalDiscount?: CashSlipAmount;
+};
+
+type CashSlipItem = CashSaleInvoiceType['cartItems'][number] & {
+    pricingBaseUnitPrice?: CashSlipAmount;
+    pricingSource?: string;
+    promotionName?: string;
+    promotionApplicationSnapshot?: {
+        allocations?: Array<{ discountPercent?: CashSlipAmount }>;
+        manualDiscountAmount?: CashSlipAmount;
+    };
+};
+
+type CashSlipPayment = {
+    tenderType?: string;
+    amount?: CashSlipAmount;
+};
+
+type CashSlipSale = CashSaleInvoiceType['cashSales'] & {
+    promotionEvaluationSnapshot?: {
+        subtotal?: CashSlipAmount;
+        applications?: CashSlipApplication[];
+    };
+    finalPayableAmount?: CashSlipAmount;
+    tax?: { totalTax?: CashSlipAmount };
+    payments?: CashSlipPayment[];
+    paymentSummary?: {
+        tenderType?: string;
+        amountTendered?: CashSlipAmount;
+        changeDue?: CashSlipAmount;
+    };
+};
+
+const toNumber = (value: CashSlipAmount): number => {
+    const parsed = Number(value ?? 0);
+    return Number.isFinite(parsed) ? parsed : 0;
+};
+
+const getCashSlipItemDiscountLabel = (item: CashSlipItem): string => {
+    if (item.pricingSource === 'PROMOTION') return item.promotionName || 'Promotion discount';
+    if (item.pricingSource === 'QUANTITY_DISCOUNT') {
+        const percent = toNumber(item.promotionApplicationSnapshot?.allocations?.[0]?.discountPercent);
+        return `Qty discount ${percent}%`;
+    }
+    return 'Discount';
+};
+
+const getCashSlipApplicationLabel = (application: CashSlipApplication): string => {
+    if (application.ruleType === 'PROMOTION') return application.promotionName || 'Promotion';
+    if (application.ruleType === 'QUANTITY_DISCOUNT') return 'Quantity discount';
+    return (application.ruleType || 'Discount').replace(/_/g, ' ').toLowerCase();
+};
+
 const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: InvoiceProps) => {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
@@ -56,6 +115,8 @@ const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: Invo
     }
 
     const { cartItems, debtor, invoiceDate } = printData;
+    const slipItems = cartItems as CashSlipItem[];
+    const cashSlipSale = (printData as CashSaleInvoiceType).cashSales as CashSlipSale;
 
     let loyaltyDiscountAmount = 0;
     let loyaltySummary: LoyaltySaleSummary | undefined;
@@ -64,9 +125,10 @@ const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: Invo
             cashSales: { loyaltyDiscountAmount = 0, loyaltySummary },
         } = printData as CashSaleInvoiceType);
     }
+    const parsedLoyaltyDiscount = toNumber(loyaltyDiscountAmount);
 
-    const formatCurrency = (amount: number) => {
-        return `${currencySymbol} ${amount ? amount.toFixed(2) : Number(0).toFixed(2)}`;
+    const formatCurrency = (amount: CashSlipAmount) => {
+        return `${currencySymbol} ${toNumber(amount).toFixed(2)}`;
     };
 
     const formatLine = (text: string, maxLength: number = 32) => {
@@ -88,12 +150,12 @@ const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: Invo
         }
     };
 
-    // Evaluate's `lineTotal` is already the payable main total (after promotions and the
-    // manual discount). Only fall back to gross-minus-discount when a line has no lineTotal.
-    const cartTotal = cartItems.reduce((acc, item) => {
-        if (typeof item.lineTotal === 'number') return acc + item.lineTotal;
-        const gross = (item as { lineSubtotal?: number }).lineSubtotal ?? item.quantity * item.unitPrice;
-        return acc + (gross - (item.discount || 0));
+    // Create-response `lineTotal` is the payable line amount after every discount. Only fall
+    // back to gross-minus-discount when a line has no lineTotal (older offline slips).
+    const cartTotal = slipItems.reduce((acc, item) => {
+        if (item.lineTotal != null) return acc + toNumber(item.lineTotal);
+        const gross = (item as { lineSubtotal?: CashSlipAmount }).lineSubtotal ?? item.quantity * item.unitPrice;
+        return acc + (toNumber(gross) - toNumber(item.discount));
     }, 0);
 
     return (
@@ -273,7 +335,7 @@ const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: Invo
                         </TableHeader>
 
                         <TableBody>
-                            {cartItems.map((item, idx) => (
+                            {slipItems.map((item, idx) => (
                                 <Fragment key={idx}>
                                     <TableRow>
                                         <TableCell
@@ -294,9 +356,6 @@ const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: Invo
                                                     <br />
                                                     <span style={{ fontSize: FS.tiny, fontWeight: FW.bold }}>
                                                         NST {(item.dispositionType || '').replace(/_/g, ' ')}
-                                                        {item.originalUnitPrice != null
-                                                            ? ` (was ${currencySymbol}${item.originalUnitPrice})`
-                                                            : ''}
                                                     </span>
                                                 </>
                                             ) : null}
@@ -331,7 +390,11 @@ const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: Invo
                                             className="p-0.5 text-right align-top break-words whitespace-normal"
                                             style={{ fontSize: FS.tiny, fontWeight: FW.normal }}
                                         >
-                                            {(item?.selectedPricing?.priceInclusive ?? item.unitPrice).toFixed(2)}
+                                            {toNumber(
+                                                item.pricingBaseUnitPrice ??
+                                                    item.selectedPricing?.priceInclusive ??
+                                                    item.unitPrice,
+                                            ).toFixed(2)}
                                             <br />x
                                             {(item as CashSaleInvoiceType['cartItems'][number])?.isFree
                                                 ? (item as CashSaleInvoiceType['cartItems'][number])?.freeQuantity
@@ -355,19 +418,18 @@ const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: Invo
                                                 </div>
 
                                                 <div>
-                                                    {item.discount > 0 ? (
+                                                    {toNumber(item.discount) > 0 ? (
                                                         <>
                                                             <span style={{ fontWeight: FW.normal }}>
-                                                                -{item.discount.toFixed(2)}
+                                                                {getCashSlipItemDiscountLabel(item)} -
+                                                                {formatCurrency(item.discount)}
                                                             </span>
                                                             <br />
                                                         </>
                                                     ) : null}
 
                                                     <span style={{ fontWeight: FW.bold }}>
-                                                        {(item as CashSaleInvoiceType['cartItems'][number])?.isFree
-                                                            ? '0.00'
-                                                            : item.lineTotal?.toFixed(2)}
+                                                        {item.isFree ? '0.00' : toNumber(item.lineTotal).toFixed(2)}
                                                     </span>
                                                 </div>
                                             </div>
@@ -380,16 +442,30 @@ const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: Invo
 
                     {type === 'CASH' ? (
                         (() => {
-                            const { cashSales, paymentMethod, appliedDiscount } = printData as CashSaleInvoiceType;
-                            const payments = (cashSales as any)?.payments;
-                            const paymentSummary = (cashSales as any)?.paymentSummary;
-                            const hasSplitPayments = Array.isArray(payments) && payments.length > 0;
+                            const { paymentMethod, appliedDiscount } = printData as CashSaleInvoiceType;
+                            const cashSales = cashSlipSale;
+                            const payments = cashSlipSale.payments ?? [];
+                            const paymentSummary = cashSlipSale.paymentSummary;
+                            const hasSplitPayments = payments.length > 0;
 
-                            const isNamedPromotion = Boolean(cashSales?.promotionName);
-                            const unnamedPromotionDiscount = isNamedPromotion
-                                ? 0
-                                : Number(cashSales?.promotionDiscountAmount || 0);
-                            const appliedDiscountValue = (cashSales.manualDiscount || 0) + unnamedPromotionDiscount;
+                            // Create-response snapshots are authoritative for the totals breakdown.
+                            // Fall back to the slip cart only for older/offline records that lack
+                            // the snapshot fields.
+                            const itemTotal =
+                                cashSlipSale.promotionEvaluationSnapshot?.subtotal != null
+                                    ? toNumber(cashSlipSale.promotionEvaluationSnapshot.subtotal)
+                                    : cartTotal;
+                            const ruleApplications = cashSlipSale.promotionEvaluationSnapshot?.applications ?? [];
+                            const appliedManualDiscount =
+                                slipItems.reduce(
+                                    (sum, item) =>
+                                        sum + toNumber(item.promotionApplicationSnapshot?.manualDiscountAmount),
+                                    0,
+                                ) + toNumber(cashSlipSale.manualDiscount);
+                            const amountPayable =
+                                cashSlipSale.finalPayableAmount != null
+                                    ? toNumber(cashSlipSale.finalPayableAmount)
+                                    : toNumber(cashSlipSale.tenderValue);
 
                             return (
                                 <>
@@ -404,17 +480,25 @@ const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: Invo
                                             }}
                                         >
                                             <span>Item Total:</span>
-                                            <span>
-                                                {formatCurrency(
-                                                    cashSales.tenderValue +
-                                                        (cashSales.manualDiscount || 0) +
-                                                        (cashSales.couponAmount || 0) +
-                                                        (cashSales.voucherAmount || 0) +
-                                                        +(cashSales?.promotionDiscountAmount || 0) +
-                                                        (loyaltyDiscountAmount || 0),
-                                                )}
-                                            </span>
+                                            <span>{formatCurrency(itemTotal)}</span>
                                         </div>
+
+                                        {ruleApplications.map((application, index) => (
+                                            <div
+                                                key={`${application.ruleType ?? 'RULE'}-${index}`}
+                                                style={{
+                                                    display: 'flex',
+                                                    justifyContent: 'space-between',
+                                                    fontWeight: FW.normal,
+                                                }}
+                                            >
+                                                <span className="flex max-w-[130px] items-start gap-1">
+                                                    <span>• </span>
+                                                    {getCashSlipApplicationLabel(application)}
+                                                </span>
+                                                <span>-{formatCurrency(application.totalDiscount)}</span>
+                                            </div>
+                                        ))}
 
                                         <div
                                             style={{
@@ -424,31 +508,10 @@ const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: Invo
                                             }}
                                         >
                                             <span className="flex max-w-[130px] items-start gap-1">
-                                                • Applied Discount:
+                                                • Applied discount:
                                             </span>
-                                            <span>
-                                                -{currencySymbol}{' '}
-                                                {appliedDiscountValue.toFixed(2)}
-                                            </span>
+                                            <span>-{formatCurrency(appliedManualDiscount)}</span>
                                         </div>
-
-                                        {isNamedPromotion &&
-                                        cashSales.promotionDiscountAmount &&
-                                        +cashSales.promotionDiscountAmount > 0 ? (
-                                            <div
-                                                style={{
-                                                    display: 'flex',
-                                                    justifyContent: 'space-between',
-                                                    fontWeight: FW.normal,
-                                                }}
-                                            >
-                                                <span className="flex max-w-[130px] items-start gap-1">
-                                                    <span>• </span>
-                                                    {cashSales?.promotionName}
-                                                </span>
-                                                <span>-{formatCurrency(+cashSales.promotionDiscountAmount)}</span>
-                                            </div>
-                                        ) : null}
 
                                         {cashSales.couponAmount && cashSales.couponAmount > 0 && (
                                             <div
@@ -482,7 +545,7 @@ const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: Invo
                                             </div>
                                         )}
 
-                                        {loyaltyDiscountAmount ? (
+                                        {parsedLoyaltyDiscount > 0 ? (
                                             <div className="flex justify-between" style={{ fontWeight: FW.normal }}>
                                                 <span className="flex max-w-[130px] items-start gap-1">
                                                     <span>• </span>
@@ -495,10 +558,7 @@ const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: Invo
                                                         ) : null}
                                                     </span>
                                                 </span>
-                                                <span>
-                                                    -{currencySymbol}{' '}
-                                                    {loyaltyDiscountAmount.toFixed(2) ?? Number(0).toFixed(2)}
-                                                </span>
+                                                <span>-{formatCurrency(parsedLoyaltyDiscount)}</span>
                                             </div>
                                         ) : null}
 
@@ -518,7 +578,17 @@ const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: Invo
                                                 }}
                                             >
                                                 <span>Amount Payable:</span>
-                                                <span>{formatCurrency(cashSales.tenderValue)}</span>
+                                                <span>{formatCurrency(amountPayable)}</span>
+                                            </div>
+                                            <div
+                                                style={{
+                                                    display: 'flex',
+                                                    justifyContent: 'space-between',
+                                                    fontWeight: FW.normal,
+                                                }}
+                                            >
+                                                <span>VAT included:</span>
+                                                <span>{formatCurrency(cashSlipSale.tax?.totalTax)}</span>
                                             </div>
                                         </div>
                                     </div>
@@ -528,78 +598,49 @@ const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: Invo
                                             {createDashedLine()}
                                         </div>
 
-                                        {hasSplitPayments ? (
-                                            <>
-                                                <div
-                                                    style={{
-                                                        display: 'flex',
-                                                        justifyContent: 'space-between',
-                                                        marginTop: '3px',
-                                                        fontWeight: FW.bold,
-                                                    }}
-                                                >
-                                                    <span>Payment Method:</span>
-                                                    <span>
-                                                        {paymentSummary?.tenderType || paymentMethod.description}
-                                                    </span>
-                                                </div>
+                                        <>
+                                            <div
+                                                style={{
+                                                    display: 'flex',
+                                                    justifyContent: 'space-between',
+                                                    marginTop: '3px',
+                                                    fontWeight: FW.bold,
+                                                }}
+                                            >
+                                                <span>Payment Method:</span>
+                                                <span>{paymentSummary?.tenderType || paymentMethod.description}</span>
+                                            </div>
 
-                                                {payments.map((payment: any, idx: number) => (
-                                                    <div
-                                                        key={idx}
-                                                        style={{
-                                                            display: 'flex',
-                                                            justifyContent: 'space-between',
-                                                            fontWeight: FW.normal,
-                                                        }}
-                                                    >
-                                                        <span>{payment?.tenderType}</span>
-                                                        <span>{formatCurrency(payment?.amount)}</span>
-                                                    </div>
-                                                ))}
+                                            {hasSplitPayments
+                                                ? payments.map((payment, idx) => (
+                                                      <div
+                                                          key={idx}
+                                                          style={{
+                                                              display: 'flex',
+                                                              justifyContent: 'space-between',
+                                                              fontWeight: FW.normal,
+                                                          }}
+                                                      >
+                                                          <span>{payment?.tenderType}</span>
+                                                          <span>{formatCurrency(payment?.amount)}</span>
+                                                      </div>
+                                                  ))
+                                                : null}
 
-                                                <div
-                                                    style={{
-                                                        display: 'flex',
-                                                        justifyContent: 'space-between',
-                                                        fontWeight: FW.bold,
-                                                    }}
-                                                >
-                                                    <span>Amount Tendered:</span>
-                                                    <span>
-                                                        {formatCurrency(
-                                                            paymentSummary?.amountTendered ?? cashSales.tenderValue,
-                                                        )}
-                                                    </span>
-                                                </div>
+                                            <div
+                                                style={{
+                                                    display: 'flex',
+                                                    justifyContent: 'space-between',
+                                                    fontWeight: FW.bold,
+                                                }}
+                                            >
+                                                <span>Amount Tendered:</span>
+                                                <span>
+                                                    {formatCurrency(paymentSummary?.amountTendered ?? amountPayable)}
+                                                </span>
+                                            </div>
 
-                                                {paymentSummary?.changeDue != null && (
-                                                    <div
-                                                        style={{
-                                                            display: 'flex',
-                                                            justifyContent: 'space-between',
-                                                            fontWeight: FW.bold,
-                                                        }}
-                                                    >
-                                                        <span>Change Due:</span>
-                                                        <span>{formatCurrency(paymentSummary.changeDue)}</span>
-                                                    </div>
-                                                )}
-                                            </>
-                                        ) : (
-                                            <>
-                                                <div
-                                                    style={{
-                                                        display: 'flex',
-                                                        justifyContent: 'space-between',
-                                                        marginTop: '3px',
-                                                        fontWeight: FW.bold,
-                                                    }}
-                                                >
-                                                    <span>Payment Method:</span>
-                                                    <span>{paymentMethod.description}</span>
-                                                </div>
-
+                                            {paymentSummary?.changeDue != null && (
                                                 <div
                                                     style={{
                                                         display: 'flex',
@@ -607,24 +648,11 @@ const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: Invo
                                                         fontWeight: FW.bold,
                                                     }}
                                                 >
-                                                    <span>Cash Tendered:</span>
-                                                    <span>{formatCurrency(cashSales.tenderValue)}</span>
+                                                    <span>Change Due:</span>
+                                                    <span>{formatCurrency(paymentSummary.changeDue)}</span>
                                                 </div>
-
-                                                {cashSales.changeDue != null && (
-                                                    <div
-                                                        style={{
-                                                            display: 'flex',
-                                                            justifyContent: 'space-between',
-                                                            fontWeight: FW.bold,
-                                                        }}
-                                                    >
-                                                        <span>Change Due:</span>
-                                                        <span>{formatCurrency(cashSales.changeDue)}</span>
-                                                    </div>
-                                                )}
-                                            </>
-                                        )}
+                                            )}
+                                        </>
 
                                         {cashSales.reference && (
                                             <div
