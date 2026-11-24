@@ -239,33 +239,56 @@ function parseListValue(raw: string, fieldType: SimpleFieldType): any[] {
 /**
  * Runtime criteria are compared exactly the way the API interprets them: text is trimmed,
  * and `''`, `null`, `undefined` and `[]` all mean "cleared". Falsy values that carry data
- * (`0`, `false`) are preserved.
+ * (`0`, `false`) are preserved. Numeric/boolean strings are coerced so a restored filter
+ * such as `"0"` or `"false"` matches the value that was originally sent.
  */
-function normalizeCriteriaValue(value: any): any {
+function normalizeCriteriaValue(value: any, type?: SimpleFieldType): any {
     if (value === null || value === undefined) return '';
     if (Array.isArray(value)) {
-        const items = value.map(normalizeCriteriaValue).filter((item) => item !== '');
+        const items = value.map((item) => normalizeCriteriaValue(item, type)).filter((item) => item !== '');
         // An empty list is just another cleared value, so it compares equal to null / ''.
         return items.length > 0 ? items : '';
     }
-    if (typeof value === 'string') return value.trim();
+    if (typeof value === 'string') {
+        const trimmed = value.trim();
+        if (trimmed === '') return '';
+        if (type === 'number') {
+            const numeric = Number(trimmed);
+            return Number.isNaN(numeric) ? trimmed : numeric;
+        }
+        if (type === 'boolean' && (trimmed === 'true' || trimmed === 'false')) {
+            return trimmed === 'true';
+        }
+        return trimmed;
+    }
     return value;
 }
 
 function normalizeCriteriaMap(
     values: Record<string, any> | undefined,
-    declarations: Array<{ id: string; defaultValue?: any; value?: any }> | undefined,
+    declarations: Array<{ id: string; defaultValue?: any; value?: any; type?: string }> | undefined,
 ): Record<string, any> {
     const normalized: Record<string, any> = {};
     for (const declaration of declarations ?? []) {
         // Parameters use `defaultValue`; saved filters use `value`. An absent runtime
         // override means "use the saved value" for both.
         const savedValue =
-            declaration.defaultValue !== undefined ? declaration.defaultValue : (declaration as any).value;
+            declaration.defaultValue !== undefined ? declaration.defaultValue : declaration.value;
         const raw = values && declaration.id in values ? values[declaration.id] : savedValue;
-        normalized[declaration.id] = normalizeCriteriaValue(raw);
+        normalized[declaration.id] = normalizeCriteriaValue(raw, normalizeFieldType(declaration.type));
     }
     return normalized;
+}
+
+/** Snapshots preserve keys with undefined values and do not share nested arrays with state. */
+function cloneCriteriaMap(values: Record<string, any> | undefined): Record<string, any> {
+    const clone: Record<string, any> = {};
+    for (const [key, value] of Object.entries(values ?? {})) {
+        if (Array.isArray(value)) clone[key] = [...value];
+        else if (value && typeof value === 'object') clone[key] = { ...value };
+        else clone[key] = value;
+    }
+    return clone;
 }
 
 function criteriaMapsEqual(a: Record<string, any>, b: Record<string, any>): boolean {
@@ -678,7 +701,6 @@ export function ReportPreviewDialog({
     // Schema (parameters/filters/field metadata) is kept separate from the last execution
     // result so a failed run cannot remove the controls the user needs to correct it.
     const [schemaDefinition, setSchemaDefinition] = React.useState<ReportDefinition | null>(definitionJson ?? null);
-    const [isCriteriaDirty, setIsCriteriaDirty] = React.useState(false);
 
     // Prefer the live canvas definition, then the separately fetched schema, then the last
     // schema we have seen. The execution result is only a last resort, never cleared on error.
@@ -736,7 +758,9 @@ export function ReportPreviewDialog({
     ) => {
         const params = overrides?.parameters ?? parameterValues;
         const filters = overrides?.filters ?? filterOverrides;
-        const schemaUsedForRun = activeDefinition ?? definitionJson ?? null;
+        // Snapshot the exact definition passed to the designer request, not the schema used
+        // by the controls. They can differ while a published run's schema is still loading.
+        const definitionUsedForRun = mode === 'DESIGNER_PREVIEW' ? (definitionJson ?? null) : null;
         const generation = ++runGenerationRef.current;
         const applySuccess = (res: any) => {
             if (generation !== runGenerationRef.current) return;
@@ -750,11 +774,10 @@ export function ReportPreviewDialog({
             // schema currently driving the controls, so a late schema response cannot
             // create a false "changed since preview" warning.
             setLastRunCriteria({
-                definition: JSON.stringify(schemaUsedForRun ?? null),
-                filters: { ...filters },
-                parameters: { ...params },
+                definition: JSON.stringify(definitionUsedForRun),
+                filters: cloneCriteriaMap(filters),
+                parameters: cloneCriteriaMap(params),
             });
-            setIsCriteriaDirty(false);
             dismissRunToast();
         };
         // Starting another run clears the previous run's toast immediately. If this run
@@ -818,7 +841,6 @@ export function ReportPreviewDialog({
             setResult(null);
             setOffset(0);
             setLastRunCriteria(null);
-            setIsCriteriaDirty(false);
             notifyReportError(message, undefined, runToastId.current);
         }
     };
@@ -843,7 +865,6 @@ export function ReportPreviewDialog({
             setError(null);
             setExportError(null);
             setLastRunCriteria(null);
-            setIsCriteriaDirty(false);
             setSchemaDefinition(definitionJson ?? fetchedSchema ?? null);
             setViewMode('data');
             executeRun(0, limit, { parameters: initialParams, filters: initialFilters });
@@ -887,7 +908,6 @@ export function ReportPreviewDialog({
         setExportError(null);
         setLastRunCriteria(null);
         setOffset(0);
-        setIsCriteriaDirty(false);
     }, [templateId, mode, activeCompanyId, activeUserId, open, dismissRunToast]);
 
     // Seed any parameter inputs the backend declares once the first execution returns
@@ -980,10 +1000,20 @@ export function ReportPreviewDialog({
 
     const totalRows = result?.pagination?.totalRows ?? previewRows.length;
     const hasMore = result?.pagination?.hasMore ?? offset + limit < totalRows;
-    const currentFilters = normalizeCriteriaMap(filterOverrides, declaredFilters);
-    const currentParameters = normalizeCriteriaMap(parameterValues, declaredParameters);
-    const lastFilters = normalizeCriteriaMap(lastRunCriteria?.filters, declaredFilters);
-    const lastParameters = normalizeCriteriaMap(lastRunCriteria?.parameters, declaredParameters);
+    // Compare with type information so a restored "0"/"false" matches the numeric/boolean
+    // value that was actually sent. Both sides always use the same declarations.
+    const typedDeclaredFilters = declaredFilters.map((filter) => ({
+        ...filter,
+        type: normalizeFieldType(resolveFilterField(filter.field)?.type),
+    }));
+    const typedDeclaredParameters = declaredParameters.map((param) => ({
+        ...param,
+        type: normalizeFieldType(param.type),
+    }));
+    const currentFilters = normalizeCriteriaMap(filterOverrides, typedDeclaredFilters);
+    const currentParameters = normalizeCriteriaMap(parameterValues, typedDeclaredParameters);
+    const lastFilters = normalizeCriteriaMap(lastRunCriteria?.filters, typedDeclaredFilters);
+    const lastParameters = normalizeCriteriaMap(lastRunCriteria?.parameters, typedDeclaredParameters);
     const designChanged =
         mode === 'DESIGNER_PREVIEW' &&
         !!lastRunCriteria?.definition &&
@@ -993,21 +1023,21 @@ export function ReportPreviewDialog({
         !!lastRunCriteria &&
         (!criteriaMapsEqual(currentFilters, lastFilters) ||
             !criteriaMapsEqual(currentParameters, lastParameters));
-    const isStale = isCriteriaDirty || designChanged || criteriaChanged;
+    // Derived only from the exact last request: putting a value back clears the warning
+    // without requiring another run, and a real change still shows it immediately.
+    const isStale = designChanged || criteriaChanged;
 
-    // Any parameter / filter change invalidates the current page window, so reset to page 1
-    // and mark the previously rendered result as stale until Apply & Run succeeds again.
+    // Any parameter / filter change invalidates the current page window, so reset to page 1.
+    // The warning itself is derived from the snapshot above, not a sticky dirty flag.
     const handleParameterChange = (id: string, value: any) => {
         setParameterValues((prev) => ({ ...prev, [id]: value }));
         setOffset(0);
-        setIsCriteriaDirty(true);
     };
 
     const handleFilterChange = (id: string, value: any) => {
         // Never remove the key: "" / null / [] are meaningful "cleared" values to the API.
         setFilterOverrides((prev) => ({ ...prev, [id]: value === undefined ? null : value }));
         setOffset(0);
-        setIsCriteriaDirty(true);
     };
 
     const handleNextPage = () => {
@@ -1391,7 +1421,7 @@ export function ReportPreviewDialog({
 
                 {/* Pagination & Export Bar */}
                 <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 mt-2 pt-2 border-t">
-                    {!error && !exportError && !isCriteriaDirty ? (
+                    {!error && !exportError && !isStale ? (
                         <div className="flex flex-col gap-1 text-xs text-neutral-500">
                             <div className="flex items-center gap-3">
                                 <span>

@@ -54,6 +54,23 @@ const DISPLAY_FORMAT_OPTIONS: Array<{ value: string; label: string }> = [
     { value: '0.000', label: '0.000' },
 ];
 
+interface FieldOption {
+    value: string;
+    label: string;
+    aggregations: string[];
+}
+
+const AGGREGATE_FUNCTIONS = new Set(['SUM', 'AVG', 'MIN', 'MAX']);
+
+function isAggregateFunction(functionName?: string): boolean {
+    return AGGREGATE_FUNCTIONS.has(String(functionName || '').toUpperCase());
+}
+
+function supportsAggregation(option: FieldOption, functionName: string): boolean {
+    const wanted = functionName.toLowerCase();
+    return option.aggregations.some((aggregation) => aggregation.toLowerCase() === wanted);
+}
+
 interface ObjectInspectorPanelProps {
     definition: ReportDefinition;
     selectedBandId?: string;
@@ -109,6 +126,7 @@ export function ObjectInspectorPanel({
                 options: (dataSourceFields?.[ds.sourceId] || []).map((field) => ({
                     value: `${ds.id}.${field.id}`,
                     label: field.name || field.id,
+                    aggregations: (field.aggregations || []).map((name) => String(name).toLowerCase()),
                 })),
             })),
         [definition.dataSources, dataSourceFields],
@@ -170,33 +188,46 @@ export function ObjectInspectorPanel({
 
     // Renders a dropdown of backend fields. A value that is not in the metadata (for
     // example from an older template) is still shown so it is never silently dropped.
+    // Aggregate functions additionally filter by the backend `fields[].aggregations` list;
+    // COUNT and all non-aggregate pickers continue to offer every field.
     const renderFieldSelect = (
         value: string | undefined,
         onChange: (next: string) => void,
         className = 'h-8 text-xs font-mono bg-white',
+        allowedFunction?: string,
     ) => {
+        const restrictToAggregates = allowedFunction && isAggregateFunction(allowedFunction);
+        const optionGroups = restrictToAggregates
+            ? fieldGroups.map((group) => ({
+                  ...group,
+                  options: group.options.filter((option) => supportsAggregation(option, allowedFunction!)),
+              }))
+            : fieldGroups;
+        const availableCount = optionGroups.reduce((count, group) => count + group.options.length, 0);
         const isKnown = !!value && allFieldOptions.some((option) => option.value === value);
-        const singleGroup = fieldGroups.length === 1;
+        const isAllowed = !!value && optionGroups.some((group) => group.options.some((o) => o.value === value));
+        const showLegacyValue = !!value && !isKnown;
+        const singleGroup = optionGroups.length === 1;
 
         return (
-            <Select value={value || ''} onValueChange={onChange}>
+            <Select value={isAllowed || showLegacyValue ? value || '' : ''} onValueChange={onChange}>
                 <SelectTrigger className={className}>
                     <SelectValue placeholder="Select a field" />
                 </SelectTrigger>
                 <SelectContent>
-                    {value && !isKnown && <SelectItem value={value}>{value}</SelectItem>}
-                    {allFieldOptions.length === 0 && !value && (
+                    {showLegacyValue && <SelectItem value={value!}>{value}</SelectItem>}
+                    {availableCount === 0 && !showLegacyValue && (
                         <SelectItem value="__none__" disabled>
                             No fields available
                         </SelectItem>
                     )}
                     {singleGroup
-                        ? fieldGroups[0].options.map((option) => (
+                        ? optionGroups[0].options.map((option) => (
                               <SelectItem key={option.value} value={option.value}>
                                   {option.label}
                               </SelectItem>
                           ))
-                        : fieldGroups.map((group) => (
+                        : optionGroups.map((group) => (
                               <SelectGroup key={group.bindingId}>
                                   <SelectLabel>{group.bindingId}</SelectLabel>
                                   {group.options.length === 0 ? (
@@ -257,7 +288,27 @@ export function ObjectInspectorPanel({
         };
 
         const handleFunctionChange = (nextFn: string) => {
-            const currentArg = args[0]?.field || allFieldOptions[0]?.value || '';
+            const aggregate = isAggregateFunction(nextFn);
+            const firstAllowedField = aggregate
+                ? allFieldOptions.find((option) => supportsAggregation(option, nextFn))?.value || ''
+                : allFieldOptions[0]?.value || '';
+            const currentArg = args[0]?.field || firstAllowedField;
+
+            if (aggregate && currentArg) {
+                const chosen = allFieldOptions.find((option) => option.value === currentArg);
+                if (chosen && !supportsAggregation(chosen, nextFn)) {
+                    notifyReportError(
+                        `${nextFn.toUpperCase()} cannot use "${chosen.label}". Choose a field that supports ${nextFn.toUpperCase()}.`,
+                    );
+                    applyExpression({
+                        type: 'function',
+                        name: nextFn,
+                        args: [{ type: 'field', field: '' }],
+                    });
+                    return;
+                }
+            }
+
             if (nextFn === 'IF') {
                 applyExpression({
                     type: 'function',
@@ -415,6 +466,7 @@ export function ObjectInspectorPanel({
                                 args: [{ type: 'field', field: next }],
                             }),
                         'h-7 text-xs bg-white font-mono',
+                        fn,
                     )}
                 </div>
                 {!args[0]?.field && (

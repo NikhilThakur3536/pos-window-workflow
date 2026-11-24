@@ -432,6 +432,21 @@ export function DataTreePanel({
             notifyReportError('Parameter identifier already exists.');
             return;
         }
+
+        // The default input is text, but the backend requires the declared type. Keep 0 and
+        // false (they are real values), and only omit the field when the box is empty.
+        const hasDefault = paramDefault !== '';
+        let defaultValue: any = paramDefault;
+        if (hasDefault && paramType === 'number') {
+            defaultValue = Number(paramDefault.trim());
+            if (!Number.isFinite(defaultValue)) {
+                notifyReportError('Number parameter default must be a valid number.');
+                return;
+            }
+        } else if (hasDefault && paramType === 'boolean') {
+            defaultValue = paramDefault.trim() === 'true';
+        }
+
         onChangeDefinition((prev) => ({
             ...prev,
             parameters: [
@@ -440,7 +455,7 @@ export function DataTreePanel({
                     id: cleanId,
                     type: paramType,
                     required: false,
-                    defaultValue: paramDefault,
+                    ...(hasDefault ? { defaultValue } : {}),
                 },
             ],
         }));

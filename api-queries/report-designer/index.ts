@@ -911,7 +911,9 @@ export function notifyReportSuccess(message: string): void {
 
 /** True for reply bodies that must never be saved as an export file. */
 function isNonFileExportContentType(contentType: string): boolean {
-    return /json|text\/plain|text\/html|xml/i.test(contentType);
+    // Only real error payloads are text. `application/vnd.openxmlformats-...` contains
+    // "xml" but is a valid XLSX workbook, so it must never be classified as an error.
+    return /^(application\/(problem\+)?json|application\/xml|text\/(plain|html|xml))\b/i.test(contentType.trim());
 }
 
 /** Reads a Blob/string/JSON reply so error messages survive `responseType: 'blob'`. */
