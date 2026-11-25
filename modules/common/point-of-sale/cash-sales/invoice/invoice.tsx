@@ -71,6 +71,9 @@ type CashSlipSale = CashSaleInvoiceType['cashSales'] & {
         applications?: CashSlipApplication[];
     };
     finalPayableAmount?: CashSlipAmount;
+    // The cash-sale response returns VAT in `documentTaxHeader`. Keep the older `tax`
+    // shape as a fallback for offline/legacy slips that still carry it.
+    documentTaxHeader?: { taxableAmount?: CashSlipAmount; totalTax?: CashSlipAmount };
     tax?: { totalTax?: CashSlipAmount };
     payments?: CashSlipPayment[];
     paymentSummary?: {
@@ -588,7 +591,12 @@ const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: Invo
                                                 }}
                                             >
                                                 <span>VAT included:</span>
-                                                <span>{formatCurrency(cashSlipSale.tax?.totalTax)}</span>
+                                                <span>
+                                                    {formatCurrency(
+                                                        cashSlipSale.documentTaxHeader?.totalTax ??
+                                                            cashSlipSale.tax?.totalTax,
+                                                    )}
+                                                </span>
                                             </div>
                                         </div>
                                     </div>
