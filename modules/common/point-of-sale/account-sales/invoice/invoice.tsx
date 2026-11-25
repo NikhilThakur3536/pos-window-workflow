@@ -525,6 +525,18 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
         ...(data?.BillingCompany ?? data?.CompanyDebtor?.BillingCompany ?? {}),
     };
     const debtor = data?.CompanyDebtor ?? {};
+    const customerDetails = data?.customerDetails ?? {};
+    const customerName = debtor?.name ?? data?.name ?? customerDetails.name ?? '';
+    const invoiceAddress =
+        customerDetails.deliveryAddress ||
+        customerDetails.deliveredTo ||
+        customerDetails.deliveryLocation ||
+        customerDetails.address ||
+        debtor?.deliveryAddress ||
+        debtor?.postalAddress ||
+        data?.address ||
+        [debtor?.address1, debtor?.address2, debtor?.address3, debtor?.address4].filter(Boolean).join(', ') ||
+        '';
 
     const items: any[] = data?.DebtorInvoicingOrderItems ?? data?.items ?? (printData as any)?.cartItems ?? [];
 
@@ -539,9 +551,18 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
         .filter(Boolean)
         .join(' | ');
 
-    const goodsTotal = toNumber(data?.goodsTotal);
-    const totalTax = toNumber(data?.totalTaxAmount ?? data?.taxAmount);
-    const discountAmount = toNumber(data?.DebtorInvoicingOrderItems?.[0]?.discount || data?.discountAmount );
+    // `goodsTotal` is the gross basket; the payable amount is returned in the evaluation
+    // snapshot / payment summary. Map the payable amount here so the calculations below
+    // keep operating on the same value they always have.
+    const payableTotal = toNumber(data?.promotionEvaluationSnapshot?.total ?? data?.paymentSummary?.paymentTotal);
+    const goodsTotal = data?.invoiceInclusive && payableTotal > 0 ? payableTotal : toNumber(data?.goodsTotal);
+    const totalTax = toNumber(data?.totalTaxAmount ?? data?.taxAmount ?? data?.vatAmount);
+    const discountAmount = toNumber(
+        data?.promotionEvaluationSnapshot?.totalDiscount ??
+            data?.promotionDiscountAmount ??
+            data?.DebtorInvoicingOrderItems?.[0]?.discount ??
+            data?.discountAmount,
+    );
     const subtotalExclusive = data?.invoiceInclusive ? goodsTotal - totalTax : goodsTotal;
     const grandTotal = data?.invoiceInclusive ? goodsTotal : goodsTotal + totalTax;
 
@@ -799,8 +820,8 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
           <div className="box invoice-to">
             <div>
               <h2>Invoice To</h2>
-              <div>{debtor?.name ?? data?.name ?? ''}</div>
-              <div>{debtor?.deliveryAddress ?? debtor?.postalAddress ?? data?.address ?? ''}</div>
+              <div>{customerName}</div>
+              <div>{invoiceAddress}</div>
             </div>
             <div>Customer Vat No.: {customerVatNumber}</div>
           </div>
@@ -865,13 +886,17 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
               // NST lines are sold at the backend's discounted price, so selectedPricing (the normal
               // retail price, e.g. 500 excl / 575 incl) must not be shown. Use BE's taxable amount.
               // Free lines are always zero value regardless of the pricing snapshot.
+              const paidQuantity = toNumber(it?.quantity) || 1;
+              const lineExclusiveAmount = it?.price ?? it?.taxableAmount;
               const priceExcl = isFreeLine
                 ? 0
                 : it?.stockDispositionId
-                  ? it?.quantity
-                    ? toNumber(it?.taxableAmount) / toNumber(it?.quantity)
-                    : toNumber(it?.price)
-                  : (it?.selectedPricing?.priceExclusive ?? (it?.quantity ? toNumber(it?.taxableAmount) / toNumber(it?.quantity) : toNumber(it?.price)));
+                  ? toNumber(it?.quantity)
+                    ? toNumber(it?.taxableAmount ?? it?.price) / toNumber(it?.quantity)
+                    : toNumber(it?.price ?? it?.taxableAmount ?? 0)
+                  : lineExclusiveAmount != null
+                    ? toNumber(lineExclusiveAmount) / paidQuantity
+                    : toNumber(it?.selectedPricing?.priceExclusive ?? 0);
               const lineTotal = isFreeLine ? 0 : toNumber(it?.lineTotal);
               const packLabel =
                 stock?.packDescription ||

@@ -139,9 +139,35 @@ const ViewAccountSalesInvoice = () => {
             accessorKey: 'name',
             header: (data) => <TableHeaderToggle {...data}>Customer Details</TableHeaderToggle>,
             cell: ({ row }) => {
-                const name = `${row.original.name}`;
-                const email = `${row.original.email}`;
-                const address = `${row.original.address}`;
+                const record = row.original as AccountSalesDetails & {
+                    customerDetails?: {
+                        name?: string | null;
+                        email?: string | null;
+                        address?: string | null;
+                        deliveryAddress?: string | null;
+                        deliveredTo?: string | null;
+                        deliveryLocation?: string | null;
+                    };
+                };
+                const customer = record.customerDetails ?? {};
+                const debtor = (record.CompanyDebtor ?? {}) as {
+                    name?: string | null;
+                    emailAddress?: string | null;
+                    address1?: string | null;
+                    address2?: string | null;
+                    address3?: string | null;
+                    address4?: string | null;
+                };
+                const name = record.name || customer.name || debtor.name || '';
+                const email = record.email || customer.email || debtor.emailAddress || '';
+                const address =
+                    customer.deliveryAddress ||
+                    customer.deliveredTo ||
+                    customer.address ||
+                    customer.deliveryLocation ||
+                    record.address ||
+                    [debtor.address1, debtor.address2, debtor.address3, debtor.address4].filter(Boolean).join(', ') ||
+                    '';
                 return (
                     <div className="space-y-1">
                         <div className="flex items-center gap-2">
@@ -207,11 +233,32 @@ const ViewAccountSalesInvoice = () => {
             accessorKey: 'totals',
             header: 'Sale Amount',
             cell: ({ row }) => {
-                const discount = row.original?.discountAmount;
-                const goodsTotal = row.original.goodsTotal;
-                const loyaltyDiscount = row.original.loyaltyDiscountAmount || 0;
-                const promotionalDiscount = row.original?.promotionDiscountAmount || 0;
-                const lineTotal = row.original?.DebtorInvoicingOrderItems?.[0]?.lineTotal || 0;
+                const record = row.original as AccountSalesDetails & {
+                    promotionEvaluationSnapshot?: {
+                        total?: number;
+                        totalDiscount?: number;
+                        applications?: Array<{ promotionName?: string; ruleType?: string }>;
+                    };
+                    paymentSummary?: { paymentTotal?: number };
+                };
+                const discount = record?.discountAmount;
+                const goodsTotal = record.goodsTotal;
+                const loyaltyDiscount = record.loyaltyDiscountAmount || 0;
+                const promotionalDiscount =
+                    record?.promotionDiscountAmount ?? record?.promotionEvaluationSnapshot?.totalDiscount ?? 0;
+                const promotionLabels = (record?.promotionEvaluationSnapshot?.applications ?? [])
+                    .map((application) =>
+                        application.promotionName ||
+                        (application.ruleType === 'QUANTITY_DISCOUNT' ? 'Quantity Discount' : application.ruleType),
+                    )
+                    .filter((label): label is string => !!label);
+                const promotionLabel = promotionLabels.length
+                    ? promotionLabels.join(', ')
+                    : record?.promotionName || 'Promotion';
+                // The full invoice total is in the evaluation snapshot / payment summary;
+                // the first item's lineTotal is only one line of the sale.
+                const lineTotal =
+                    record?.promotionEvaluationSnapshot?.total ?? record?.paymentSummary?.paymentTotal ?? goodsTotal ?? 0;
 
                 return (
                     <div className="space-y-1">
@@ -231,7 +278,7 @@ const ViewAccountSalesInvoice = () => {
 
                         {promotionalDiscount ? (
                             <div className="flex w-full items-center justify-between gap-2">
-                                <div className="max-w-[160px] whitespace-normal">{row.original.promotionName}:</div>
+                                <div className="max-w-[160px] whitespace-normal">{promotionLabel}:</div>
                                 <div>
                                     - {currencySymbol} {promotionalDiscount?.toFixed(2)}
                                 </div>
