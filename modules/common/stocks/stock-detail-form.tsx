@@ -38,9 +38,6 @@ import SelectPopover from '@/components/select-popover';
 import ImageManager from '@/components/image-manager';
 import { type ScopedImage } from '@/api-queries/company/images';
 
-// Sentinel for the inherited-tax option. It is never sent to the API.
-const COMPANY_TAX_SELECTION = '__company_tax__';
-
 function formatTaxRateLabel(rate?: TaxRateDetails | null) {
     if (!rate) return 'Tax rate';
 
@@ -70,7 +67,7 @@ function StockDetailsWrapper({
 
     const isOnline = useNetworkStore((state) => state?.online);
     const [enablePackOptions, setEnablePackOptions] = useState(false);
-    const [taxRateSelection, setTaxRateSelection] = useState<string>(COMPANY_TAX_SELECTION);
+    const [taxRateSelection, setTaxRateSelection] = useState<string>('');
 
     // Product images uploaded before the product exists. Attached on create via the
     // `productImages` array. When editing, images are managed directly against the
@@ -165,14 +162,12 @@ function StockDetailsWrapper({
     const taxRates = useGetTaxRates({ limit: 500 })?.data?.data?.rows;
     const activeTaxRates = (taxRates ?? []).filter((rate) => !rate.status || rate.status === 'ACTIVE');
     const defaultTaxRate = activeTaxRates.find((rate) => rate.default);
-    // Do not surface a tax rate that is not in the company's active list (for example an
-    // old product tax). Keep the selection until rates load, then fall back to inherited.
+    // Only active company rates are offered. If a stored product tax is no longer active,
+    // preselect the company default instead of showing an unknown rate.
     const effectiveTaxRateSelection =
-        taxRates === undefined ||
-        taxRateSelection === COMPANY_TAX_SELECTION ||
-        activeTaxRates.some((rate) => rate.id === taxRateSelection)
+        taxRates === undefined || !taxRateSelection || activeTaxRates.some((rate) => rate.id === taxRateSelection)
             ? taxRateSelection
-            : COMPANY_TAX_SELECTION;
+            : (defaultTaxRate?.id ?? '');
 
     const { fields, append, remove } = useFieldArray({
         control: form.control,
@@ -203,28 +198,6 @@ function StockDetailsWrapper({
     )?.data?.data?.rows;
     const stockVariants = useGetStockVariants({ limit: 500, status: 'ACTIVE' })?.data?.data?.rows;
 
-    type SubCategoryWithTax = SubCategoryDetails & { taxRate?: TaxRateDetails | null };
-    const selectedSubCategory = (subCategories?.find((item) => item.id === subCategoryId) ??
-        initialData?.subCategory ??
-        null) as SubCategoryWithTax | null;
-
-    const appliedTaxRate = activeTaxRates.find((rate) => rate.id === initialData?.companyTaxRateId) ?? null;
-    const categoryTaxRate =
-        selectedSubCategory?.CompanyTaxRate ??
-        selectedSubCategory?.taxRate ??
-        activeTaxRates.find((rate) => rate.id === selectedSubCategory?.taxId) ??
-        null;
-    const hasCategoryTax = initialData?.taxSource === 'CATEGORY' || !!categoryTaxRate;
-    const firstTaxOptionLabel = hasCategoryTax
-        ? `Category tax (${formatTaxRateLabel(categoryTaxRate ?? appliedTaxRate ?? defaultTaxRate)})`
-        : `Company tax rate (${formatTaxRateLabel(defaultTaxRate ?? appliedTaxRate)})`;
-    const appliedTaxNote =
-        initialData?.taxSource === 'COMPANY' || initialData?.taxSource === 'CATEGORY'
-            ? `Currently ${formatTaxRateLabel(appliedTaxRate ?? categoryTaxRate ?? defaultTaxRate)} (from ${
-                  initialData.taxSource === 'CATEGORY' ? 'category' : 'company'
-              })`
-            : null;
-
     useEffect(() => {
         setValue('subCategoryId', '');
     }, [categoryId]);
@@ -244,14 +217,22 @@ function StockDetailsWrapper({
         }
     }, [initialData]);
 
-    // `productTaxRateId` is the product's own tax. Before the API exposes it, fall
-    // back to the old `taxes` array so existing edit behaviour is preserved.
+    // Prefer the product's own active tax; otherwise preselect the company default rate.
+    // Before the API exposes `productTaxRateId`, fall back to the old `taxes` array.
     useEffect(() => {
+        if (!taxRates) return;
+
         const productTaxRateId =
             initialData?.productTaxRateId ??
             (!initialData?.taxSource ? initialData?.taxes?.[0]?.companyTaxRateId : null);
-        setTaxRateSelection(productTaxRateId || COMPANY_TAX_SELECTION);
-    }, [initialData]);
+        const productTaxRateIsActive =
+            !!productTaxRateId &&
+            taxRates.some(
+                (rate) => rate.id === productTaxRateId && (!rate.status || rate.status === 'ACTIVE'),
+            );
+
+        setTaxRateSelection(productTaxRateIsActive ? productTaxRateId : (defaultTaxRate?.id ?? ''));
+    }, [initialData, taxRates, defaultTaxRate?.id]);
 
     const onSubmit = (data: CreateStockDetailsSchema | UpdateStockDetailsSchema) => {
         if (enablePackOptions) {
@@ -269,10 +250,9 @@ function StockDetailsWrapper({
         const stockPayload = { ...data } as Record<string, unknown>;
         if (!stockPayload.subCategoryId) delete stockPayload.subCategoryId;
 
-        // Never echo the applied tax from the GET response back to the API. The
-        // inherited option clears product taxes; a specific rate sets exactly one.
-        const selectedTaxRateId =
-            effectiveTaxRateSelection === COMPANY_TAX_SELECTION ? null : effectiveTaxRateSelection;
+        // Never echo the applied tax from the GET response back to the API. Send the
+        // selected active rate explicitly; no selection clears product taxes.
+        const selectedTaxRateId = effectiveTaxRateSelection || null;
         stockPayload.taxes = selectedTaxRateId ? [{ companyTaxRateId: selectedTaxRateId, priority: 1 }] : [];
         delete stockPayload.companyTaxRateId;
         delete stockPayload.productTaxRateId;
@@ -1107,10 +1087,9 @@ function StockDetailsWrapper({
                                         disabled={isCompanyDebtor}
                                     >
                                         <SelectTrigger className="!h-fit text-xs">
-                                            <SelectValue />
+                                            <SelectValue placeholder="Select tax rate" />
                                         </SelectTrigger>
                                         <SelectContent>
-                                            <SelectItem value={COMPANY_TAX_SELECTION}>{firstTaxOptionLabel}</SelectItem>
                                             {activeTaxRates.map((rate) => (
                                                 <SelectItem key={rate.id} value={rate.id}>
                                                     {formatTaxRateLabel(rate)}
@@ -1118,9 +1097,6 @@ function StockDetailsWrapper({
                                             ))}
                                         </SelectContent>
                                     </Select>
-                                    {appliedTaxNote && (
-                                        <p className="text-muted-foreground mt-1 text-xs">{appliedTaxNote}</p>
-                                    )}
                                 </div>
                             </div>
                         </CardContent>
