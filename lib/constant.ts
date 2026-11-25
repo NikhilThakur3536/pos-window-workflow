@@ -144,6 +144,7 @@ export const SYSTEM_MODULES = {
         DEBTOR_INVOICING_ORDERS: { code: '80650' },
         DEBTOR_INVOICING_ORDER_SETUP: { code: '80660' },
         CREDIT_NOTES: { code: '50650' },
+        IQ_EXPORT: { code: '50660' },
         POS_SETUP: {
             code: '120000',
             SLIP_DETAILS_AND_LAYBYE_CONTRACTS: { code: '82700' },

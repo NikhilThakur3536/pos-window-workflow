@@ -3043,6 +3043,12 @@ export const getMenuData = (
                           ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.SALES_DISCOUNT.code)
                               ? [{ label: 'Sales Discount', href: '/point-of-sale/sales-discount', icon: Percent }]
                               : []),
+                          // Store users have a separate, shorter Point of Sale array above.
+                          // IQ Export is deliberately not offered to them; the API also
+                          // refuses store-user calls with a 403 that the screen displays.
+                          ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.IQ_EXPORT.code)
+                              ? [{ label: 'IQ Export', href: '/point-of-sale/iq-export', icon: FileDown }]
+                              : []),
                           ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.SCHEDULED_PRICING.code)
                               ? [
                                     {

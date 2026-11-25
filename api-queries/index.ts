@@ -3290,6 +3290,17 @@ export const apiUrls = {
         update: { url: '/api/company/syncNodes/update', method: 'post' },
         fullSync: { url: '/api/company/syncNodes/fullSync', method: 'post' },
     },
+    // 50660 - IQ Export. The depot PC's EXE owns the export folder settings; the
+    // Company-Id header from the shared interceptor selects the company on every call.
+    iqExport: {
+        preview: { url: '/api/company/integrations/iq-export/preview', method: 'post' },
+        download: { url: '/api/company/integrations/iq-export/download', method: 'get' },
+        send: { url: '/api/company/integrations/iq-export/send', method: 'post' },
+        settingsGet: { url: '/api/company/integrations/iq-export/settings/get', method: 'post' },
+        settingsUpdate: { url: '/api/company/integrations/iq-export/settings/update', method: 'post' },
+        runsAll: { url: '/api/company/integrations/iq-export/runs/all', method: 'post' },
+        changesAll: { url: '/api/company/integrations/iq-export/changes/all', method: 'post' },
+    },
     // 3200-3208 - Cash Office Management
     cashOffice: {
         configurationCreate: { url: '/api/company/cashOffice/configuration/create', method: 'post' },

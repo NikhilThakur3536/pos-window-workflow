@@ -101,6 +101,14 @@ export interface StockDetails {
     // remains the applied rate used on POS lines; these two fields describe why.
     productTaxRateId?: string | null;
     taxSource?: 'PRODUCT' | 'CATEGORY' | 'COMPANY' | null;
+    // Also returned by the detail API. Used only as read-only prefill fallbacks when
+    // `productTaxRateId` is absent; none of these are echoed back on save.
+    taxId?: string | null;
+    companyTaxRate?: {
+        id?: string | null;
+        name?: string | null;
+        taxRatePercent?: number | null;
+    } | null;
     companyItemCode: string | null;
     storageLocation: string;
     packSize: number;

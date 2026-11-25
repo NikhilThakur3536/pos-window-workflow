@@ -67,7 +67,8 @@ function StockDetailsWrapper({
 
     const isOnline = useNetworkStore((state) => state?.online);
     const [enablePackOptions, setEnablePackOptions] = useState(false);
-    const [taxRateSelection, setTaxRateSelection] = useState<string>('');
+    // null means "use the rate saved on the product"; a string is an explicit user choice.
+    const [manualTaxRateSelection, setManualTaxRateSelection] = useState<string | null>(null);
 
     // Product images uploaded before the product exists. Attached on create via the
     // `productImages` array. When editing, images are managed directly against the
@@ -160,14 +161,34 @@ function StockDetailsWrapper({
 
     // Taxes
     const taxRates = useGetTaxRates({ limit: 500 })?.data?.data?.rows;
-    const activeTaxRates = (taxRates ?? []).filter((rate) => !rate.status || rate.status === 'ACTIVE');
+    const activeTaxRates = (taxRates ?? []).filter(
+        (rate) => !rate.status || String(rate.status).toUpperCase() === 'ACTIVE',
+    );
     const defaultTaxRate = activeTaxRates.find((rate) => rate.default);
-    // Only active company rates are offered. If a stored product tax is no longer active,
-    // preselect the company default instead of showing an unknown rate.
-    const effectiveTaxRateSelection =
-        taxRates === undefined || !taxRateSelection || activeTaxRates.some((rate) => rate.id === taxRateSelection)
-            ? taxRateSelection
-            : (defaultTaxRate?.id ?? '');
+
+    // The detail API can expose the product's own tax in several ways. `productTaxRateId`
+    // is authoritative; the others are read-only fallbacks for the same PRODUCT tax. An
+    // inherited COMPANY/CATEGORY tax is not an own product tax, so those records fall back
+    // to the company default, matching the removed "inherited" dropdown option.
+    const storedProductTaxRateId =
+        initialData && (initialData.taxSource === 'PRODUCT' || !initialData.taxSource)
+            ? initialData.productTaxRateId ||
+              initialData.taxId ||
+              initialData.companyTaxRate?.id ||
+              initialData.taxes?.[0]?.companyTaxRateId ||
+              initialData.companyTaxRateId ||
+              null
+            : null;
+
+    // Derive prefill directly from the fetched record so it cannot be overwritten by a
+    // later state update from the tax-rate query.
+    const prefillTaxRateId =
+        taxRates === undefined
+            ? ''
+            : storedProductTaxRateId && activeTaxRates.some((rate) => rate.id === storedProductTaxRateId)
+              ? storedProductTaxRateId
+              : (defaultTaxRate?.id ?? '');
+    const effectiveTaxRateSelection = manualTaxRateSelection ?? prefillTaxRateId;
 
     const { fields, append, remove } = useFieldArray({
         control: form.control,
@@ -217,22 +238,11 @@ function StockDetailsWrapper({
         }
     }, [initialData]);
 
-    // Prefer the product's own active tax; otherwise preselect the company default rate.
-    // Before the API exposes `productTaxRateId`, fall back to the old `taxes` array.
+    // A fresh detail GET with a different saved tax must replace any earlier manual choice.
+    // Repeated renders with the same saved tax keep the user's selection intact.
     useEffect(() => {
-        if (!taxRates) return;
-
-        const productTaxRateId =
-            initialData?.productTaxRateId ??
-            (!initialData?.taxSource ? initialData?.taxes?.[0]?.companyTaxRateId : null);
-        const productTaxRateIsActive =
-            !!productTaxRateId &&
-            taxRates.some(
-                (rate) => rate.id === productTaxRateId && (!rate.status || rate.status === 'ACTIVE'),
-            );
-
-        setTaxRateSelection(productTaxRateIsActive ? productTaxRateId : (defaultTaxRate?.id ?? ''));
-    }, [initialData, taxRates, defaultTaxRate?.id]);
+        setManualTaxRateSelection(null);
+    }, [initialData?.id, storedProductTaxRateId]);
 
     const onSubmit = (data: CreateStockDetailsSchema | UpdateStockDetailsSchema) => {
         if (enablePackOptions) {
@@ -1083,7 +1093,7 @@ function StockDetailsWrapper({
                                 <div className="w-full">
                                     <Select
                                         value={effectiveTaxRateSelection}
-                                        onValueChange={setTaxRateSelection}
+                                        onValueChange={setManualTaxRateSelection}
                                         disabled={isCompanyDebtor}
                                     >
                                         <SelectTrigger className="!h-fit text-xs">
