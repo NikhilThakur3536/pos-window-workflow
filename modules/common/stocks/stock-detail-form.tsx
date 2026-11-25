@@ -32,11 +32,27 @@ import { ProductSelection } from '../hoc/product-selection';
 import { useNetworkStore } from '@/stores/network.store';
 import { Button } from '@/components/ui/button';
 import { useAuthUser } from '@/stores/auth-user.store';
-import { useGetTaxRates } from '@/api-queries/company-details/tax-rates';
+import { TaxRateDetails, useGetTaxRates } from '@/api-queries/company-details/tax-rates';
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from '@/components/ui/table';
 import SelectPopover from '@/components/select-popover';
 import ImageManager from '@/components/image-manager';
 import { type ScopedImage } from '@/api-queries/company/images';
+
+// Sentinel for the inherited-tax option. It is never sent to the API.
+const COMPANY_TAX_SELECTION = '__company_tax__';
+
+function formatTaxRateLabel(rate?: TaxRateDetails | null) {
+    if (!rate) return 'Tax rate';
+
+    const name = rate.name?.trim() || rate.description?.trim() || '';
+    const percent = rate.taxRatePercent;
+    const percentLabel = percent === undefined || percent === null ? '' : `${percent}%`;
+
+    if (!name) return percentLabel || 'Tax rate';
+    if (!percentLabel || name.includes(percentLabel) || /\d+(\.\d+)?%/.test(name)) return name;
+
+    return `${name} ${percentLabel}`;
+}
 
 function StockDetailsWrapper({
     initialData,
@@ -54,6 +70,7 @@ function StockDetailsWrapper({
 
     const isOnline = useNetworkStore((state) => state?.online);
     const [enablePackOptions, setEnablePackOptions] = useState(false);
+    const [taxRateSelection, setTaxRateSelection] = useState<string>(COMPANY_TAX_SELECTION);
 
     // Product images uploaded before the product exists. Attached on create via the
     // `productImages` array. When editing, images are managed directly against the
@@ -136,14 +153,18 @@ function StockDetailsWrapper({
             rangeId: initialData?.rangeId || '',
             variantId: initialData?.variantId || '',
 
-            taxes: initialData?.taxes || [],
+            // The GET response's `taxes` includes the applied company/category rate.
+            // Keep the form empty and build `taxes` from the explicit selection on save.
+            taxes: [],
         },
     });
 
     const { handleSubmit, watch, setValue } = form;
 
     // Taxes
-    const taxRates = useGetTaxRates({})?.data?.data?.rows;
+    const taxRates = useGetTaxRates({ limit: 500 })?.data?.data?.rows;
+    const activeTaxRates = (taxRates ?? []).filter((rate) => !rate.status || rate.status === 'ACTIVE');
+    const defaultTaxRate = activeTaxRates.find((rate) => rate.default);
 
     const { fields, append, remove } = useFieldArray({
         control: form.control,
@@ -174,6 +195,28 @@ function StockDetailsWrapper({
     )?.data?.data?.rows;
     const stockVariants = useGetStockVariants({ limit: 500, status: 'ACTIVE' })?.data?.data?.rows;
 
+    type SubCategoryWithTax = SubCategoryDetails & { taxRate?: TaxRateDetails | null };
+    const selectedSubCategory = (subCategories?.find((item) => item.id === subCategoryId) ??
+        initialData?.subCategory ??
+        null) as SubCategoryWithTax | null;
+
+    const appliedTaxRate = activeTaxRates.find((rate) => rate.id === initialData?.companyTaxRateId) ?? null;
+    const categoryTaxRate =
+        selectedSubCategory?.CompanyTaxRate ??
+        selectedSubCategory?.taxRate ??
+        activeTaxRates.find((rate) => rate.id === selectedSubCategory?.taxId) ??
+        null;
+    const hasCategoryTax = initialData?.taxSource === 'CATEGORY' || !!categoryTaxRate;
+    const firstTaxOptionLabel = hasCategoryTax
+        ? `Category tax (${formatTaxRateLabel(categoryTaxRate ?? appliedTaxRate ?? defaultTaxRate)})`
+        : `Company tax rate (${formatTaxRateLabel(defaultTaxRate ?? appliedTaxRate)})`;
+    const appliedTaxNote =
+        initialData?.taxSource === 'COMPANY' || initialData?.taxSource === 'CATEGORY'
+            ? `Currently ${formatTaxRateLabel(appliedTaxRate ?? categoryTaxRate ?? defaultTaxRate)} (from ${
+                  initialData.taxSource === 'CATEGORY' ? 'category' : 'company'
+              })`
+            : null;
+
     useEffect(() => {
         setValue('subCategoryId', '');
     }, [categoryId]);
@@ -193,6 +236,15 @@ function StockDetailsWrapper({
         }
     }, [initialData]);
 
+    // `productTaxRateId` is the product's own tax. Before the API exposes it, fall
+    // back to the old `taxes` array so existing edit behaviour is preserved.
+    useEffect(() => {
+        const productTaxRateId =
+            initialData?.productTaxRateId ??
+            (!initialData?.taxSource ? initialData?.taxes?.[0]?.companyTaxRateId : null);
+        setTaxRateSelection(productTaxRateId || COMPANY_TAX_SELECTION);
+    }, [initialData]);
+
     const onSubmit = (data: CreateStockDetailsSchema | UpdateStockDetailsSchema) => {
         if (enablePackOptions) {
             if (!watch('packSize')) {
@@ -208,6 +260,14 @@ function StockDetailsWrapper({
         // Sub Category is optional. Omit a blank value instead of posting an empty id.
         const stockPayload = { ...data } as Record<string, unknown>;
         if (!stockPayload.subCategoryId) delete stockPayload.subCategoryId;
+
+        // Never echo the applied tax from the GET response back to the API. The
+        // inherited option clears product taxes; a specific rate sets exactly one.
+        const selectedTaxRateId = taxRateSelection === COMPANY_TAX_SELECTION ? null : taxRateSelection;
+        stockPayload.taxes = selectedTaxRateId ? [{ companyTaxRateId: selectedTaxRateId, priority: 1 }] : [];
+        delete stockPayload.companyTaxRateId;
+        delete stockPayload.productTaxRateId;
+        delete stockPayload.taxSource;
 
         if (isEditing) {
             updateStock.mutate(stockPayload as UpdateStockDetailsSchema, {
@@ -1024,6 +1084,44 @@ function StockDetailsWrapper({
                     </Card> */}
 
                     <Card className="gap-4">
+                        <CardHeader>
+                            <CardTitle className="text-sm font-medium text-gray-700">Tax Rate</CardTitle>
+                        </CardHeader>
+
+                        <CardContent className="space-y-2">
+                            <div className="flex items-start gap-2">
+                                <FormLabel className="w-28 gap-0 text-xs">Tax Rate</FormLabel>
+                                <div className="w-full">
+                                    <Select
+                                        value={taxRateSelection}
+                                        onValueChange={setTaxRateSelection}
+                                        disabled={isCompanyDebtor}
+                                    >
+                                        <SelectTrigger className="!h-fit text-xs">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value={COMPANY_TAX_SELECTION}>{firstTaxOptionLabel}</SelectItem>
+                                            {taxRateSelection !== COMPANY_TAX_SELECTION &&
+                                                !activeTaxRates.some((rate) => rate.id === taxRateSelection) && (
+                                                    <SelectItem value={taxRateSelection}>
+                                                        {formatTaxRateLabel(appliedTaxRate)}
+                                                    </SelectItem>
+                                                )}
+                                            {activeTaxRates.map((rate) => (
+                                                <SelectItem key={rate.id} value={rate.id}>
+                                                    {formatTaxRateLabel(rate)}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                    {appliedTaxNote && (
+                                        <p className="text-muted-foreground mt-1 text-xs">{appliedTaxNote}</p>
+                                    )}
+                                </div>
+                            </div>
+                        </CardContent>
+
                         {/* <CardHeader>
                             <CardTitle className="text-sm font-medium text-gray-700">
                                 <div className="flex items-center justify-between">

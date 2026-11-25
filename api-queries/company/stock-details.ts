@@ -97,6 +97,10 @@ export interface StockDetails {
     } | null;
     cycleId: string | null;
     companyTaxRateId: string | null;
+    // Read-only tax provenance returned by the product APIs. `companyTaxRateId`
+    // remains the applied rate used on POS lines; these two fields describe why.
+    productTaxRateId?: string | null;
+    taxSource?: 'PRODUCT' | 'CATEGORY' | 'COMPANY' | null;
     companyItemCode: string | null;
     storageLocation: string;
     packSize: number;

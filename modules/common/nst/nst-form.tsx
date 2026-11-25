@@ -177,14 +177,13 @@ const NSTForm = ({
     };
 
     // Allocation reserves batch stock only; it does not sell anything. When the rule
-    // requires approval the record stays DRAFT / PENDING and is listed under the
-    // Pending Approval queue only — creation never auto-approves (spec).
+    // requires approval the record stays DRAFT with PENDING approval and is listed under
+    // the Pending Approval queue only — creation never auto-approves (spec).
     const afterCreate = (created: StockDisposition) => {
         const needsApproval =
             created.approvalRequired === true ||
-            created.approvalStatus === 'DRAFT' ||
-            created.approvalStatus === 'PENDING' ||
-            created.status === 'PENDING_APPROVAL';
+            created.status === 'DRAFT' ||
+            created.approvalStatus === 'PENDING';
         attachPhotos(created.id);
         toast.success(
             needsApproval

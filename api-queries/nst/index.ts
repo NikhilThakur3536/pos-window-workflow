@@ -49,18 +49,7 @@ export type NSTDispositionSourceType = (typeof NST_DISPOSITION_SOURCE_TYPES)[num
 export const NST_RULE_STATUSES = ['ACTIVE', 'INACTIVE'] as const;
 export type NSTRuleStatus = (typeof NST_RULE_STATUSES)[number];
 
-export const NST_STATUS = [
-    'ACTIVE',
-    'PENDING_APPROVAL',
-    'APPROVED',
-    'REJECTED',
-    'CANCELLED',
-    'WRITTEN_OFF',
-    'RETURNED',
-    'SOLD',
-    'SOLD_OUT',
-    'DRAFT',
-] as const;
+export const NST_STATUS = ['DRAFT', 'ACTIVE', 'SOLD_OUT', 'RETURNED', 'WRITTEN_OFF', 'CANCELLED', 'DELETED'] as const;
 export type NSTStatus = (typeof NST_STATUS)[number];
 
 // The pre-sale lookup treats only ACTIVE + APPROVED allocations as sellable.
@@ -494,8 +483,8 @@ export interface StockDisposition {
     labelUrl?: string;
     batchNumber?: string;
     expiryDate?: string;
-    // DRAFT / PENDING mean the allocation still needs /approve before it can be sold.
-    approvalStatus?: 'DRAFT' | 'PENDING' | 'APPROVED' | 'REJECTED' | string;
+    // PENDING means the allocation still needs /approve before it can be sold.
+    approvalStatus?: 'NOT_REQUIRED' | 'PENDING' | 'APPROVED' | 'REJECTED' | string;
     approvalRequired?: boolean;
     stockDispositionRuleName?: string;
     // The list endpoint nests the matched rule as `rule`; the allocation detail endpoint
@@ -553,7 +542,7 @@ export interface GetStockDispositionProps {
     offset?: number;
 }
 
-export const NST_APPROVAL_STATUSES = ['DRAFT', 'PENDING', 'APPROVED', 'REJECTED'] as const;
+export const NST_APPROVAL_STATUSES = ['NOT_REQUIRED', 'PENDING', 'APPROVED', 'REJECTED'] as const;
 export type NSTApprovalStatus = (typeof NST_APPROVAL_STATUSES)[number];
 
 // UI-level filter state for the NST workspace; expiryFrom/To are the expiry window and

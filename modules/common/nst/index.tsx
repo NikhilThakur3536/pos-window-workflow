@@ -32,6 +32,7 @@ import {
     useGetStockDispositions,
     NST_APPROVAL_STATUSES,
     NST_DISPOSITION_TYPES,
+    NST_STATUS,
     NSTListFilters,
     NSTStatus,
 } from '@/api-queries/nst';
@@ -52,50 +53,23 @@ const statusColor: Record<string, string> = {
     APPROVED: 'bg-emerald-100 text-emerald-700',
     REJECTED: 'bg-red-100 text-red-700',
     CANCELLED: 'bg-gray-200 text-gray-600',
+    DELETED: 'bg-red-50 text-red-500',
     WRITTEN_OFF: 'bg-purple-100 text-purple-700',
     RETURNED: 'bg-yellow-100 text-yellow-700',
     SOLD: 'bg-teal-100 text-teal-700',
     SOLD_OUT: 'bg-slate-200 text-slate-700',
 };
 
-// Spec vocabulary: DRAFT / PENDING_APPROVAL read as "Approval Pending" (actions disabled),
-// ACTIVE / APPROVED read as "Ready for Sale", SOLD_OUT as "Sold Out" (Sell hidden),
-// WRITTEN_OFF as "Written Off".
-const statusLabel = (s?: string): string => {
-    switch (s) {
-        case 'DRAFT':
-        case 'PENDING_APPROVAL':
-            return 'Approval Pending';
-        case 'ACTIVE':
-        case 'APPROVED':
-            return 'Ready for Sale';
-        case 'SOLD_OUT':
-            return 'Sold Out';
-        case 'WRITTEN_OFF':
-            return 'Written Off';
-        default:
-            return (s || '').replace(/_/g, ' ');
-    }
+const approvalStatusColor: Record<string, string> = {
+    NOT_REQUIRED: 'bg-gray-100 text-gray-600',
+    PENDING: 'bg-amber-100 text-amber-700',
+    APPROVED: 'bg-emerald-100 text-emerald-700',
+    REJECTED: 'bg-red-100 text-red-700',
 };
 
-// The status filter shows one option per user-facing label. DRAFT/PENDING_APPROVAL both map
-// to "Approval Pending" and ACTIVE/APPROVED both map to "Ready for Sale", so we keep a single
-// canonical value per label to avoid duplicate entries. Canonical values are listed first.
-const STATUS_FILTER_OPTIONS = [
-    'PENDING_APPROVAL',
-    'ACTIVE',
-    'DRAFT',
-    'APPROVED',
-    'CANCELLED',
-    'WRITTEN_OFF',
-    'RETURNED',
-    'SOLD',
-    'SOLD_OUT',
-].reduce<{ value: string; label: string }[]>((acc, status) => {
-    const label = statusLabel(status);
-    if (!acc.some((option) => option.label === label)) acc.push({ value: status, label });
-    return acc;
-}, []);
+// Both status fields are shown exactly as the API returns them; the filter options use
+// the same raw enum values so the screen and the request payload stay in sync.
+const STATUS_FILTER_OPTIONS = NST_STATUS.map((status) => ({ value: status, label: status }));
 
 // Movement source type filter options
 const MOVEMENT_SOURCE_TYPE_OPTIONS = [
@@ -148,7 +122,7 @@ const NSTIndex = () => {
     const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: 10 });
     const [filters, setFilters] = useState<NSTListFilters>(
         isPendingView
-            ? { search: '', status: 'PENDING_APPROVAL', dispositionType: '', approvalStatus: 'PENDING' }
+            ? { search: '', status: 'DRAFT', dispositionType: '', approvalStatus: 'PENDING' }
             : { search: '', status: '', dispositionType: '' },
     );
     // '' means Company/DC stock; any other value is a store id. A store user cannot name
@@ -483,30 +457,32 @@ const NSTIndex = () => {
             header: 'Approval',
             cell: ({ row }) => {
                 const d = row.original;
-                if (d.status === 'PENDING_APPROVAL' || (d.status === 'DRAFT' && d.approvalStatus === 'PENDING'))
-                    return <Badge className="bg-amber-100 text-xs text-amber-700">Approval required</Badge>;
+                const approvalStatus = d.approvalStatus || '—';
 
                 // `approvedBy` is now a user id; the readable name lives in `approvedByUser`
                 const approverName = fullName(d.approvedByUser);
-                if (approverName || d.approvedBy || d.approvedAt) {
-                    return (
-                        <div className="space-y-1">
+                return (
+                    <div className="space-y-1">
+                        <Badge
+                            className={`${
+                                approvalStatusColor[d.approvalStatus || ''] || 'bg-gray-100 text-gray-600'
+                            } text-xs`}
+                        >
+                            {approvalStatus}
+                        </Badge>
+                        {approverName || d.approvedBy || d.approvedAt ? (
                             <div className="flex items-center gap-1 text-xs">
                                 <UserCheck className="h-3 w-3 text-green-600" />
                                 {approverName || 'Approved'}
+                                {d.approvedAt ? (
+                                    <span className="text-muted-foreground">
+                                        {moment(d.approvedAt).format('DD MMM, YY HH:mm')}
+                                    </span>
+                                ) : null}
                             </div>
-                            {d.approvalStatus ? (
-                                <div className="text-muted-foreground text-xs">{d.approvalStatus}</div>
-                            ) : null}
-                            {d.approvedAt ? (
-                                <div className="text-muted-foreground text-xs">
-                                    {moment(d.approvedAt).format('DD MMM, YY HH:mm')}
-                                </div>
-                            ) : null}
-                        </div>
-                    );
-                }
-                return <div className="text-muted-foreground text-xs">—</div>;
+                        ) : null}
+                    </div>
+                );
             },
         },
         {
@@ -514,7 +490,7 @@ const NSTIndex = () => {
             header: 'Status',
             cell: ({ row }) => {
                 const s = row.original.status as NSTStatus;
-                return <Badge className={`${statusColor[s] || 'bg-gray-100'} text-xs`}>{statusLabel(s)}</Badge>;
+                return <Badge className={`${statusColor[s] || 'bg-gray-100'} text-xs`}>{s || '—'}</Badge>;
             },
         },
         {
@@ -546,8 +522,7 @@ const NSTIndex = () => {
                     >
                         <Eye className="h-4 w-4 text-gray-600" />
                     </Button>
-                    {row.original.status === 'PENDING_APPROVAL' ||
-                        (row.original.status === 'DRAFT' && row.original.approvalStatus === 'PENDING') ? (
+                    {row.original.status === 'DRAFT' && row.original.approvalStatus === 'PENDING' ? (
                         <Button
                             variant="ghost"
                             size="sm"
@@ -630,9 +605,21 @@ const NSTIndex = () => {
         resetPage();
     };
     const clearFilters = () => {
-        const cleared: NSTListFilters = { search: '', status: '', dispositionType: '' };
+        const cleared: NSTListFilters = {
+            search: '',
+            status: '',
+            dispositionType: '',
+            approvalStatus: '',
+            companyStockDetailId: '',
+            companyStockInventoryId: '',
+            expiryFrom: '',
+            expiryTo: '',
+            dateFrom: '',
+            dateTo: '',
+        };
         setFilters(cleared);
         setAppliedFilters(cleared);
+        setMovementSourceType('');
         if (!isStoreUser) setStockLocation('');
         if (!isWarehouseUser) setWarehouseFilter('');
         setProductSearch('');
@@ -740,7 +727,7 @@ const NSTIndex = () => {
                                     onSelect={(v) => setFilters({ ...filters, dispositionType: v || '' })}
                                 />
                             </div>
-                            {/* <div className="space-y-1">
+                            <div className="space-y-1">
                                 <Label>Approval Status</Label>
                                 <SelectPopover
                                     title="approval status"
@@ -748,7 +735,7 @@ const NSTIndex = () => {
                                     options={NST_APPROVAL_STATUSES.map((s) => ({ value: s, label: s }))}
                                     onSelect={(v) => setFilters({ ...filters, approvalStatus: v || '' })}
                                 />
-                            </div> */}
+                            </div>
                             <div className="space-y-1">
                                 <Label>Expiry From</Label>
                                 <Input
