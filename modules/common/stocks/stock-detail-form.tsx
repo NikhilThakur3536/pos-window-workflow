@@ -184,7 +184,9 @@ function StockDetailsWrapper({
 
     useEffect(() => {
         if (initialData) {
-            setValue('subCategoryId', initialData?.subCategoryId);
+            // Sub Category is optional and the API returns null when it is unset.
+            // z.string().optional() accepts undefined but not null, so normalize to ''.
+            setValue('subCategoryId', initialData?.subCategoryId ?? '');
             setValue('rangeId', initialData?.rangeId || '');
             setEnablePackOptions(!!initialData?.packSize);
             setPackItem(initialData?.reportToItemDetails || null);
