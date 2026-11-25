@@ -149,6 +149,21 @@ export interface AccountSaleInvoiceType {
     accountNumber: string;
 }
 
+/** Backend-authored totals. The FE displays these verbatim and never recalculates them. */
+export interface InvoiceTotals {
+    goodsTotal?: number;
+    promotionDiscountAmount?: number;
+    quantityDiscountAmount?: number;
+    manualDiscountAmount?: number;
+    documentDiscountAmount?: number;
+    loyaltyDiscountAmount?: number;
+    discountTotal?: number;
+    discountReceived?: number;
+    subtotalExclusive?: number;
+    vatAmount?: number;
+    total?: number;
+}
+
 export interface AccountSalesDetails extends AccountSaleCreateSchema {
     id: string;
     pdfUrl?: string;
@@ -164,6 +179,8 @@ export interface AccountSalesDetails extends AccountSaleCreateSchema {
     canCreatePriceMismatchCredit?: boolean;
     /** Present when the sale posted loyalty points for the selected holder. */
     loyaltySummary?: LoyaltySaleSummary;
+    /** Ready-made totals returned by create/get/all, including the MT APIs. */
+    invoiceTotals?: InvoiceTotals;
 }
 
 export interface GetAccountSaleResponse {

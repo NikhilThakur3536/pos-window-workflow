@@ -500,7 +500,7 @@ const PhysicalStockCount = () => {
         physicalCount.mutate(
             {
                 companyStockInventoryId: row.id,
-                countedQuantity,
+                lastPhysicalCount: countedQuantity,
                 clientEventId,
                 lastPhysicalCountDate: entry.lastPhysicalCountDate,
                 ...(row.warehouseId ? { warehouseId: row.warehouseId } : {}),

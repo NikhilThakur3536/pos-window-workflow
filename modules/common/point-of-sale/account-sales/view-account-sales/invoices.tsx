@@ -34,6 +34,11 @@ import ConfirmDialog from '@/components/confirm-dialog';
 
 const SEARCH_DEBOUNCE_MS = 300;
 
+const toAmount = (value: unknown): number => {
+    const n = typeof value === 'string' ? Number(value) : value;
+    return typeof n === 'number' && Number.isFinite(n) ? n : 0;
+};
+
 const ViewAccountSalesInvoice = () => {
     const isOnline = useNetworkStore((state) => state.online);
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
@@ -233,32 +238,17 @@ const ViewAccountSalesInvoice = () => {
             accessorKey: 'totals',
             header: 'Sale Amount',
             cell: ({ row }) => {
-                const record = row.original as AccountSalesDetails & {
-                    promotionEvaluationSnapshot?: {
-                        total?: number;
-                        totalDiscount?: number;
-                        applications?: Array<{ promotionName?: string; ruleType?: string }>;
-                    };
-                    paymentSummary?: { paymentTotal?: number };
-                };
-                const discount = record?.discountAmount;
-                const goodsTotal = record.goodsTotal;
-                const loyaltyDiscount = record.loyaltyDiscountAmount || 0;
-                const promotionalDiscount =
-                    record?.promotionDiscountAmount ?? record?.promotionEvaluationSnapshot?.totalDiscount ?? 0;
-                const promotionLabels = (record?.promotionEvaluationSnapshot?.applications ?? [])
-                    .map((application) =>
-                        application.promotionName ||
-                        (application.ruleType === 'QUANTITY_DISCOUNT' ? 'Quantity Discount' : application.ruleType),
-                    )
-                    .filter((label): label is string => !!label);
-                const promotionLabel = promotionLabels.length
-                    ? promotionLabels.join(', ')
-                    : record?.promotionName || 'Promotion';
-                // The full invoice total is in the evaluation snapshot / payment summary;
-                // the first item's lineTotal is only one line of the sale.
-                const lineTotal =
-                    record?.promotionEvaluationSnapshot?.total ?? record?.paymentSummary?.paymentTotal ?? goodsTotal ?? 0;
+                // `invoiceTotals` is backend-authored on create/get/all (including MT APIs).
+                // Display those values exactly as returned; never recalculate them here.
+                const invoiceTotals = row.original.invoiceTotals ?? {};
+                const goodsTotal = toAmount(invoiceTotals.goodsTotal);
+                const discount = toAmount(invoiceTotals.discountTotal);
+                const loyaltyDiscount = toAmount(invoiceTotals.loyaltyDiscountAmount);
+                const promotionDiscount = toAmount(invoiceTotals.promotionDiscountAmount);
+                const quantityDiscount = toAmount(invoiceTotals.quantityDiscountAmount);
+                const manualDiscount = toAmount(invoiceTotals.manualDiscountAmount);
+                const showSplit = promotionDiscount > 0 || quantityDiscount > 0 || manualDiscount > 0;
+                const lineTotal = toAmount(invoiceTotals.total);
 
                 return (
                     <div className="space-y-1">
@@ -266,30 +256,50 @@ const ViewAccountSalesInvoice = () => {
                             <div>Sub Total:</div>
                             <div>
                                 {currencySymbol}{' '}
-                                {(+goodsTotal)?.toFixed(2)}
+                                {goodsTotal.toFixed(2)}
                             </div>
                         </div>
                         <div className="flex w-full items-center justify-between gap-2">
                             <div>Discount:</div>
                             <div>
-                                {currencySymbol} {discount?.toFixed(2)}
+                                {currencySymbol} {discount.toFixed(2)}
                             </div>
                         </div>
 
-                        {promotionalDiscount ? (
-                            <div className="flex w-full items-center justify-between gap-2">
-                                <div className="max-w-[160px] whitespace-normal">{promotionLabel}:</div>
-                                <div>
-                                    - {currencySymbol} {promotionalDiscount?.toFixed(2)}
-                                </div>
-                            </div>
+                        {showSplit ? (
+                            <>
+                                {promotionDiscount > 0 ? (
+                                    <div className="flex w-full items-center justify-between gap-2">
+                                        <div className="max-w-[160px] whitespace-normal">Promotion Discount:</div>
+                                        <div>
+                                            - {currencySymbol} {promotionDiscount.toFixed(2)}
+                                        </div>
+                                    </div>
+                                ) : null}
+                                {quantityDiscount > 0 ? (
+                                    <div className="flex w-full items-center justify-between gap-2">
+                                        <div className="max-w-[160px] whitespace-normal">Quantity Discount:</div>
+                                        <div>
+                                            - {currencySymbol} {quantityDiscount.toFixed(2)}
+                                        </div>
+                                    </div>
+                                ) : null}
+                                {manualDiscount > 0 ? (
+                                    <div className="flex w-full items-center justify-between gap-2">
+                                        <div className="max-w-[160px] whitespace-normal">Manual Discount:</div>
+                                        <div>
+                                            - {currencySymbol} {manualDiscount.toFixed(2)}
+                                        </div>
+                                    </div>
+                                ) : null}
+                            </>
                         ) : null}
 
                         {loyaltyDiscount ? (
                             <div className="flex w-full items-center justify-between gap-2">
                                 <div>Loyalty Discount:</div>
                                 <div>
-                                    {currencySymbol} {loyaltyDiscount?.toFixed(2)}
+                                    {currencySymbol} {loyaltyDiscount.toFixed(2)}
                                 </div>
                             </div>
                         ) : null}
@@ -297,7 +307,7 @@ const ViewAccountSalesInvoice = () => {
                         <div className="flex w-full items-center justify-between text-[13px] font-bold">
                             <div>Total:</div>{' '}
                             <div>
-                                {currencySymbol} {lineTotal?.toFixed(2)}
+                                {currencySymbol} {lineTotal.toFixed(2)}
                             </div>
                         </div>
                     </div>

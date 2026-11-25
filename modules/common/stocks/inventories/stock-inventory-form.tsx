@@ -161,7 +161,9 @@ const StockInventoryForm = ({
 
             ...(showPhysicalCount
                 ? {
-                      lastPhysicalCount: editData?.lastPhysicalCount || 0,
+                      // Blank means "not counted": never send 0 just because the field
+                      // was cleared or the saved count was absent.
+                      lastPhysicalCount: editData?.lastPhysicalCount ?? undefined,
                       lastPhysicalCountDate: editData?.lastPhysicalCountDate
                           ? moment(editData.lastPhysicalCountDate).format('YYYY-MM-DD')
                           : '',
@@ -619,8 +621,8 @@ const StockInventoryForm = ({
                                                         value={field.value ?? ''}
                                                         onChange={(e) =>
                                                             field.onChange(
-                                                                Number.isNaN(e.target.valueAsNumber)
-                                                                    ? ''
+                                                                e.target.value === '' || Number.isNaN(e.target.valueAsNumber)
+                                                                    ? undefined
                                                                     : e.target.valueAsNumber,
                                                             )
                                                         }

@@ -551,30 +551,24 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
         .filter(Boolean)
         .join(' | ');
 
-    // `goodsTotal` is the gross basket; the payable amount is returned in the evaluation
-    // snapshot / payment summary. Map the payable amount here so the calculations below
-    // keep operating on the same value they always have.
-    const payableTotal = toNumber(data?.promotionEvaluationSnapshot?.total ?? data?.paymentSummary?.paymentTotal);
-    const goodsTotal = data?.invoiceInclusive && payableTotal > 0 ? payableTotal : toNumber(data?.goodsTotal);
-    const totalTax = toNumber(data?.totalTaxAmount ?? data?.taxAmount ?? data?.vatAmount);
-    const discountAmount = toNumber(
-        data?.promotionEvaluationSnapshot?.totalDiscount ??
-            data?.promotionDiscountAmount ??
-            data?.DebtorInvoicingOrderItems?.[0]?.discount ??
-            data?.discountAmount,
-    );
-    const subtotalExclusive = data?.invoiceInclusive ? goodsTotal - totalTax : goodsTotal;
-    const grandTotal = data?.invoiceInclusive ? goodsTotal : goodsTotal + totalTax;
+    // The backend sends authoritative totals in `invoiceTotals` for create/get/all
+    // (including the MT APIs). Display them exactly as returned; never derive them
+    // from goodsTotal or the evaluation snapshot.
+    const invoiceTotals = data?.invoiceTotals ?? {};
+    const discountAmount = toNumber(invoiceTotals.discountReceived);
+    const totalTax = toNumber(invoiceTotals.vatAmount);
+    const subtotalExclusive = toNumber(invoiceTotals.subtotalExclusive);
+    const grandTotal = toNumber(invoiceTotals.total);
 
     // Loyalty redemption details from the sale response. The backend nets the loyalty value
     // into goodsTotal/grandTotal, so this row is informational only — the discount must never
-    // be subtracted from the payable a second time. Printed only when the backend actually
-    // applied loyalty to the sale (loyaltySummary.applied).
+    // be subtracted from the payable a second time. The row prints only when the backend
+    // reports a loyalty discount greater than zero.
     const loyaltySummary = data?.loyaltySummary as
         | { applied?: boolean; redeemedPoints?: number }
         | undefined;
-    const loyaltyApplied = loyaltySummary?.applied === true;
-    const loyaltyDiscountAmount = toNumber(data?.loyaltyDiscountAmount);
+    const loyaltyDiscountAmount = toNumber(invoiceTotals.loyaltyDiscountAmount);
+    const showLoyaltyDiscount = loyaltyDiscountAmount > 0;
     const loyaltyPoints = toNumber(loyaltySummary?.redeemedPoints ?? data?.redeemPoints);
     const amountPayable = grandTotal;
 
@@ -952,7 +946,7 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
               <span>Discount Received !</span>
               <strong>{formatMoney(discountAmount)}</strong>
             </div>
-            {loyaltyApplied ? (
+            {showLoyaltyDiscount ? (
               <div className="total-row">
                 <span>Loyalty Discount ({loyaltyPoints} points)</span>
                 <strong>-{formatMoney(loyaltyDiscountAmount)}</strong>
@@ -970,7 +964,7 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
               <span>Total</span>
               <strong>{formatMoney(grandTotal)}</strong>
             </div>
-            {loyaltyApplied ? (
+            {showLoyaltyDiscount ? (
               <div className="total-row boxed-total">
                 <span>Amount Payable</span>
                 <strong>{formatMoney(amountPayable)}</strong>
