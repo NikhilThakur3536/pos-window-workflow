@@ -165,6 +165,14 @@ function StockDetailsWrapper({
     const taxRates = useGetTaxRates({ limit: 500 })?.data?.data?.rows;
     const activeTaxRates = (taxRates ?? []).filter((rate) => !rate.status || rate.status === 'ACTIVE');
     const defaultTaxRate = activeTaxRates.find((rate) => rate.default);
+    // Do not surface a tax rate that is not in the company's active list (for example an
+    // old product tax). Keep the selection until rates load, then fall back to inherited.
+    const effectiveTaxRateSelection =
+        taxRates === undefined ||
+        taxRateSelection === COMPANY_TAX_SELECTION ||
+        activeTaxRates.some((rate) => rate.id === taxRateSelection)
+            ? taxRateSelection
+            : COMPANY_TAX_SELECTION;
 
     const { fields, append, remove } = useFieldArray({
         control: form.control,
@@ -263,7 +271,8 @@ function StockDetailsWrapper({
 
         // Never echo the applied tax from the GET response back to the API. The
         // inherited option clears product taxes; a specific rate sets exactly one.
-        const selectedTaxRateId = taxRateSelection === COMPANY_TAX_SELECTION ? null : taxRateSelection;
+        const selectedTaxRateId =
+            effectiveTaxRateSelection === COMPANY_TAX_SELECTION ? null : effectiveTaxRateSelection;
         stockPayload.taxes = selectedTaxRateId ? [{ companyTaxRateId: selectedTaxRateId, priority: 1 }] : [];
         delete stockPayload.companyTaxRateId;
         delete stockPayload.productTaxRateId;
@@ -1093,7 +1102,7 @@ function StockDetailsWrapper({
                                 <FormLabel className="w-28 gap-0 text-xs">Tax Rate</FormLabel>
                                 <div className="w-full">
                                     <Select
-                                        value={taxRateSelection}
+                                        value={effectiveTaxRateSelection}
                                         onValueChange={setTaxRateSelection}
                                         disabled={isCompanyDebtor}
                                     >
@@ -1102,12 +1111,6 @@ function StockDetailsWrapper({
                                         </SelectTrigger>
                                         <SelectContent>
                                             <SelectItem value={COMPANY_TAX_SELECTION}>{firstTaxOptionLabel}</SelectItem>
-                                            {taxRateSelection !== COMPANY_TAX_SELECTION &&
-                                                !activeTaxRates.some((rate) => rate.id === taxRateSelection) && (
-                                                    <SelectItem value={taxRateSelection}>
-                                                        {formatTaxRateLabel(appliedTaxRate)}
-                                                    </SelectItem>
-                                                )}
                                             {activeTaxRates.map((rate) => (
                                                 <SelectItem key={rate.id} value={rate.id}>
                                                     {formatTaxRateLabel(rate)}
