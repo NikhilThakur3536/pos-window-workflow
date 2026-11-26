@@ -534,6 +534,8 @@ export interface QuantityRecommendationRequest {
 
 export interface QuantityRecommendationItem {
     companyStockDetailId: string;
+    description?: string;
+    itemCode?: string;
     destinationCompanyStockDetailId?: string;
     destinationCompanyId?: string;
     retailUnitFactor?: number;
@@ -548,6 +550,16 @@ export interface QuantityRecommendationItem {
     recommendedQuantity: number;
     requestedQuantity: number;
     overrideRequired: boolean;
+    // Backend may name the unit the recommendation was calculated in. All are optional so
+    // older responses still render the quantities without inventing a unit label.
+    sourceUnit?: string;
+    sourceUnits?: string;
+    unit?: string;
+    unitOfMeasure?: string;
+    uom?: string;
+    baseUnit?: string;
+    sellingUnit?: string;
+    source?: { unit?: string; units?: string; uom?: string } | string;
 }
 
 export interface GetQuantityRecommendationResponse {

@@ -192,9 +192,11 @@ export function DataTable<TData, TQuery>({
         [pagination, globalFilter],
     );
 
-    // Memoize the pageCount calculation
+    // An empty result still has one displayable page. TanStack treats -1 as
+    // "unknown/infinite", which rendered "Page 1 of -1" and enabled Next.
     const pageCount = useMemo(() => {
-        return totalRowCount ? Math.ceil(totalRowCount / (pagination?.pageSize || 10)) : -1;
+        const pages = Math.ceil(Number(totalRowCount ?? 0) / (pagination?.pageSize || 10));
+        return Number.isFinite(pages) ? Math.max(1, pages) : 1;
     }, [totalRowCount, pagination?.pageSize]);
 
     // Server-side pagination is always in effect here (the caller always

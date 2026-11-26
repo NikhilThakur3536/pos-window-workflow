@@ -3290,12 +3290,15 @@ export const apiUrls = {
         update: { url: '/api/company/syncNodes/update', method: 'post' },
         fullSync: { url: '/api/company/syncNodes/fullSync', method: 'post' },
     },
-    // 50660 - IQ Export. The depot PC's EXE owns the export folder settings; the
-    // Company-Id header from the shared interceptor selects the company on every call.
+    // 50660 - IQ Export. Settings may be edited from the web; the depot PC still owns the
+    // folder at run time. The Company-Id header from the shared interceptor selects the
+    // company on every call.
     iqExport: {
         preview: { url: '/api/company/integrations/iq-export/preview', method: 'post' },
         download: { url: '/api/company/integrations/iq-export/download', method: 'get' },
         send: { url: '/api/company/integrations/iq-export/send', method: 'post' },
+        outletsPreview: { url: '/api/company/integrations/iq-export/outlets/preview', method: 'post' },
+        outletsDownload: { url: '/api/company/integrations/iq-export/outlets/download', method: 'get' },
         settingsGet: { url: '/api/company/integrations/iq-export/settings/get', method: 'post' },
         settingsUpdate: { url: '/api/company/integrations/iq-export/settings/update', method: 'post' },
         runsAll: { url: '/api/company/integrations/iq-export/runs/all', method: 'post' },

@@ -107,7 +107,9 @@ export function ListOnlyTable({
         ...(shouldShowPagination && {
             getPaginationRowModel: getPaginationRowModel(),
             manualPagination: !!totalCount,
-            pageCount: totalCount ? Math.ceil(totalCount / (pagination?.pageSize || 10)) : -1,
+            // Keep at least one page so an empty list shows "Page 1 of 1"
+            // instead of "Page 1 of -1" with Next enabled.
+            pageCount: Math.max(1, Math.ceil(Number(totalCount ?? 0) / (pagination?.pageSize || 10))),
         }),
     });
 

@@ -2,10 +2,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import ChangedDaysTab from './changed-days-tab';
 import ExportTab from './export-tab';
 import HistoryTab from './history-tab';
+import OutletsTab from './outlets-tab';
 import SettingsTab from './settings-tab';
 
 const IQ_EXPORT_TABS = [
     { value: 'export', label: 'Export' },
+    { value: 'outlets', label: 'Outlets' },
     { value: 'settings', label: 'Settings' },
     { value: 'history', label: 'History' },
     { value: 'changed-days', label: 'Changed days' },
@@ -38,6 +40,9 @@ const IqExportModule = () => (
             <div className="min-h-0 flex-1 overflow-auto">
                 <TabsContent value="export" className="mt-0">
                     <ExportTab />
+                </TabsContent>
+                <TabsContent value="outlets" className="mt-0">
+                    <OutletsTab />
                 </TabsContent>
                 <TabsContent value="settings" className="mt-0">
                     <SettingsTab />

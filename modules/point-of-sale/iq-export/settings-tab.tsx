@@ -16,13 +16,12 @@ import {
 } from '@/api-queries/iq-export';
 import { IqExportErrorList } from './components';
 
-type ElectronWindow = Window & { electronAPI?: unknown };
-
 interface SettingsFormValues {
     enabled: boolean;
     exportFolder: string;
     archiveFolder: string;
     fileName: string;
+    outletsFileName: string;
     runTime: string;
     waitForPickup: boolean;
     maxSyncLagMinutes: number;
@@ -33,6 +32,7 @@ const DEFAULT_VALUES: SettingsFormValues = {
     exportFolder: '',
     archiveFolder: '',
     fileName: 'OTImport.txt',
+    outletsFileName: 'RETAIL_OUTLETS.txt',
     runTime: '02:00',
     waitForPickup: false,
     maxSyncLagMinutes: 15,
@@ -43,13 +43,13 @@ const toFormValues = (settings?: IqExportSettings): SettingsFormValues => ({
     exportFolder: settings?.exportFolder ?? '',
     archiveFolder: settings?.archiveFolder ?? '',
     fileName: settings?.fileName || DEFAULT_VALUES.fileName,
+    outletsFileName: settings?.outletsFileName || DEFAULT_VALUES.outletsFileName,
     runTime: settings?.runTime || DEFAULT_VALUES.runTime,
     waitForPickup: settings?.waitForPickup ?? false,
     maxSyncLagMinutes: settings?.maxSyncLagMinutes ?? DEFAULT_VALUES.maxSyncLagMinutes,
 });
 
 const SettingsTab = () => {
-    const [isWeb, setIsWeb] = useState(true);
     const [formError, setFormError] = useState<string | null>(null);
     const [formErrors, setFormErrors] = useState<IqExportProblem[]>([]);
 
@@ -66,19 +66,22 @@ const SettingsTab = () => {
     } = useForm<SettingsFormValues>({ defaultValues: DEFAULT_VALUES });
 
     useEffect(() => {
-        setIsWeb(!(window as ElectronWindow).electronAPI);
-    }, []);
-
-    useEffect(() => {
         if (settingsQuery.data?.data) reset(toFormValues(settingsQuery.data.data));
     }, [settingsQuery.data?.data, reset]);
 
     const enabled = watch('enabled');
     const exportFolder = watch('exportFolder');
-    const lastExportedDate = settingsQuery.data?.data?.lastExportedDate;
+    const fileName = watch('fileName');
+    const outletsFileName = watch('outletsFileName');
+    const settings = settingsQuery.data?.data;
+    const lastExportedDate = settings?.lastExportedDate;
+    // settings/get computes the company-specific names; the configured names are a
+    // fallback while a save is in flight.
+    const exportFileName = settings?.exportFileName || fileName;
+    const outletsExportFileName = settings?.outletsExportFileName || outletsFileName;
+    const filesSummary = [exportFileName, outletsExportFileName].filter(Boolean).join(' · ') || '—';
 
     const onSubmit = (values: SettingsFormValues) => {
-        if (isWeb) return;
         setFormError(null);
         setFormErrors([]);
 
@@ -87,6 +90,7 @@ const SettingsTab = () => {
         if (dirtyFields.exportFolder) payload.exportFolder = values.exportFolder;
         if (dirtyFields.archiveFolder) payload.archiveFolder = values.archiveFolder;
         if (dirtyFields.fileName) payload.fileName = values.fileName;
+        if (dirtyFields.outletsFileName) payload.outletsFileName = values.outletsFileName;
         if (dirtyFields.runTime) payload.runTime = values.runTime;
         if (dirtyFields.waitForPickup) payload.waitForPickup = values.waitForPickup;
         if (dirtyFields.maxSyncLagMinutes) {
@@ -124,7 +128,7 @@ const SettingsTab = () => {
 
     return (
         <form className="max-w-3xl space-y-4 p-4" onSubmit={handleSubmit(onSubmit)}>
-            <fieldset disabled={isWeb} className="space-y-4">
+            <fieldset className="space-y-4">
                 <div className="flex items-center justify-between rounded-md border px-3 py-2">
                     <div>
                         <Label htmlFor="iq-enabled">Enabled</Label>
@@ -151,13 +155,26 @@ const SettingsTab = () => {
                         </Label>
                         <Input
                             id="iq-export-folder"
-                            placeholder="C:\\Users\\Depot\\Dropbox\\IQSync"
+                            placeholder={'C:\\Users\\Depot\\Dropbox\\IQSync'}
                             required={enabled}
                             {...register('exportFolder')}
                         />
                         {enabled && !exportFolder.trim() ? (
                             <p className="text-xs text-amber-700">A full folder path is required when enabled.</p>
                         ) : null}
+                    </div>
+
+                    <div className="space-y-1 sm:col-span-2">
+                        <Label htmlFor="iq-export-file-names">Files:</Label>
+                        <Input
+                            id="iq-export-file-names"
+                            readOnly
+                            value={filesSummary}
+                            className="bg-gray-50 text-xs"
+                        />
+                        <p className="text-muted-foreground text-[11px]">
+                            Generated names include the selected company name.
+                        </p>
                     </div>
 
                     <div className="space-y-1 sm:col-span-2">
@@ -170,8 +187,13 @@ const SettingsTab = () => {
                     </div>
 
                     <div className="space-y-1">
-                        <Label htmlFor="iq-file-name">File name</Label>
+                        <Label htmlFor="iq-file-name">Sales file name</Label>
                         <Input id="iq-file-name" {...register('fileName')} />
+                    </div>
+
+                    <div className="space-y-1">
+                        <Label htmlFor="iq-outlets-file-name">Outlets file name</Label>
+                        <Input id="iq-outlets-file-name" {...register('outletsFileName')} />
                     </div>
 
                     <div className="space-y-1">
@@ -212,13 +234,11 @@ const SettingsTab = () => {
                 </div>
             </fieldset>
 
-            {isWeb ? <p className="text-sm text-amber-700">Set this up in One Touch on the depot PC.</p> : null}
-
             {formError ? <p className="text-sm text-red-700">{formError}</p> : null}
             <IqExportErrorList errors={formErrors} />
 
             <div className="flex gap-2">
-                <Button type="submit" size="sm" disabled={isWeb || updateSettings.isPending}>
+                <Button type="submit" size="sm" disabled={updateSettings.isPending}>
                     {updateSettings.isPending ? 'Saving…' : 'Save settings'}
                 </Button>
             </div>

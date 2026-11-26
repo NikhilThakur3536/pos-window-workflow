@@ -29,6 +29,8 @@ import {
     type ReplenishmentPolicyCreateSchema,
     type ReplenishmentPolicyUpdateSchema,
     getReplenishmentPolicies,
+    getReplenishmentPolicy,
+    getReplenishmentPolicyDetails,
     replenishmentPolicyCreateSchema,
     replenishmentPolicyUpdateSchema,
     useCreateReplenishmentPolicy,
@@ -91,6 +93,7 @@ interface PolicyFormValues {
     includeReservedDemand: boolean;
     notes?: string;
     timezone?: string;
+    policyRevision?: string | number;
 }
 
 interface PolicyFormDialogProps {
@@ -99,9 +102,17 @@ interface PolicyFormDialogProps {
     fixedStoreId?: string;
     fixedWarehouseId?: string;
     onClose: () => void;
+    onReloadList: () => void;
 }
 
-const PolicyFormDialog = ({ editing, allowedTypes, fixedStoreId, fixedWarehouseId, onClose }: PolicyFormDialogProps) => {
+const PolicyFormDialog = ({
+    editing,
+    allowedTypes,
+    fixedStoreId,
+    fixedWarehouseId,
+    onClose,
+    onReloadList,
+}: PolicyFormDialogProps) => {
     const isEdit = !!editing;
     const stores = useDebtorList({ limit: 500 })?.data?.data?.rows;
     const groups = useGetDebtorGroups({ limit: 500 })?.data?.data?.rows;
@@ -138,6 +149,7 @@ const PolicyFormDialog = ({ editing, allowedTypes, fixedStoreId, fixedWarehouseI
             includeReservedDemand: editing?.includeReservedDemand ?? true,
             notes: editing?.notes || '',
             timezone: moment.tz.guess(),
+            policyRevision: editing?.policyRevision,
         },
     });
 
@@ -171,10 +183,30 @@ const PolicyFormDialog = ({ editing, allowedTypes, fixedStoreId, fixedWarehouseI
             onClose();
         };
         const onError = (error: unknown) => {
-            const data = (error as { response?: { data?: unknown } })?.response?.data;
-            const errors = collectErrors(data || error);
+            const response = (error as { response?: { status?: number; data?: unknown } })?.response;
+            const errors = collectErrors(response?.data || error);
             setApiErrors(errors);
             toast.error(errors._ || 'Failed to save policy');
+
+            // A 409 means someone changed the policy after it was loaded. Reload the
+            // authoritative revision before allowing another save attempt.
+            if (response?.status === 409 && isEdit && values.id) {
+                void getReplenishmentPolicy(values.id)
+                    .then((res) => {
+                        const fresh = getReplenishmentPolicyDetails(res);
+                        if (fresh?.policyRevision !== undefined) {
+                            form.setValue('policyRevision', fresh.policyRevision);
+                        }
+                        onReloadList();
+                        setApiErrors({
+                            _:
+                                errors._ ||
+                                (res as { message?: string } | undefined)?.message ||
+                                'Policy changed. The latest revision was reloaded; review and save again.',
+                        });
+                    })
+                    .catch(() => onReloadList());
+            }
         };
 
         if (isEdit) {
@@ -192,6 +224,7 @@ const PolicyFormDialog = ({ editing, allowedTypes, fixedStoreId, fixedWarehouseI
                 includeIncomingStock: values.includeIncomingStock,
                 includeReservedDemand: values.includeReservedDemand,
                 notes: values.notes,
+                policyRevision: values.policyRevision,
             };
             updatePolicy.mutate(payload, { onSuccess, onError });
             return;
@@ -499,6 +532,7 @@ const PoliciesScreen = () => {
     const [dialogOpen, setDialogOpen] = useState(false);
     const [editing, setEditing] = useState<ReplenishmentPolicy | null>(null);
     const [deleting, setDeleting] = useState<ReplenishmentPolicy | null>(null);
+    const [loadingPolicy, setLoadingPolicy] = useState(false);
 
     const query = useGetReplenishmentPolicies({
         limit: pagination.pageSize,
@@ -551,6 +585,24 @@ const PoliciesScreen = () => {
 
     const fmtMonth = (m?: number) => (m && m >= 1 && m <= 12 ? MONTH_OPTIONS[m - 1].label.slice(0, 3) : '—');
 
+    // Load the policy by id before editing so the form carries the current
+    // policyRevision, not a possibly stale value from the list cache.
+    const openEditPolicy = (policy: ReplenishmentPolicy) => {
+        if (!policy.id) {
+            setEditing(policy);
+            setDialogOpen(true);
+            return;
+        }
+        setLoadingPolicy(true);
+        void getReplenishmentPolicy(policy.id)
+            .then((res) => setEditing(getReplenishmentPolicyDetails(res) ?? policy))
+            .catch(() => setEditing(policy))
+            .finally(() => {
+                setLoadingPolicy(false);
+                setDialogOpen(true);
+            });
+    };
+
     const columns: ColumnDef<ReplenishmentPolicy>[] = [
         { id: 'scope', header: 'Scope', cell: ({ row }) => scopeLabelOf(row.original.scopeType as string) },
         { id: 'location', header: 'Store Group / Store / Warehouse', cell: ({ row }) => locationLabel(row.original) },
@@ -589,8 +641,7 @@ const PoliciesScreen = () => {
                                   size="sm"
                                   className="h-7 w-7 p-0"
                                   onClick={() => {
-                                      setEditing(row.original);
-                                      setDialogOpen(true);
+                                      openEditPolicy(row.original);
                                   }}
                               >
                                   <Pencil className="h-3.5 w-3.5" />
@@ -630,7 +681,7 @@ const PoliciesScreen = () => {
     };
 
     return (
-        <PageLoader isLoading={query.isLoading}>
+        <PageLoader isLoading={query.isLoading || loadingPolicy}>
             <div className="space-y-3">
                 <ReplenishmentTabs active="policies" />
 
@@ -677,6 +728,7 @@ const PoliciesScreen = () => {
                         setDialogOpen(false);
                         setEditing(null);
                     }}
+                    onReloadList={() => void query.refetch()}
                 />
             )}
 

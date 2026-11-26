@@ -1973,7 +1973,7 @@ const sourceDocuments: DebtorSourceDocumentItem[] = debtorSourceDocumentData?.da
                                     <FormControl>
                                         <Input
                                             {...field}
-                                            value={isInclusivePrice ? '0.00' : field.value?.toFixed(2)}
+                                            value={field.value == null ? '0.00' : Number(field.value).toFixed(2)}
                                             type="number"
                                             step="0.01"
                                             readOnly

@@ -565,6 +565,13 @@ export type EvaluatePromotionLine = {
     requestedPromotionId?: string | null;
     allocations?: EvaluatePromotionAllocation[];
     promotionalPrice?: number;
+    // Tax fields are backend-authored. The FE displays them verbatim after promotion
+    // evaluation; it never derives them from unitPrice / category tax rate.
+    taxAmount?: number | string | null;
+    vatAmount?: number | string | null;
+    taxableAmount?: number | string | null;
+    tax?: { totalTax?: number | string | null; taxAmount?: number | string | null } | null;
+    taxBreakdown?: { taxAmount?: number | string | null; vatAmount?: number | string | null } | null;
 };
 
 export type EvaluatePromotionAllocation = {
@@ -697,6 +704,15 @@ export type EvaluatePromotionData = {
     count?: number;
     rows?: PromotionDetails[];
     skippedLines?: { lineKey: string; reason: string; stockDispositionId?: string }[];
+    // Backend-authoritative VAT for the evaluated basket. Never calculated on the client.
+    taxAmount?: number | string | null;
+    vatAmount?: number | string | null;
+    totalTax?: number | string | null;
+    tax?: { totalTax?: number | string | null; taxAmount?: number | string | null } | null;
+    documentTaxHeader?: { totalTax?: number | string | null; taxAmount?: number | string | null } | null;
+    invoiceTotals?: { vatAmount?: number | string | null; taxAmount?: number | string | null } | null;
+    taxTotals?: { vatAmount?: number | string | null; totalTax?: number | string | null } | null;
+    totals?: { vatAmount?: number | string | null; taxAmount?: number | string | null } | null;
 };
 
 export type EvaluatePromotionResponse = {
@@ -716,6 +732,60 @@ export type EvaluatePromotionResponse = {
 
 const asNumber = (value: unknown): number | undefined =>
     typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+
+// Tax amounts may be returned as numbers or numeric strings. Only pick a value from the
+// response — never calculate one from the basket on the client.
+const asNumericAmount = (value: unknown): number | undefined => {
+    const numeric = asNumber(value);
+    if (numeric !== undefined) return numeric;
+    if (typeof value === 'string' && value.trim()) {
+        const parsed = Number(value);
+        return Number.isFinite(parsed) ? parsed : undefined;
+    }
+    return undefined;
+};
+
+const asTaxNumber = (value: unknown): number | undefined => {
+    const numeric = asNumericAmount(value);
+    if (numeric !== undefined) return numeric;
+    if (!value || typeof value !== 'object') return undefined;
+    const wrapper = value as Record<string, unknown>;
+    return (
+        asNumericAmount(wrapper.totalTax) ??
+        asNumericAmount(wrapper.taxAmount) ??
+        asNumericAmount(wrapper.vatAmount) ??
+        asNumericAmount(wrapper.amount) ??
+        asNumericAmount(wrapper.value) ??
+        undefined
+    );
+};
+
+/** Line VAT returned by /promotions/evaluate. Undefined means the API did not supply it. */
+export const getLineTaxAmount = (line: EvaluatePromotionLine): number | undefined =>
+    asTaxNumber(line.taxAmount) ??
+    asTaxNumber(line.vatAmount) ??
+    asTaxNumber(line.tax?.totalTax) ??
+    asTaxNumber(line.tax?.taxAmount) ??
+    asTaxNumber(line.taxBreakdown?.taxAmount) ??
+    asTaxNumber(line.taxBreakdown?.vatAmount) ??
+    undefined;
+
+/** Header VAT returned by /promotions/evaluate. Undefined means the API did not supply it. */
+export const getEvaluationTaxTotal = (evaluation: EvaluatePromotionData): number | undefined =>
+    asTaxNumber(evaluation.taxAmount) ??
+    asTaxNumber(evaluation.vatAmount) ??
+    asTaxNumber(evaluation.totalTax) ??
+    asTaxNumber(evaluation.tax?.totalTax) ??
+    asTaxNumber(evaluation.tax?.taxAmount) ??
+    asTaxNumber(evaluation.documentTaxHeader?.totalTax) ??
+    asTaxNumber(evaluation.documentTaxHeader?.taxAmount) ??
+    asTaxNumber(evaluation.invoiceTotals?.vatAmount) ??
+    asTaxNumber(evaluation.invoiceTotals?.taxAmount) ??
+    asTaxNumber(evaluation.taxTotals?.vatAmount) ??
+    asTaxNumber(evaluation.taxTotals?.totalTax) ??
+    asTaxNumber(evaluation.totals?.vatAmount) ??
+    asTaxNumber(evaluation.totals?.taxAmount) ??
+    undefined;
 
 // Displayed/echoed price is the line's listed `unitPrice`. `finalUnitPrice` is only a
 // fallback for older response shapes that did not carry `unitPrice`.

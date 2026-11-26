@@ -73,6 +73,8 @@ export interface ReplenishmentPolicy {
     sourceType?: string;
     sourceLabel?: string;
     calculationVersion?: number;
+    /** Optimistic-concurrency token returned by policy all/get. Echoed on update. */
+    policyRevision?: string | number;
     validFrom?: string;
     createdBy?: string;
     createdAt?: string;
@@ -181,6 +183,7 @@ export const replenishmentPolicyUpdateSchema = z
         warehouseId: z.string().optional(),
         ...policyValueShape,
         notes: z.string().optional(),
+        policyRevision: z.union([z.string().min(1), z.number()]).optional(),
     })
     .superRefine(policyRangeChecks)
     .superRefine(policyLocationChecks);
@@ -227,6 +230,31 @@ export interface GetReplenishmentPoliciesResponse {
     data?: ReplenishmentPolicy[] | { count?: number; rows?: ReplenishmentPolicy[] };
 }
 
+export interface GetReplenishmentPolicyByIdResponse {
+    success?: boolean;
+    message?: string;
+    data?: ReplenishmentPolicy | ReplenishmentPolicy[] | { count?: number; rows?: ReplenishmentPolicy[] };
+}
+
+export const getReplenishmentPolicyDetails = (res?: GetReplenishmentPolicyByIdResponse): ReplenishmentPolicy | null => {
+    const data = res?.data;
+    if (!data) return null;
+    if (Array.isArray(data)) return data[0] ?? null;
+    const rows = (data as { rows?: unknown }).rows;
+    if (Array.isArray(rows)) return (rows[0] as ReplenishmentPolicy) ?? null;
+    return data as ReplenishmentPolicy;
+};
+
+export async function getReplenishmentPolicy(id: string): Promise<GetReplenishmentPolicyByIdResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.replenishmentPolicy.get.url,
+            method: apiUrls.replenishmentPolicy.get.method,
+            data: { id },
+        })
+    ).data;
+}
+
 export const getReplenishmentPolicies = (res?: GetReplenishmentPoliciesResponse): ReplenishmentPolicy[] => {
     const data = res?.data;
     if (Array.isArray(data)) return data;
@@ -249,12 +277,7 @@ export const useGetReplenishmentPolicy = (id: string | null) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.replenishmentPolicy), 'get', id],
         enabled: !!id,
-        queryFn: async () =>
-            (await axiosInstance({
-                url: apiUrls.replenishmentPolicy.get.url,
-                method: apiUrls.replenishmentPolicy.get.method,
-                data: { id },
-            })).data as GetReplenishmentPolicyResponse,
+        queryFn: () => getReplenishmentPolicy(id as string),
     });
 };
 
@@ -273,6 +296,7 @@ export async function updateReplenishmentPolicy(
         includeIncomingStock: data.includeIncomingStock,
         includeReservedDemand: data.includeReservedDemand,
         ...(data.notes !== undefined ? { notes: data.notes } : {}),
+        ...(data.policyRevision !== undefined ? { policyRevision: data.policyRevision } : {}),
     };
     return (
         await axiosInstance({

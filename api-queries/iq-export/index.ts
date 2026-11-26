@@ -4,9 +4,11 @@ import { getApiKey } from '@/utils/helpers';
 
 // --------------------------------------- IQ Export ---------------------------------------
 //
-// The backend owns the OTImport.txt contract and the depot PC folder rules. Company scope
-// comes from the Company-Id header set by the shared axios interceptor; no companyId is
-// sent in any body. Every JSON reply is { success, message, data }.
+// The backend owns the OTImport_<company>.txt and RETAIL_OUTLETS_<company>.txt contracts
+// and the depot PC folder rules. Settings are editable from the web, but a web server
+// cannot see a PC folder; /send is only offered when the backend says the folder is local.
+// Company scope comes from the Company-Id header set by the shared axios interceptor; no
+// companyId is sent in any body. Every JSON reply is { success, message, data }.
 
 export interface IqExportProblemDetail {
     invoiceNumber?: string;
@@ -23,30 +25,80 @@ export interface IqExportPreviewRow {
     account?: string;
     date?: string;
     documentReference?: string;
+    companyName?: string;
     [key: string]: unknown;
 }
 
+export interface IqExportPreviewDay {
+    businessDate?: string;
+    invoiceCount?: number;
+    rowCount?: number;
+    errorCount?: number;
+}
+
 export interface IqExportPreviewData {
+    dateFrom?: string;
+    dateTo?: string;
+    companyName?: string;
     businessDate?: string;
     invoiceCount?: number;
     rowCount?: number;
     errorCount?: number;
     errors?: IqExportProblem[];
+    /** Per-day counts returned by /preview; the FE only displays them. */
+    days?: IqExportPreviewDay[];
     rows?: IqExportPreviewRow[];
+}
+
+export interface IqExportOutletsRow {
+    account?: string;
+    name?: string;
+    companyName?: string;
+}
+
+export interface IqExportOutletsPreviewData {
+    fileName?: string;
+    rowCount?: number;
+    errorCount?: number;
+    errors?: IqExportProblem[];
+    rows?: IqExportOutletsRow[];
 }
 
 export interface IqExportSettings {
     enabled?: boolean;
     exportFolder?: string | null;
     archiveFolder?: string | null;
+    /** Base sales file name, e.g. OTImport.txt. */
     fileName?: string;
+    /** Base outlets file name, e.g. RETAIL_OUTLETS.txt. */
+    outletsFileName?: string;
     runTime?: string;
     waitForPickup?: boolean;
     maxSyncLagMinutes?: number;
     lastExportedDate?: string | null;
+    // Computed by settings/get; never posted back.
+    companyName?: string;
+    exportFileName?: string;
+    outletsExportFileName?: string;
+    folderOnThisServer?: boolean;
 }
 
-export type IqExportSettingsUpdate = Partial<Omit<IqExportSettings, 'lastExportedDate'>>;
+export type IqExportSettingsUpdate = Partial<
+    Omit<
+        IqExportSettings,
+        | 'lastExportedDate'
+        | 'companyName'
+        | 'exportFileName'
+        | 'outletsExportFileName'
+        | 'folderOnThisServer'
+    >
+>;
+
+/** UI sends a range; Changed days keeps sending a single business day. */
+export type IqExportDateInput = string | { dateFrom: string; dateTo: string };
+
+const datePayload = (input: IqExportDateInput): Record<string, string> =>
+    typeof input === 'string' ? { date: input } : { dateFrom: input.dateFrom, dateTo: input.dateTo };
 
 export interface IqExportRun {
     businessDate?: string;
@@ -65,6 +117,7 @@ export interface IqExportSendData {
     published?: string[] | null;
     blocked?: unknown;
     filePath?: string | null;
+    outletsFilePath?: string | null;
 }
 
 export interface IqExportEnvelope<T> {
@@ -217,17 +270,25 @@ export const useUpdateIqExportSettings = () => {
     });
 };
 
-export const previewIqExport = async (date: string) =>
+export const previewIqExport = async (input: IqExportDateInput) =>
     await requestIqExport<IqExportPreviewData>(
-        { url: apiUrls.iqExport.preview.url, method: apiUrls.iqExport.preview.method, data: { date } },
+        {
+            url: apiUrls.iqExport.preview.url,
+            method: apiUrls.iqExport.preview.method,
+            data: datePayload(input),
+        },
         'Failed to preview IQ export',
     );
 
 export const useIqExportPreview = () => useMutation({ mutationFn: previewIqExport });
 
-export const sendIqExport = async (date: string) =>
+export const sendIqExport = async (input: IqExportDateInput) =>
     await requestIqExport<IqExportSendData>(
-        { url: apiUrls.iqExport.send.url, method: apiUrls.iqExport.send.method, data: { date } },
+        {
+            url: apiUrls.iqExport.send.url,
+            method: apiUrls.iqExport.send.method,
+            data: datePayload(input),
+        },
         'Failed to send IQ export',
     );
 
@@ -262,6 +323,19 @@ export const useGetIqExportChanges = () =>
     useQuery({
         queryKey: [...iqExportQueryKey(), 'changes'],
         queryFn: getIqExportChanges,
+        retry: false,
+    });
+
+export const previewIqExportOutlets = async () =>
+    await requestIqExport<IqExportOutletsPreviewData>(
+        { url: apiUrls.iqExport.outletsPreview.url, method: apiUrls.iqExport.outletsPreview.method, data: {} },
+        'Failed to preview IQ outlets export',
+    );
+
+export const useIqExportOutletsPreview = () =>
+    useQuery({
+        queryKey: [...iqExportQueryKey(), 'outlets', 'preview'],
+        queryFn: previewIqExportOutlets,
         retry: false,
     });
 
@@ -308,13 +382,27 @@ const saveDownloadedFile = (payload: unknown, text: string, fileName: string) =>
     window.URL.revokeObjectURL(url);
 };
 
-/** Downloads OTImport.txt; JSON error blobs are surfaced, never written to disk. */
-export const downloadIqExport = async (date: string): Promise<string> => {
+interface DownloadIqExportFileConfig {
+    url: string;
+    method: string;
+    params?: Record<string, string>;
+    fallbackFileName: string;
+    fallbackMessage: string;
+}
+
+/** Saves a backend-authored file. JSON error blobs are surfaced, never written to disk. */
+const downloadIqExportFile = async ({
+    url,
+    method,
+    params,
+    fallbackFileName,
+    fallbackMessage,
+}: DownloadIqExportFileConfig): Promise<string> => {
     try {
         const response = await axiosInstance({
-            url: apiUrls.iqExport.download.url,
-            method: apiUrls.iqExport.download.method,
-            params: { date },
+            url,
+            method,
+            ...(params === undefined ? {} : { params }),
             responseType: 'blob',
         });
         const payload: unknown = response.data;
@@ -332,9 +420,11 @@ export const downloadIqExport = async (date: string): Promise<string> => {
             });
         }
 
+        // Content-Disposition carries the company-specific file name. The fallback is only
+        // used by an older backend that omits the header.
         const fileName = resolveDownloadFileName(
             response.headers?.['content-disposition'],
-            typeof envelope?.data === 'string' ? envelope.data : 'OTImport.txt',
+            typeof envelope?.data === 'string' ? envelope.data : fallbackFileName,
         );
         saveDownloadedFile(payload, text, fileName);
         return fileName;
@@ -342,7 +432,7 @@ export const downloadIqExport = async (date: string): Promise<string> => {
         if (error instanceof IqExportApiError) throw error;
         const text = await readBlobText((error as ErrorLike)?.response?.data);
         const envelope = parseJsonEnvelope(text);
-        const message = envelope?.message || getIqExportErrorMessage(error, 'Failed to download IQ export');
+        const message = envelope?.message || getIqExportErrorMessage(error, fallbackMessage);
         throw new IqExportApiError(message, {
             status: (error as ErrorLike)?.response?.status,
             errors: envelope?.errors ?? getIqExportErrors(error),
@@ -350,4 +440,25 @@ export const downloadIqExport = async (date: string): Promise<string> => {
     }
 };
 
+/** Downloads the sales file for a date or date range. */
+export const downloadIqExport = async (input: IqExportDateInput): Promise<string> =>
+    await downloadIqExportFile({
+        url: apiUrls.iqExport.download.url,
+        method: apiUrls.iqExport.download.method,
+        params: datePayload(input),
+        fallbackFileName: 'OTImport.txt',
+        fallbackMessage: 'Failed to download IQ export',
+    });
+
 export const useDownloadIqExport = () => useMutation({ mutationFn: downloadIqExport });
+
+/** Downloads the outlets file for the selected company. */
+export const downloadIqExportOutlets = async (): Promise<string> =>
+    await downloadIqExportFile({
+        url: apiUrls.iqExport.outletsDownload.url,
+        method: apiUrls.iqExport.outletsDownload.method,
+        fallbackFileName: 'RETAIL_OUTLETS.txt',
+        fallbackMessage: 'Failed to download IQ outlets export',
+    });
+
+export const useDownloadIqExportOutlets = () => useMutation({ mutationFn: downloadIqExportOutlets });

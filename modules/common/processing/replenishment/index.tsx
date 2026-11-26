@@ -170,11 +170,29 @@ const ReplenishmentScreen = () => {
         if (previewArgs) setPreviewArgs({ ...previewArgs, includeZero: !!checked });
     };
 
-    const canSave = canCalculate && !!previewArgs && mainRows.length > 0 && !savedRunId && !recommendQuery.isFetching;
+    const toRecommendedQuantity = (value?: number | string | null) => {
+        const parsed = Number(value ?? 0);
+        return Number.isFinite(parsed) ? parsed : 0;
+    };
+    const allRecommendedQuantitiesZero =
+        mainRows.length > 0 &&
+        mainRows.every((row) => toRecommendedQuantity(row.recommendedQuantity) === 0);
+    const canSave =
+        canCalculate &&
+        !!previewArgs &&
+        mainRows.length > 0 &&
+        !allRecommendedQuantitiesZero &&
+        !savedRunId &&
+        !recommendQuery.isFetching &&
+        !saveRun.isPending;
 
     const handleSave = () => {
         if (!previewArgs) {
             toast.error('Generate recommendations before saving');
+            return;
+        }
+        if (allRecommendedQuantitiesZero) {
+            toast.error('There is nothing to save: all recommended quantities are zero.');
             return;
         }
         // Fresh clientDocumentId per Save click; the same id is reused only on retry.
@@ -477,8 +495,8 @@ const ReplenishmentScreen = () => {
                             </span>
                         </div>
 
-                        <div className="flex items-center gap-2">
-                            {canSave ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                            {canCalculate && !savedRunId && mainRows.length > 0 ? (
                                 <>
                                     <Input
                                         value={notes}
@@ -486,9 +504,19 @@ const ReplenishmentScreen = () => {
                                         placeholder="Notes (optional)"
                                         className="h-8 w-[220px]"
                                     />
-                                    <Button size="sm" onClick={handleSave} className="flex items-center gap-1">
+                                    <Button
+                                        size="sm"
+                                        onClick={handleSave}
+                                        disabled={!canSave}
+                                        className="flex items-center gap-1"
+                                    >
                                         <Save className="h-3.5 w-3.5" /> Save Recommendation Run
                                     </Button>
+                                    {allRecommendedQuantitiesZero && (
+                                        <span className="text-xs text-muted-foreground">
+                                            All recommended quantities are zero.
+                                        </span>
+                                    )}
                                 </>
                             ) : savedRunId ? (
                                 <span className="text-xs text-muted-foreground">

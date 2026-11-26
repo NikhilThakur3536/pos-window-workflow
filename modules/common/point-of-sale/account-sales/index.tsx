@@ -1630,7 +1630,7 @@ import { useAuthUser } from '@/stores/auth-user.store';
 import { useNetworkStore } from '@/stores/network.store';
 import { useInvoiceCountState } from '@/stores/invoice-count.store';
 import { getDBData, setDBData } from '@/offline/db';
-import { calculateTaxDetails, cleanDataPayload, generateUUIDForData, getApiKey, getIDBKey } from '@/utils/helpers';
+import { cleanDataPayload, generateUUIDForData, getApiKey, getIDBKey } from '@/utils/helpers';
 import { apiUrls } from '@/api-queries';
 import { CompanyCreditor } from '@/types';
 import { SalesRepresentativeDetails } from '@/api-queries/sales-representatives';
@@ -1698,6 +1698,8 @@ import {
     getEvaluationTotalDiscount,
     getEvaluationPromotionDiscount,
     getEvaluationSaleTotal,
+    getEvaluationTaxTotal,
+    getLineTaxAmount,
 } from '@/api-queries/promotions';
 
 // ADDED: mirrors the shape used by the (now removed) inline COD block in InvoiceDetailsForm
@@ -1721,6 +1723,9 @@ type AccountSaleDisplayItem = AccountSaleCartItem & {
     evaluatedManualDiscount?: number;
     evaluatedDiscount?: number;
     evaluatedFreeQuantity?: number;
+    // VAT echoed by /promotions/evaluate. Undefined means the API did not supply it;
+    // the client never derives a fallback from gross price or category tax rate.
+    evaluatedTaxAmount?: number;
     // Display-only rows for free promotion rewards. They are never added to the
     // cart state; the submit payload builds its own reward lines from the offer.
     isFreeRewardRow?: boolean;
@@ -1757,6 +1762,10 @@ const AccountSales = () => {
     const { overrideReasonOpen, askReason, closeOverrideReason, clearReason } = useOverrideReason();
     const overrideReasonRef = useRef<string | null>(null);
     const [recommendedItems, setRecommendedItems] = useState<Map<string, QuantityRecommendationItem>>(new Map());
+    // Both flags mirror /pricingMatrix/resolve → requiredActions. Neither is inferred from
+    // the cart, so a quantity-only backend approval no longer produces a discount warning.
+    const [hasQuantityOverride, setHasQuantityOverride] = useState(false);
+    const hasQuantityOverrideRef = useRef(false);
     const [hasDiscountOverride, setHasDiscountOverride] = useState(false);
     const hasDiscountOverrideRef = useRef(false);
     const pendingApprovalRef = useRef<{
@@ -2129,6 +2138,8 @@ const AccountSales = () => {
                     evaluatedPromotionDiscount: line ? getLinePromotionDiscount(line) : 0,
                     evaluatedManualDiscount: line ? getLineManualDiscount(line) : 0,
                     evaluatedDiscount: line ? getLineTotalDiscount(line) : item.discount,
+                    // Never derive VAT locally: only show the amount returned by evaluate.
+                    evaluatedTaxAmount: line ? getLineTaxAmount(line) : undefined,
                 };
             }),
         [cartItems, evaluationLineByKey],
@@ -2141,8 +2152,9 @@ const AccountSales = () => {
     const freeRewardDisplayItems = useMemo<AccountSaleDisplayItem[]>(
         () =>
             rewardLines.map(
-                (reward, index) =>
-                    ({
+                (reward, index) => {
+                    const line = evaluationLineByKey.get(`line-free-${index + 1}`);
+                    return {
                         id: `free-${reward.companyStockDetailId}-${index}`,
                         itemCode: reward.itemCode || '',
                         description: reward.description || '',
@@ -2170,10 +2182,13 @@ const AccountSales = () => {
                             priceExclusive: reward.unitPrice || 0,
                             type: { name: 'Promotion' },
                         },
+                        evaluationLine: line,
                         evaluatedFreeQuantity: reward.freeQuantity || 0,
-                    }) as unknown as AccountSaleDisplayItem,
+                        evaluatedTaxAmount: line ? getLineTaxAmount(line) : undefined,
+                    } as unknown as AccountSaleDisplayItem;
+                },
             ),
-        [rewardLines],
+        [rewardLines, evaluationLineByKey],
     );
     // --------------------------------------- END SERVER PROMOTION EVALUATION ---------------------------------------
 
@@ -2286,12 +2301,45 @@ const AccountSales = () => {
     const [editingPriceLevelItem, setEditingPriceLevelItem] = useState<string>('');
 
     // --------------------------------------- QUANTITY OVERRIDE ---------------------------------------
-    const hasQuantityOverride = useMemo(() => {
-        return cartItems.some((item) => {
-            const rec = recommendedItems.get(item.id);
-            return rec && rec.overrideRequired;
-        });
-    }, [cartItems, recommendedItems]);
+    const recommendationSourceUnits = (rec: QuantityRecommendationItem): string => {
+        const source = rec.source;
+        const sourceLabel = typeof source === 'string' ? source : source?.unit || source?.units || source?.uom;
+        return (
+            sourceLabel ||
+            rec.sourceUnit ||
+            rec.sourceUnits ||
+            rec.unit ||
+            rec.unitOfMeasure ||
+            rec.uom ||
+            rec.baseUnit ||
+            rec.sellingUnit ||
+            'units'
+        );
+    };
+
+    // Display detail for the backend's quantity-approval warning. Comparison is only used
+    // to decide which lines to name; the approval itself comes from requiredActions. Zero
+    // is a valid recommendation, so a zero recommended quantity is never treated as absent.
+    const quantityApprovalLines = useMemo(
+        () =>
+            cartItems.flatMap((item) => {
+                const rec = recommendedItems.get(item.id);
+                if (!rec) return [];
+                const recommended = Number(rec.recommendedQuantity ?? 0);
+                const entered = Number(item.quantity ?? rec.requestedQuantity ?? 0);
+                if (!Number.isFinite(recommended) || !Number.isFinite(entered) || entered <= recommended) return [];
+                return [
+                    {
+                        key: `${item.id}-${item.selectedSerialNumber ?? ''}`,
+                        description: item.description || rec.description || item.itemCode || rec.itemCode || 'Item',
+                        recommended,
+                        entered,
+                        units: recommendationSourceUnits(rec),
+                    },
+                ];
+            }),
+        [cartItems, recommendedItems],
+    );
 
     const fetchQuantityRecommendations = useCallback(() => {
         const debtorId = form.getValues('companyDebtorId');
@@ -2308,7 +2356,6 @@ const AccountSales = () => {
             {
                 onSuccess: (response) => {
                     const items: QuantityRecommendationItem[] = response?.data?.items || [];
-                    if (!items.length) return;
                     const newMap = new Map<string, QuantityRecommendationItem>();
                     items.forEach((item) => newMap.set(item.companyStockDetailId, item));
                     setRecommendedItems(newMap);
@@ -2351,24 +2398,14 @@ const AccountSales = () => {
         return Number(item.unitPrice) !== Number(basePrice);
     };
 
-    const invoiceDiscountPercentage = watch('invoiceDiscountPercentage');
-
-    // Resolve is only needed when the invoice actually carries a discount or a
-    // changed/overridden price. A plain invoice on the backend price with zero
-    // discount can skip it (checkout still re-checks as a safety net).
-    const hasPricingOverride = useMemo(() => {
-        const hasDocumentDiscount =
-            Number(invoiceDiscountPercentage || 0) > 0 ||
-            Number(appliedPromotionDiscount || 0) > 0 ||
-            Number(getLoyaltyDiscount(loyaltyPointRes)) > 0;
-        const hasLineOverride = cartItems.some((item) => isItemDiscounted(item) || isItemPriceOverridden(item));
-        return hasDocumentDiscount || hasLineOverride;
-    }, [cartItems, invoiceDiscountPercentage, appliedPromotionDiscount, loyaltyPointRes]);
-
+    // The pricing matrix is authoritative for every approval warning, including quantity
+    // approvals on an otherwise undiscounted basket. It must be called for any priced cart.
     const checkPricingMatrixOverrides = async () => {
         const debtorId = form.getValues('companyDebtorId');
         const items = cartItemsRef.current;
         if (!debtorId || !items.length) {
+            hasQuantityOverrideRef.current = false;
+            setHasQuantityOverride(false);
             hasDiscountOverrideRef.current = false;
             setHasDiscountOverride(false);
             return false;
@@ -2441,12 +2478,16 @@ const AccountSales = () => {
                     : {}),
             });
             const requiredActions = response?.requiredActions || [];
-            const hasQuantityOverrideRequired = requiredActions.includes('ACCOUNT_SALE_QUANTITY_OVERRIDE');
-            const hasDiscountOverrideRequired = requiredActions.includes('ACCOUNT_SALE_DISCOUNT_OVERRIDE');
-            hasDiscountOverrideRef.current = hasDiscountOverrideRequired || hasQuantityOverrideRequired;
-            setHasDiscountOverride(hasDiscountOverrideRequired || hasQuantityOverrideRequired);
-            return hasDiscountOverrideRequired || hasQuantityOverrideRequired;
+            const quantityApprovalRequired = requiredActions.includes('ACCOUNT_SALE_QUANTITY_OVERRIDE');
+            const discountApprovalRequired = requiredActions.includes('ACCOUNT_SALE_DISCOUNT_OVERRIDE');
+            hasQuantityOverrideRef.current = quantityApprovalRequired;
+            setHasQuantityOverride(quantityApprovalRequired);
+            hasDiscountOverrideRef.current = discountApprovalRequired;
+            setHasDiscountOverride(discountApprovalRequired);
+            return quantityApprovalRequired || discountApprovalRequired;
         } catch {
+            hasQuantityOverrideRef.current = false;
+            setHasQuantityOverride(false);
             hasDiscountOverrideRef.current = false;
             setHasDiscountOverride(false);
             return false;
@@ -2455,7 +2496,9 @@ const AccountSales = () => {
 
     useEffect(() => {
         const debtorId = form.getValues('companyDebtorId');
-        if (!debtorId || !cartItems.length || !hasPricingOverride) {
+        if (!debtorId || !cartItems.length) {
+            hasQuantityOverrideRef.current = false;
+            setHasQuantityOverride(false);
             hasDiscountOverrideRef.current = false;
             setHasDiscountOverride(false);
             return;
@@ -2469,7 +2512,6 @@ const AccountSales = () => {
     }, [
         cartItems,
         companyDebtorId,
-        hasPricingOverride,
         freshEvaluation,
         evaluationApplications,
         evaluationOffer,
@@ -2920,19 +2962,10 @@ const AccountSales = () => {
     );
     const discountAmount = useMemo(() => cartItems.reduce((sum, item) => sum + item.discount, 0), [cartItems]);
 
-    const taxAmount = useMemo(
-        () =>
-            cartItems.reduce(
-                (sum, item) =>
-                    sum +
-                    +calculateTaxDetails(
-                        (item.unitPrice || 0) * item.quantity || 0,
-                        +item?.subCategory?.taxRate?.taxRatePercent || 0,
-                    ).taxAmount.toFixed(2),
-                0,
-            ),
-        [cartItems],
-    );
+    // VAT is backend-authoritative. Use the amount returned with the evaluated basket;
+    // when no API value exists (offline / older backend) there is no FE fallback tax.
+    const evaluatedTaxAmount = freshEvaluation ? getEvaluationTaxTotal(freshEvaluation) : undefined;
+    const taxAmount = typeof evaluatedTaxAmount === 'number' ? evaluatedTaxAmount : 0;
 
     const totalQuantity = useMemo(() => cartItems.reduce((sum, item) => sum + item.quantity, 0), [cartItems]);
 
@@ -3463,16 +3496,12 @@ const AccountSales = () => {
                         <div className="h-6 w-full justify-end text-sm font-semibold">
                             {currencySymbol} {taxAmount.toFixed(2)}
                         </div>
-                    ) : item.isFreeRewardRow ? (
-                        <div className="text-muted-foreground w-full text-right text-xs">{currencySymbol} 0.00</div>
-                    ) : (
+                    ) : item.evaluatedTaxAmount !== undefined ? (
                         <div className="text-muted-foreground w-full text-right text-xs">
-                            {currencySymbol}{' '}
-                            {calculateTaxDetails(
-                                (item.unitPrice || 0) * item.quantity,
-                                +item?.subCategory?.taxRate?.taxRatePercent || 0,
-                            ).taxAmount.toFixed(2)}
+                            {currencySymbol} {item.evaluatedTaxAmount.toFixed(2)}
                         </div>
+                    ) : (
+                        <div className="text-muted-foreground w-full text-right text-xs">—</div>
                     ),
             },
             {
@@ -3593,6 +3622,8 @@ const AccountSales = () => {
         nstBlocksPromotionsRef.current = false;
         setNstPickerLine(null);
         clearReason();
+        hasQuantityOverrideRef.current = false;
+        setHasQuantityOverride(false);
         hasDiscountOverrideRef.current = false;
         setHasDiscountOverride(false);
     };
@@ -3815,7 +3846,7 @@ const AccountSales = () => {
             // If a quantity and/or discount override is required, add the operator-entered
             // reason (plus any automatic quantity note) and a securityRequestReference.
             const overrideReasons = [
-                hasQuantityOverride
+                hasQuantityOverrideRef.current
                     ? overrideReasonRef.current
                         ? `${overrideReasonRef.current}; Additional stock required`
                         : 'Additional stock required'
@@ -4199,11 +4230,12 @@ const AccountSales = () => {
 
         await checkPricingMatrixOverrides();
 
-        // When the pricing matrix flags a discount / price override (or the quantity
-        // recommendation flags a quantity override) the operator must type an override
-        // reason, which is sent with the create request. Skipped when re-submitting
-        // with an approval token because the reason was already captured.
-        if (!pendingApprovalRef.current && (hasDiscountOverrideRef.current || hasQuantityOverride)) {
+        // Only backend requiredActions can raise an override reason. Skipped when
+        // re-submitting with an approval token because the reason was already captured.
+        if (
+            !pendingApprovalRef.current &&
+            (hasQuantityOverrideRef.current || hasDiscountOverrideRef.current)
+        ) {
             if (!overrideReasonRef.current) {
                 const enteredReason = await askReason();
                 if (!enteredReason) {
@@ -4392,9 +4424,15 @@ const AccountSales = () => {
                             {(hasQuantityOverride || hasDiscountOverride) && (
                                 <div className="flex flex-col gap-1 px-4 py-2">
                                     {hasQuantityOverride && (
-                                        <span className="text-xs text-amber-600">
-                                            Approval required: quantity differs from recommendation
-                                        </span>
+                                        <div className="text-xs text-amber-600">
+                                            <span>Approval required: quantity exceeds recommendation</span>
+                                            {quantityApprovalLines.map((line) => (
+                                                <div key={line.key} className="ml-2 mt-0.5 text-[11px] text-amber-700">
+                                                    {line.description}: recommended {line.recommended}; entered{' '}
+                                                    {line.entered}; source units: {line.units}
+                                                </div>
+                                            ))}
+                                        </div>
                                     )}
                                     {hasDiscountOverride && (
                                         <span className="text-xs text-amber-600">
