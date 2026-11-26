@@ -65,7 +65,13 @@ const StoreInventorySalesConfiguration = () => {
     const [form, setForm] = useState<StoreInventorySalesConfigurationInput>(DEFAULTS);
     const [errors, setErrors] = useState<Record<string, string>>({});
 
-    const { data: debtorsRes } = useDebtorList({ limit: 1000, offset: 0 });
+    // This setting is only valid for our own stores. The backend rejects external
+    // debtors, so only load company-owned stores for the selector.
+    const { data: debtorsRes } = useDebtorList({
+        limit: 1000,
+        offset: 0,
+        companyDebtorType: 'COMPANY_OWNED',
+    });
     const stores = debtorsRes?.data?.rows || [];
     const saveMutation = useSaveStoreInventorySalesConfiguration();
 
