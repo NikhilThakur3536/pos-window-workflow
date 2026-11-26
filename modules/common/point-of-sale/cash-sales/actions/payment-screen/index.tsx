@@ -1813,6 +1813,7 @@ export default function PaymentScreen({
             cardExpiryDate: '',
             changeDue: paymentBreakdown.totalChangeDue,
             manualDiscount,
+            documentDiscountAmount,
             appliedDiscount: appliedDiscounts?.[0] || null,
             ...(loyaltyPointRes ? { loyaltyPointRes } : {}),
             promotionEvaluation: evaluateData,

@@ -160,6 +160,9 @@ export interface SplitPaymentEntry {
 export interface PaymentSuccessType {
     netAmountToPay: number;
     manualDiscount: number;
+    // Additional header/document discount only (manual discount + coupon/voucher). This must
+    // not include item-level manual discounts, which travel on each line item.
+    documentDiscountAmount?: number;
     selectedPaymentMethod: TenderDetails;
     changeDue: number;
     bankAccountNumber: string;
@@ -1807,8 +1810,9 @@ export default function POSScreen() {
 
     const checkPricingOverride = useCallback(
         async (documentDiscount = 0) => {
-            const evaluatedDiscount = cartEvaluation ? getEvaluationTotalDiscount(cartEvaluation) : 0;
-            const docDiscount = Number(documentDiscount || 0) + evaluatedDiscount;
+            // Only include header/document discount here. Item manual discounts are sent on
+            // line items; adding evaluated total discount would double-count them.
+            const docDiscount = Math.max(0, Number(documentDiscount || 0));
             const hasLineOverride = cartItems.some(
                 (item) =>
                     isItemDiscounted(item) ||
@@ -2063,6 +2067,7 @@ export default function POSScreen() {
                 cardNumber,
                 cardExpiryDate,
                 manualDiscount,
+                documentDiscountAmount: documentDiscountFromPayment,
                 appliedDiscount,
                 loyaltyPointRes,
                 isSplitPayment,
@@ -2078,6 +2083,12 @@ export default function POSScreen() {
             const evaluationPromotionDiscount = promotionEvaluation
                 ? getEvaluationPromotionDiscount(promotionEvaluation)
                 : 0;
+            // Manual line discounts are item-level and must not be sent as a header discount.
+            // Header discountAmount is only an additional document/invoice discount.
+            const documentDiscountAmount = Math.max(
+                0,
+                Number(documentDiscountFromPayment ?? manualDiscount ?? 0),
+            );
             const evaluationPromotion = promotionEvaluation?.freeItemOffers?.[0];
             // The payment screen evaluated the basket WITH its free lines, so it hands back
             // the exact reward rows that were priced. Fall back to the evaluation's offers
@@ -2198,10 +2209,9 @@ export default function POSScreen() {
             // This is skipped on the approval retry — the reason was already captured.
             const isApprovalRetry = Object.keys(approvedTokens).length > 0;
             if (!isApprovalRetry) {
-                const documentDiscount =
-                    Number(manualDiscount || 0) +
-                    Number(getLoyaltyDiscount(loyaltyPointRes)) +
-                    Number(appliedDiscount?.value || 0);
+                // checkPricingOverride expects a header/document discount. Item manual discounts
+                // are carried on line items and must not be folded into this value.
+                const documentDiscount = Math.max(0, Number(manualDiscount || 0));
                 const required = await checkPricingOverride(documentDiscount);
                 if (required && !overrideReasonRef.current) {
                     const enteredReason = await askReason();
@@ -2278,6 +2288,7 @@ export default function POSScreen() {
                       }
                     : {}),
                 timezone: moment.tz.guess(),
+                ...(documentDiscountAmount > 0 ? { discountAmount: documentDiscountAmount } : { discountAmount: 0 }),
                 ...(manualDiscount ? { manualDiscount } : {}),
                 ...(isSplitPayment
                     ? {

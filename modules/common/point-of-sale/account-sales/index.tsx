@@ -2504,16 +2504,9 @@ const AccountSales = () => {
                 ...(authUser?.warehouseId ? { companyWarehouseId: authUser.warehouseId } : {}),
                 ...(authUser?.id ? { userId: authUser.id } : {}),
                 ...(activeGroupId ? { groupId: activeGroupId } : {}),
-                // Promotions travel in their own payload fields. Keep the manual header
-                // discount separate so it is never sent as a combined promotion value.
-                discountAmount: items.reduce(
-                    (sum, item) =>
-                        sum +
-                        (hasManualDiscount(item)
-                            ? getManualDiscountAmount(item, (item.unitPrice || 0) * item.quantity)
-                            : item.discount || 0),
-                    0,
-                ),
+                // Header discountAmount is only an additional invoice/document discount.
+                // Item manual discounts travel on line items and must not be summed here.
+                discountAmount: checkoutDocumentDiscount,
                 items: resolveItems,
                 ...(evaluationPromotionId ? { promotionId: evaluationPromotionId } : {}),
                 ...(evaluationApplications.length ? { promotionApplications: evaluationApplications as any } : {}),
@@ -2566,6 +2559,7 @@ const AccountSales = () => {
         loyaltyPointRes,
         authUser,
         sourceSaleOrderId,
+        checkoutDocumentDiscount,
     ]);
     // --------------------------------------- END DISCOUNT / PRICE OVERRIDE ---------------------------------------
 
@@ -3035,7 +3029,7 @@ const AccountSales = () => {
         );
         const payable = checkoutPayableTotal ?? fallbackPayable;
         setValue('goodsTotal', +payable.toFixed(2));
-        setValue('discountAmount', checkoutManualDiscount);
+        setValue('discountAmount', checkoutDocumentDiscount);
         setValue('loyaltyDiscountAmount', checkoutLoyaltyDiscount);
         setValue('taxAmount', taxAmount);
         setValue('totalQuantity', totalQuantity);
@@ -3050,7 +3044,7 @@ const AccountSales = () => {
         setValue,
         appliedPromotionDiscount,
         checkoutPayableTotal,
-        checkoutManualDiscount,
+        checkoutDocumentDiscount,
         checkoutLoyaltyDiscount,
     ]);
 
@@ -3877,6 +3871,9 @@ const AccountSales = () => {
             const createPayload = {
                 ...asValues,
                 goodsTotal: grossGoodsTotal,
+                // Header discountAmount is an additional invoice/document discount only.
+                // Item manual discounts travel on line items and must not be copied here.
+                discountAmount: checkoutDocumentDiscount ?? 0,
                 items: cartItemsWithFreeQuantity(),
                 // Loyalty earning is automatic from the selected holder. The debtor
                 // (companyDebtorId) is already on the payload; the backend finds that
@@ -4104,6 +4101,7 @@ const AccountSales = () => {
                 {
                     ...soValues,
                     goodsTotal: grossGoodsTotal,
+                    discountAmount: checkoutDocumentDiscount ?? 0,
                     ...(supervisorDetails ? { approvedById: supervisorDetails?.id } : {}),
                     ...selectedPromotionPayload,
                     items: cartItemsWithFreeQuantity(),
@@ -4138,6 +4136,7 @@ const AccountSales = () => {
                 {
                     ...pqValues,
                     goodsTotal: grossGoodsTotal,
+                    discountAmount: checkoutDocumentDiscount ?? 0,
                     ...(supervisorDetails ? { approvedById: supervisorDetails?.id } : {}),
                     ...selectedPromotionPayload,
                     items: cartItemsWithFreeQuantity(),

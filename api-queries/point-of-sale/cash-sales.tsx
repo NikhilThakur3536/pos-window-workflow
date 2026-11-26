@@ -295,6 +295,9 @@ export const cashSalesBaseSchema = z.object({
     representativeId: z.string().optional(),
     suspendedSaleId: z.string().optional(),
     totalPrice: z.number(),
+    // Additional invoice/document discount (header-level). Item manual discounts travel on
+    // each line item and must not be copied or summed into this field.
+    discountAmount: z.number().min(0).optional(),
     manualDiscount: z.number().optional(),
     approvedById: z.string().optional(),
 
