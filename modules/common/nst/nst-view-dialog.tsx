@@ -2,6 +2,7 @@ import moment from 'moment';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
 import { PageLoader } from '@/components/custom-components/PageLoader';
+import { cn } from '@/lib/utils';
 import { StockDisposition, useGetStockDispositionById } from '@/api-queries/nst';
 
 interface NSTViewDialogProps {
@@ -20,6 +21,18 @@ const toNum = (value: unknown): number => {
 };
 
 const fmt = (n: number) => n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+// High-contrast badge colours for the raw backend enum values. The labels stay verbatim;
+// only the colour and spacing change so the values are actually readable in the dialog.
+const statusBadgeClass = (value?: string | null) => {
+    const status = (value || '').toUpperCase();
+    if (['APPROVED', 'ACTIVE', 'NOT_REQUIRED'].includes(status))
+        return 'border-green-200 bg-green-50 text-green-700';
+    if (['PENDING', 'DRAFT', 'RETURNED'].includes(status)) return 'border-amber-200 bg-amber-50 text-amber-700';
+    if (['REJECTED', 'CANCELLED', 'WRITTEN_OFF', 'DELETED'].includes(status))
+        return 'border-red-200 bg-red-50 text-red-700';
+    return 'border-slate-200 bg-slate-50 text-slate-700';
+};
 
 const Row = ({ label, value }: { label: string; value: React.ReactNode }) => (
     <div className="flex justify-between gap-3 py-0.5">
@@ -86,13 +99,31 @@ const NSTViewDialog = ({ open, id, companyDebtorId, onClose }: NSTViewDialogProp
                                 <Row label="Reason" value={disposition.reason || '—'} />
                             </div>
 
-                            <div className="flex items-center gap-2 pt-1">
-                                <span className="text-muted-foreground">Approval</span>
-                                <Badge className="bg-gray-100 text-xs">{disposition.approvalStatus || '—'}</Badge>
-                                <span className="text-muted-foreground ml-2">Status</span>
-                                <Badge className="bg-gray-100 text-xs">
-                                    {(disposition.status || '').replace(/_/g, ' ') || '—'}
-                                </Badge>
+                            <div className="grid grid-cols-2 gap-3 border-t pt-2">
+                                <div className="flex flex-col items-start gap-1">
+                                    <span className="text-muted-foreground">Approval</span>
+                                    <Badge
+                                        variant="outline"
+                                        className={cn(
+                                            'whitespace-normal text-left text-xs font-semibold',
+                                            statusBadgeClass(disposition.approvalStatus),
+                                        )}
+                                    >
+                                        {disposition.approvalStatus || '—'}
+                                    </Badge>
+                                </div>
+                                <div className="flex flex-col items-start gap-1">
+                                    <span className="text-muted-foreground">Status</span>
+                                    <Badge
+                                        variant="outline"
+                                        className={cn(
+                                            'whitespace-normal text-left text-xs font-semibold',
+                                            statusBadgeClass(disposition.status),
+                                        )}
+                                    >
+                                        {disposition.status || '—'}
+                                    </Badge>
+                                </div>
                             </div>
 
                             {disposition.photoUrls?.length ? (

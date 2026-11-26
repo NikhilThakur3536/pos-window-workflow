@@ -118,9 +118,17 @@ const Memberships = () => {
         {
             id: 'rules',
             header: 'Rules',
-            cell: ({ row }) => (
-                <div className="max-w-[280px] text-xs text-gray-600">{describeMembershipRules(row.original)}</div>
-            ),
+            cell: ({ row }) => {
+                const rules = describeMembershipRules(row.original);
+                return (
+                    <div
+                        title={rules}
+                        className="line-clamp-2 min-w-0 max-w-[280px] break-words whitespace-normal text-xs leading-5 text-gray-600"
+                    >
+                        {rules}
+                    </div>
+                );
+            },
         },
         {
             id: 'actions',
