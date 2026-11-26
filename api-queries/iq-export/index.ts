@@ -205,6 +205,24 @@ export const getIqExportErrors = (error: unknown): IqExportProblem[] => {
     return normalizeIqExportProblems(errorBody(error)?.errors);
 };
 
+/**
+ * Settings validation errors are shown inline next to the form. Suppress their toast so it
+ * cannot sit over the Save button on short viewports; unexpected/server failures still toast.
+ */
+export const isIqExportValidationError = (error: unknown): boolean => {
+    const status = error instanceof IqExportApiError ? error.status : undefined;
+    if (status === 400 || status === 422) return true;
+
+    const message = getIqExportErrorMessage(error, '');
+    if (!message) return false;
+    if (/^invalid\b/i.test(message)) return true;
+
+    const fieldPattern =
+        /^(?:enabled|export\s*folder|archive\s*folder|file\s*name|outlets?\s*file\s*name|run\s*time|wait\s*for\s*pickup|max\s*sync\s*lag(?:\s*\(minutes\)|\s*minutes)?|folder\s*on\s*this\s*server)(?!\w)/i;
+    const validationPattern = /\b(?:must|should|required|cannot|can't|invalid|needs|expects)\b/i;
+    return fieldPattern.test(message) && validationPattern.test(message);
+};
+
 async function requestIqExport<T>(
     config: { url: string; method: 'get' | 'post'; data?: unknown; params?: Record<string, string> },
     fallback: string,

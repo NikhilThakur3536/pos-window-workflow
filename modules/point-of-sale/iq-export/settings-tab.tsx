@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -8,6 +8,7 @@ import { Switch } from '@/components/ui/switch';
 import {
     getIqExportErrorMessage,
     getIqExportErrors,
+    isIqExportValidationError,
     useGetIqExportSettings,
     useUpdateIqExportSettings,
     type IqExportProblem,
@@ -52,6 +53,10 @@ const toFormValues = (settings?: IqExportSettings): SettingsFormValues => ({
 const SettingsTab = () => {
     const [formError, setFormError] = useState<string | null>(null);
     const [formErrors, setFormErrors] = useState<IqExportProblem[]>([]);
+    const clearSubmitErrors = useCallback(() => {
+        setFormError(null);
+        setFormErrors([]);
+    }, []);
 
     const settingsQuery = useGetIqExportSettings();
     const updateSettings = useUpdateIqExportSettings();
@@ -69,6 +74,16 @@ const SettingsTab = () => {
         if (settingsQuery.data?.data) reset(toFormValues(settingsQuery.data.data));
     }, [settingsQuery.data?.data, reset]);
 
+    // Clear the API error as soon as the user edits any setting; do not wait for a successful save.
+    // RHF may mutate its watched object in place, so compare a serialized snapshot instead.
+    const valuesSignature = JSON.stringify(watch());
+    const previousSignatureRef = useRef(valuesSignature);
+    useEffect(() => {
+        if (valuesSignature === previousSignatureRef.current) return;
+        previousSignatureRef.current = valuesSignature;
+        clearSubmitErrors();
+    }, [valuesSignature, clearSubmitErrors]);
+
     const enabled = watch('enabled');
     const exportFolder = watch('exportFolder');
     const fileName = watch('fileName');
@@ -82,8 +97,7 @@ const SettingsTab = () => {
     const filesSummary = [exportFileName, outletsExportFileName].filter(Boolean).join(' · ') || '—';
 
     const onSubmit = (values: SettingsFormValues) => {
-        setFormError(null);
-        setFormErrors([]);
+        clearSubmitErrors();
 
         const payload: IqExportSettingsUpdate = {};
         if (dirtyFields.enabled) payload.enabled = values.enabled;
@@ -113,7 +127,7 @@ const SettingsTab = () => {
                 const message = getIqExportErrorMessage(error, 'Failed to save IQ export settings');
                 setFormError(message);
                 setFormErrors(getIqExportErrors(error));
-                toast.error(message);
+                if (!isIqExportValidationError(error)) toast.error(message);
             },
         });
     };
@@ -127,7 +141,7 @@ const SettingsTab = () => {
     }
 
     return (
-        <form className="max-w-3xl space-y-4 p-4" onSubmit={handleSubmit(onSubmit)}>
+        <form className="max-w-3xl space-y-4 p-4 pb-28" onSubmit={handleSubmit(onSubmit)}>
             <fieldset className="space-y-4">
                 <div className="flex items-center justify-between rounded-md border px-3 py-2">
                     <div>
@@ -234,7 +248,11 @@ const SettingsTab = () => {
                 </div>
             </fieldset>
 
-            {formError ? <p className="text-sm text-red-700">{formError}</p> : null}
+            {formError ? (
+                <p className="text-sm text-red-700" role="alert" aria-live="polite">
+                    {formError}
+                </p>
+            ) : null}
             <IqExportErrorList errors={formErrors} />
 
             <div className="flex gap-2">

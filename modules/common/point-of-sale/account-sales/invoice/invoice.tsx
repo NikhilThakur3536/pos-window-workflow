@@ -456,6 +456,9 @@ const formatMoney = (v: unknown): string => {
     return `R${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 };
 
+const formatOptionalMoney = (v: unknown): string =>
+    v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? '—' : formatMoney(v);
+
 const formatNumber = (v: unknown, decimals = 2): string => {
     const n = toNumber(v);
     return n.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
@@ -560,16 +563,12 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
     const subtotalExclusive = toNumber(invoiceTotals.subtotalExclusive);
     const grandTotal = toNumber(invoiceTotals.total);
 
-    // Loyalty redemption details from the sale response. The backend nets the loyalty value
-    // into goodsTotal/grandTotal, so this row is informational only — the discount must never
-    // be subtracted from the payable a second time. The row prints only when the backend
-    // reports a loyalty discount greater than zero.
-    const loyaltySummary = data?.loyaltySummary as
-        | { applied?: boolean; redeemedPoints?: number }
-        | undefined;
+    // The backend nets loyalty into invoiceTotals.total. Show the loyalty amount as its own
+    // row for readability, but never subtract it from the net payable a second time.
+    // "Before Loyalty" is only the inverse of that displayed discount, not a rebuilt payable.
     const loyaltyDiscountAmount = toNumber(invoiceTotals.loyaltyDiscountAmount);
     const showLoyaltyDiscount = loyaltyDiscountAmount > 0;
-    const loyaltyPoints = toNumber(loyaltySummary?.redeemedPoints ?? data?.redeemPoints);
+    const beforeLoyaltyAmount = grandTotal + loyaltyDiscountAmount;
     const amountPayable = grandTotal;
 
     const totalQuantity =
@@ -585,8 +584,8 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
     const paymentSummary = data?.paymentSummary ?? {};
     const payments: any[] = data?.payments ?? [];
 
-    const amountTendered = toNumber(paymentSummary?.amountTendered ?? data?.amountTendered ?? grandTotal);
-    const changeDue = toNumber(paymentSummary?.changeDue ?? data?.changeDue ?? data?.change ?? 0);
+    const amountTendered = paymentSummary?.amountTendered;
+    const changeDue = paymentSummary?.changeDue;
     const tenderTypeDisplay =
         paymentSummary?.isSplitPayment
             ? 'MIXED'
@@ -947,10 +946,16 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
               <strong>{formatMoney(discountAmount)}</strong>
             </div>
             {showLoyaltyDiscount ? (
-              <div className="total-row">
-                <span>Loyalty Discount ({loyaltyPoints} points)</span>
-                <strong>-{formatMoney(loyaltyDiscountAmount)}</strong>
-              </div>
+              <>
+                <div className="total-row">
+                  <span>Before Loyalty</span>
+                  <strong>{formatMoney(beforeLoyaltyAmount)}</strong>
+                </div>
+                <div className="total-row">
+                  <span>Loyalty Discount</span>
+                  <strong>-{formatMoney(loyaltyDiscountAmount)}</strong>
+                </div>
+              </>
             ) : null}
             <div className="total-row">
               <span>Subtotal (Exclusive)</span>
@@ -964,12 +969,10 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
               <span>Total</span>
               <strong>{formatMoney(grandTotal)}</strong>
             </div>
-            {showLoyaltyDiscount ? (
-              <div className="total-row boxed-total">
-                <span>Amount Payable</span>
-                <strong>{formatMoney(amountPayable)}</strong>
-              </div>
-            ) : null}
+            <div className="total-row boxed-total">
+              <span>Amount Payable</span>
+              <strong>{formatMoney(amountPayable)}</strong>
+            </div>
             {tenderTypeDisplay ? (
               <div className="total-row">
                 <span>Tender Type:</span>
@@ -986,12 +989,12 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
               </div>
             ))}
             <div className="total-row">
-              <span>Amt Tendered:</span>
-              <strong>{formatMoney(amountTendered)}</strong>
+              <span>Cash Received:</span>
+              <strong>{formatOptionalMoney(amountTendered)}</strong>
             </div>
             <div className="total-row">
               <span>Change</span>
-              <strong>{formatMoney(changeDue)}</strong>
+              <strong>{formatOptionalMoney(changeDue)}</strong>
             </div>
           </div>
 

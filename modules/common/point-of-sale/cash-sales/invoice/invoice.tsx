@@ -131,8 +131,13 @@ const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: Invo
     const parsedLoyaltyDiscount = toNumber(loyaltyDiscountAmount);
 
     const formatCurrency = (amount: CashSlipAmount) => {
-        return `${currencySymbol} ${toNumber(amount).toFixed(2)}`;
+        return `${currencySymbol}${toNumber(amount).toFixed(2)}`;
     };
+
+    const formatCurrencyOrDash = (amount: CashSlipAmount) =>
+        amount === null || amount === undefined || amount === '' || !Number.isFinite(Number(amount))
+            ? '—'
+            : formatCurrency(amount);
 
     const formatLine = (text: string, maxLength: number = 32) => {
         return text.length > maxLength ? text.substring(0, maxLength - 3) + '...' : text;
@@ -465,10 +470,15 @@ const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: Invo
                                         sum + toNumber(item.promotionApplicationSnapshot?.manualDiscountAmount),
                                     0,
                                 ) + toNumber(cashSlipSale.manualDiscount);
+                            // Backend's final payable is already net of loyalty; never subtract
+                            // loyalty from it again or rebuild it as subtotal + VAT.
                             const amountPayable =
                                 cashSlipSale.finalPayableAmount != null
                                     ? toNumber(cashSlipSale.finalPayableAmount)
                                     : toNumber(cashSlipSale.tenderValue);
+                            const beforeLoyaltyAmount = amountPayable + parsedLoyaltyDiscount;
+                            const cashReceived = paymentSummary?.amountTendered;
+                            const changeAmount = paymentSummary?.changeDue;
 
                             return (
                                 <>
@@ -549,20 +559,22 @@ const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: Invo
                                         )}
 
                                         {parsedLoyaltyDiscount > 0 ? (
-                                            <div className="flex justify-between" style={{ fontWeight: FW.normal }}>
-                                                <span className="flex max-w-[130px] items-start gap-1">
-                                                    <span>• </span>
-                                                    <span>
-                                                        Loyalty Discount
-                                                        {cashSales.redeemPoints ? (
-                                                            <>
-                                                                <br />({cashSales.redeemPoints} points)
-                                                            </>
-                                                        ) : null}
-                                                    </span>
-                                                </span>
-                                                <span>-{formatCurrency(parsedLoyaltyDiscount)}</span>
-                                            </div>
+                                            <>
+                                                <div
+                                                    className="flex justify-between"
+                                                    style={{ fontWeight: FW.normal }}
+                                                >
+                                                    <span>Before Loyalty:</span>
+                                                    <span>{formatCurrency(beforeLoyaltyAmount)}</span>
+                                                </div>
+                                                <div
+                                                    className="flex justify-between"
+                                                    style={{ fontWeight: FW.normal }}
+                                                >
+                                                    <span>Loyalty Discount:</span>
+                                                    <span>-{formatCurrency(parsedLoyaltyDiscount)}</span>
+                                                </div>
+                                            </>
                                         ) : null}
 
                                         <div
@@ -642,24 +654,20 @@ const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: Invo
                                                     fontWeight: FW.bold,
                                                 }}
                                             >
-                                                <span>Amount Tendered:</span>
-                                                <span>
-                                                    {formatCurrency(paymentSummary?.amountTendered ?? amountPayable)}
-                                                </span>
+                                                <span>Cash Received:</span>
+                                                <span>{formatCurrencyOrDash(cashReceived)}</span>
                                             </div>
 
-                                            {paymentSummary?.changeDue != null && (
-                                                <div
-                                                    style={{
-                                                        display: 'flex',
-                                                        justifyContent: 'space-between',
-                                                        fontWeight: FW.bold,
-                                                    }}
-                                                >
-                                                    <span>Change Due:</span>
-                                                    <span>{formatCurrency(paymentSummary.changeDue)}</span>
-                                                </div>
-                                            )}
+                                            <div
+                                                style={{
+                                                    display: 'flex',
+                                                    justifyContent: 'space-between',
+                                                    fontWeight: FW.bold,
+                                                }}
+                                            >
+                                                <span>Change:</span>
+                                                <span>{formatCurrencyOrDash(changeAmount)}</span>
+                                            </div>
                                         </>
 
                                         {cashSales.reference && (
@@ -693,10 +701,6 @@ const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: Invo
                                             <div className="flex justify-between">
                                                 <span>Loyalty points redeemed:</span>
                                                 <span>{loyaltySummary.redeemedPoints ?? 0}</span>
-                                            </div>
-                                            <div className="flex justify-between">
-                                                <span>Loyalty discount:</span>
-                                                <span>{formatCurrency(loyaltyDiscountAmount)}</span>
                                             </div>
                                             <div className="flex justify-between">
                                                 <span>Points earned:</span>
