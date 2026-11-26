@@ -519,8 +519,19 @@ export const evaluatePromotionSchema = z.object({
     transactionType: z.enum(PROMOTION_EVALUATE_TRANSACTION_TYPES),
     companyDebtorId: z.string().optional(),
     companyWarehouseId: z.string().optional().nullable(),
+    // Cash sales identify the loyalty holder by customer id. Account sales identify it by
+    // companyDebtorId above. Neither flow needs to send a card number: the backend resolves
+    // the holder's active card/membership and validates the redemption server-side.
     customerId: z.string().optional().nullable(),
     loyaltyCardNumber: z.string().optional().nullable(),
+    // Whole points the cashier chose to redeem. The backend converts them to a discount and
+    // includes the result in `checkoutTotals`, so the client must never derive a value.
+    redeemPoints: z.number().int().nonnegative().optional(),
+    // Payment / document-level discounts the backend should include in checkoutTotals.
+    // Manual line discounts travel on the items instead.
+    documentDiscountAmount: z.number().nonnegative().optional(),
+    // Account-sale invoice discount. The backend computes documentDiscountAmount from it.
+    invoiceDiscountPercentage: z.number().nonnegative().optional(),
     items: z.array(evaluatePromotionItemSchema).min(1, 'At least one product is required'),
     promotionSelection: promotionSelectionSchema.optional(),
 });
@@ -674,6 +685,23 @@ export type EvaluatePromotionIneligible = {
     [key: string]: unknown;
 };
 
+// Backend-authoritative checkout summary. Every amount is already calculated together by
+// /promotions/evaluate (NST prices, promotions, volume discounts, manual line discounts,
+// document discounts and loyalty). The client only displays these values verbatim.
+export type EvaluatePromotionCheckoutTotals = {
+    subtotal?: number | string | null;
+    promotionDiscountAmount?: number | string | null;
+    quantityDiscountAmount?: number | string | null;
+    manualDiscountAmount?: number | string | null;
+    documentDiscountAmount?: number | string | null;
+    loyaltyDiscountAmount?: number | string | null;
+    discountTotal?: number | string | null;
+    taxAmount?: number | string | null;
+    vatAmount?: number | string | null;
+    total?: number | string | null;
+    [key: string]: unknown;
+};
+
 export type EvaluatePromotionData = {
     lines: EvaluatePromotionLine[];
     applications?: EvaluatePromotionApplication[];
@@ -694,6 +722,9 @@ export type EvaluatePromotionData = {
     ineligible?: EvaluatePromotionIneligible[];
     appliedRuleKeys?: string[];
     freeItemOffers: EvaluatePromotionFreeItemOffer[];
+    // Single source of truth for the basket / payment screens. Prefer every field here over
+    // any locally derived subtotal, discount or payable amount.
+    checkoutTotals?: EvaluatePromotionCheckoutTotals | null;
     // The payable basket total returned by the engine. It already includes every line-level
     // and promotion / volume discount, so it is the payable base before payment-level
     // discounts (coupons, loyalty redemption) are applied.
@@ -786,6 +817,45 @@ export const getEvaluationTaxTotal = (evaluation: EvaluatePromotionData): number
     asTaxNumber(evaluation.totals?.vatAmount) ??
     asTaxNumber(evaluation.totals?.taxAmount) ??
     undefined;
+
+/**
+ * The backend checkout summary, when the response carries one. Callers must display these
+ * values directly: no line subtotal, discount or loyalty amount may be recomputed on top of
+ * them. Returns undefined for older backends / offline baskets so callers can keep their
+ * existing local fallback.
+ */
+export const getCheckoutTotals = (
+    evaluation: EvaluatePromotionData | null | undefined,
+): EvaluatePromotionCheckoutTotals | undefined => {
+    const totals = evaluation?.checkoutTotals;
+    return totals && typeof totals === 'object' ? totals : undefined;
+};
+
+const getCheckoutAmount = (
+    evaluation: EvaluatePromotionData | null | undefined,
+    field: keyof EvaluatePromotionCheckoutTotals,
+): number | undefined => asNumericAmount(getCheckoutTotals(evaluation)?.[field]);
+
+export const getCheckoutSubtotal = (evaluation: EvaluatePromotionData | null | undefined) =>
+    getCheckoutAmount(evaluation, 'subtotal');
+
+export const getCheckoutPromotionDiscount = (evaluation: EvaluatePromotionData | null | undefined) =>
+    getCheckoutAmount(evaluation, 'promotionDiscountAmount');
+
+export const getCheckoutQuantityDiscount = (evaluation: EvaluatePromotionData | null | undefined) =>
+    getCheckoutAmount(evaluation, 'quantityDiscountAmount');
+
+export const getCheckoutManualDiscount = (evaluation: EvaluatePromotionData | null | undefined) =>
+    getCheckoutAmount(evaluation, 'manualDiscountAmount');
+
+export const getCheckoutDocumentDiscount = (evaluation: EvaluatePromotionData | null | undefined) =>
+    getCheckoutAmount(evaluation, 'documentDiscountAmount');
+
+export const getCheckoutLoyaltyDiscount = (evaluation: EvaluatePromotionData | null | undefined) =>
+    getCheckoutAmount(evaluation, 'loyaltyDiscountAmount');
+
+export const getCheckoutPayableTotal = (evaluation: EvaluatePromotionData | null | undefined) =>
+    getCheckoutAmount(evaluation, 'total');
 
 // Displayed/echoed price is the line's listed `unitPrice`. `finalUnitPrice` is only a
 // fallback for older response shapes that did not carry `unitPrice`.

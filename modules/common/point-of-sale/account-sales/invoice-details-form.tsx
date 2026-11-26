@@ -1071,6 +1071,14 @@ interface InvoiceDetailsFormProps {
     isEmptyCart: boolean;
     isInclusivePrice: boolean;
     appliedPromotionDiscount: number;
+    // Backend-authoritative checkoutTotals, displayed verbatim. All are optional so older
+    // backends / offline baskets keep the existing locally derived values.
+    checkoutSubtotal?: number | null;
+    checkoutPromotionDiscount?: number | null;
+    checkoutManualDiscount?: number | null;
+    checkoutDocumentDiscount?: number | null;
+    checkoutLoyaltyDiscount?: number | null;
+    checkoutPayableTotal?: number | null;
 }
 
 export const ACCOUNT_SALES_TYPES: { label: string; value: AccountSalesType }[] = [
@@ -1093,6 +1101,12 @@ const InvoiceDetailsForm = ({
     isEmptyCart,
     isInclusivePrice,
     appliedPromotionDiscount,
+    checkoutSubtotal,
+    checkoutPromotionDiscount,
+    checkoutManualDiscount,
+    checkoutDocumentDiscount,
+    checkoutLoyaltyDiscount,
+    checkoutPayableTotal,
 }: InvoiceDetailsFormProps) => {
     const asInvoiceCount = useInvoiceCountState((state) => state.asInvoiceCount);
 const { data: debtorStoreDepartmentData, isLoading: isStoreDepartmentsLoading } =
@@ -1873,20 +1887,20 @@ const sourceDocuments: DebtorSourceDocumentItem[] = debtorSourceDocumentData?.da
                             type="number"
                             step="0.01"
                             readOnly
-                            value={(
+                            value={(checkoutSubtotal ?? (
                                 control._formValues.goodsTotal +
                                 control._formValues.discountAmount +
                                 control._formValues.promotionDiscountAmount +
                                 (control._formValues.loyaltyDiscountAmount || 0) -
                                 (isInclusivePrice ? 0 : control._formValues.taxAmount)
-                            )?.toFixed(2)}
+                            ))?.toFixed(2)}
                             className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
                         />
                     </div>
 
                     <div className="flex items-center gap-2">
                         <Label htmlFor="discountAmount" className="w-28 shrink-0 text-xs">
-                            Discount Amnt
+                            Manual line discount
                         </Label>
                         <FormField
                             control={control}
@@ -1896,7 +1910,7 @@ const sourceDocuments: DebtorSourceDocumentItem[] = debtorSourceDocumentData?.da
                                     <FormControl>
                                         <Input
                                             {...field}
-                                            value={field.value?.toFixed(2)}
+                                            value={(checkoutManualDiscount ?? field.value ?? 0).toFixed(2)}
                                             type="number"
                                             step="0.01"
                                             readOnly
@@ -1909,10 +1923,10 @@ const sourceDocuments: DebtorSourceDocumentItem[] = debtorSourceDocumentData?.da
                         />
                     </div>
 
-                    {appliedPromotionDiscount ? (
+                    {(checkoutPromotionDiscount ?? appliedPromotionDiscount) ? (
                         <div className="flex items-center gap-2">
                             <Label htmlFor="promotionDiscountAmount" className="w-28 shrink-0 text-xs">
-                                Promotion Disc.
+                                Automatic discounts
                             </Label>
                             <FormField
                                 control={control}
@@ -1922,7 +1936,7 @@ const sourceDocuments: DebtorSourceDocumentItem[] = debtorSourceDocumentData?.da
                                         <FormControl>
                                             <Input
                                                 {...field}
-                                                value={field.value?.toFixed(2)}
+                                                value={(checkoutPromotionDiscount ?? field.value ?? 0).toFixed(2)}
                                                 type="number"
                                                 step="0.01"
                                                 readOnly
@@ -1938,6 +1952,17 @@ const sourceDocuments: DebtorSourceDocumentItem[] = debtorSourceDocumentData?.da
 
                     {asType === 'INVOICE' ? (
                         <div className="flex items-center gap-2">
+                            <Label className="w-28 shrink-0 text-xs">Invoice discount</Label>
+                            <Input
+                                readOnly
+                                value={(checkoutDocumentDiscount ?? 0).toFixed(2)}
+                                className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
+                            />
+                        </div>
+                    ) : null}
+
+                    {asType === 'INVOICE' ? (
+                        <div className="flex items-center gap-2">
                             <Label className="w-28 shrink-0 text-xs font-semibold">Loyalty Discount</Label>
                             <FormField
                                 control={control}
@@ -1947,7 +1972,7 @@ const sourceDocuments: DebtorSourceDocumentItem[] = debtorSourceDocumentData?.da
                                         <FormControl>
                                             <Input
                                                 {...field}
-                                                value={field.value?.toFixed(2) || '0.00'}
+                                                value={(checkoutLoyaltyDiscount ?? field.value ?? 0).toFixed(2)}
                                                 type="number"
                                                 step="0.01"
                                                 readOnly
@@ -2014,7 +2039,7 @@ const sourceDocuments: DebtorSourceDocumentItem[] = debtorSourceDocumentData?.da
                                     <FormControl>
                                         <Input
                                             {...field}
-                                            value={field.value?.toFixed(2)}
+                                            value={(checkoutPayableTotal ?? field.value ?? 0).toFixed(2)}
                                             type="number"
                                             step="0.01"
                                             readOnly

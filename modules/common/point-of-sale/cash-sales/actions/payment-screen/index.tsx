@@ -909,13 +909,26 @@ import {
     useEvaluatePromotion,
     useAutoApplyPromotion,
     useValidatePromotion,
+    getEvaluationSubtotal,
     getEvaluationPromotionDiscount,
+    getEvaluationManualDiscount,
     getEvaluationSaleTotal,
+    getCheckoutSubtotal,
+    getCheckoutPromotionDiscount,
+    getCheckoutManualDiscount,
+    getCheckoutDocumentDiscount,
+    getCheckoutLoyaltyDiscount,
+    getCheckoutPayableTotal,
     getStockDispositionTotalCorrection,
 } from '@/api-queries/promotions';
 import { EligiblePromotionsList } from '@/modules/common/hoc/eligible-promotions';
 import { Separator } from '@/components/ui/separator';
-import { toManualDiscountPayload } from '@/lib/manual-discount';
+import { CheckoutTotalsSummary } from '@/components/custom-components/checkout-totals-summary';
+import {
+    getAutomaticDiscountAmount,
+    getManualDiscountAmount,
+    toManualDiscountPayload,
+} from '@/lib/manual-discount';
 
 interface PaymentScreenProps {
     cartTotal: number;
@@ -932,6 +945,11 @@ interface PaymentScreenProps {
     /** Optional POS customer for a cash sale; required to redeem/earn for a specific customer. */
     customerId?: string;
     manualDiscount?: number;
+    // Loyalty redemption and payment-level discounts are lifted to the cart parent so the
+    // same /promotions/evaluate call can price them into checkoutTotals.
+    loyaltyPointRes?: LoyaltyPointRedemptionDetails | null;
+    onLoyaltyChange?: (redemption: LoyaltyPointRedemptionDetails | null) => void;
+    onDocumentDiscountChange?: (amount: number) => void;
     // When false (the sale has been submitted) the promotion-evaluate API must not be
     // called again; the last evaluation is kept as is.
     evaluationEnabled?: boolean;
@@ -977,6 +995,9 @@ export default function PaymentScreen({
     appliedPromotionDiscount,
     companyDebtorId,
     customerId,
+    loyaltyPointRes: parentLoyaltyPointRes,
+    onLoyaltyChange,
+    onDocumentDiscountChange,
     evaluationEnabled = true,
     promotionRefreshToken = 0,
     promotionRefreshEvaluation,
@@ -1010,8 +1031,23 @@ export default function PaymentScreen({
     const [manualDiscount, setManualDiscount] = useState<number>(0);
     const [appliedDiscounts, setAppliedDiscounts] = useState<AppliedDiscountType[]>([]);
 
-    const [loyaltyPointRes, setLoyaltyPointRes] = useState<LoyaltyPointRedemptionDetails | null>(null);
+    const [loyaltyPointRes, setLoyaltyPointRes] = useState<LoyaltyPointRedemptionDetails | null>(
+        parentLoyaltyPointRes ?? null,
+    );
     const [isLoyaltyRedemptionOpen, setIsLoyaltyRedemptionOpen] = useState(false);
+
+    // The cart parent owns the evaluate call, so it must see loyalty and payment-level
+    // discount changes in order to re-price the same basket into checkoutTotals.
+    useEffect(() => {
+        onLoyaltyChange?.(loyaltyPointRes);
+    }, [loyaltyPointRes, onLoyaltyChange]);
+    const documentDiscountAmount = useMemo(
+        () => Math.max(0, Number(manualDiscount || 0) + appliedDiscounts.reduce((sum, d) => sum + d.value, 0)),
+        [manualDiscount, appliedDiscounts],
+    );
+    useEffect(() => {
+        onDocumentDiscountChange?.(documentDiscountAmount);
+    }, [documentDiscountAmount, onDocumentDiscountChange]);
 
     // Result of the server-side promotion evaluation for the whole cart. When present it is
     // the source of truth for the promotion discount and the free-item offers.
@@ -1085,37 +1121,52 @@ export default function PaymentScreen({
         return manualDiscount + couponVoucherSum + loyaltyDiscountAmount + promotionDiscount;
     }, [manualDiscount, appliedDiscounts, loyaltyPointRes, promotionDiscount]);
 
+    // Every displayed total comes from the backend checkoutTotals. Local values are shown
+    // only while no settled evaluation exists (offline, empty basket or in-flight re-price).
+    // `cartTotal` is already a payable amount, so the fallback subtotal is rebuilt from the
+    // cart lines rather than re-labelling it as a gross subtotal.
+    const fallbackSubTotal = cartItems.reduce(
+        (sum, item) => sum + (item.unitPrice || 0) * item.quantity,
+        0,
+    );
+    const fallbackAutomaticDiscount = cartItems.reduce(
+        (sum, item) => sum + getAutomaticDiscountAmount(item, (item.unitPrice || 0) * item.quantity),
+        0,
+    );
+    const fallbackManualDiscount = cartItems.reduce(
+        (sum, item) => sum + getManualDiscountAmount(item, (item.unitPrice || 0) * item.quantity),
+        0,
+    );
+    const displaySubTotal =
+        getCheckoutSubtotal(evaluateData) ??
+        (evaluateData ? getEvaluationSubtotal(evaluateData) : fallbackSubTotal);
+    const displayPromotionDiscount =
+        getCheckoutPromotionDiscount(evaluateData) ??
+        (evaluateData ? getEvaluationPromotionDiscount(evaluateData) : fallbackAutomaticDiscount);
+    const displayManualDiscount =
+        getCheckoutManualDiscount(evaluateData) ??
+        (evaluateData ? getEvaluationManualDiscount(evaluateData) : fallbackManualDiscount);
+    const displayDocumentDiscount = getCheckoutDocumentDiscount(evaluateData) ?? documentDiscountAmount;
+    const displayLoyaltyDiscount =
+        getCheckoutLoyaltyDiscount(evaluateData) ?? getLoyaltyDiscount(loyaltyPointRes);
+    const displayPayableTotal = getCheckoutPayableTotal(evaluateData);
+
     const nstSaleCorrection = useMemo(
         () => getStockDispositionTotalCorrection(evaluateData, cartItems),
         [evaluateData, cartItems],
     );
 
     const netAmountToPay = useMemo(() => {
-        // When the server has evaluated the basket, the payable base is its computed total
-        // (sum of the evaluated lineTotals), corrected so every discounted-stock line is
-        // charged at its allocation price. Payment-level discounts are then applied on top.
+        // checkoutTotals.total is the backend's final payable amount: NST prices, promotions,
+        // volume discounts, manual line discounts, document discounts and loyalty already
+        // appear in it. Never subtract those amounts a second time on the client.
+        if (displayPayableTotal !== undefined) return Math.max(0, displayPayableTotal);
+        // Older backends / offline baskets without checkoutTotals keep the previous fallback.
         if (evaluateData) {
-            const couponVoucherSum = appliedDiscounts.reduce((sum, d) => sum + d.value, 0);
-            const loyaltyDiscountAmount = getLoyaltyDiscount(loyaltyPointRes);
-            // The backend's payable total (basketTotal / totalAfterDiscounts) already includes
-            // line-level manual discounts and promotions. Only payment-level discounts that are
-            // not part of evaluate are subtracted here.
-            const evaluatedAfterDiscounts = getEvaluationSaleTotal(evaluateData) + nstSaleCorrection;
-            return Math.max(
-                0,
-                evaluatedAfterDiscounts - couponVoucherSum - loyaltyDiscountAmount - Number(manualDiscount || 0),
-            );
+            return Math.max(0, getEvaluationSaleTotal(evaluateData) + nstSaleCorrection - totalAppliedDiscount);
         }
         return Math.max(0, cartTotal - totalAppliedDiscount);
-    }, [
-        evaluateData,
-        nstSaleCorrection,
-        cartTotal,
-        totalAppliedDiscount,
-        appliedDiscounts,
-        loyaltyPointRes,
-        manualDiscount,
-    ]);
+    }, [displayPayableTotal, evaluateData, nstSaleCorrection, cartTotal, totalAppliedDiscount]);
 
     // Payment-level manual discount is capped against the payable basket after every other
     // discount, so the cashier cannot enter an amount that drives the sale negative.
@@ -1517,6 +1568,8 @@ export default function PaymentScreen({
     );
     const promotionSelection = parentSelection ?? defaultPromotionSelection;
 
+    const redeemPoints =
+        Number(loyaltyPointRes?.redeemPointsApplied ?? loyaltyPointRes?.redeemPoints ?? 0) || 0;
     const evaluateItemsKey = useMemo(
         () =>
             JSON.stringify({
@@ -1525,15 +1578,17 @@ export default function PaymentScreen({
                 // happens to be unchanged (for example a line that only carries a manual
                 // discount), so the line prices are part of the trigger key.
                 unitPrices: cartItems?.map((item) => item.unitPrice) ?? [],
+                customerId: customerId ?? loyaltyPointRes?.customerId ?? null,
+                redeemPoints,
+                documentDiscountAmount,
             }),
-        [evaluateItems, cartItems],
+        [evaluateItems, cartItems, customerId, loyaltyPointRes?.customerId, redeemPoints, documentDiscountAmount],
     );
     // True while the displayed evaluation does not match the live basket, i.e. a fresh request
     // is still in flight. With no payable lines there is nothing to confirm, so it is false.
     const isPromotionPricingPending = usesParentEvaluation
         ? Boolean(parentEvaluationPending)
         : evaluationEnabled && isOnline && evaluateItems.length > 0 && settledEvaluationKey !== evaluateItemsKey;
-    const loyaltyCardNumber = loyaltyPointRes?.loyaltyCardNumber || '';
 
     // Discounted-stock (NST) lines are already priced by their allocation and must never be
     // sent to the promotion eligibility / validation call. Only normal lines go through it.
@@ -1612,7 +1667,11 @@ export default function PaymentScreen({
             {
                 transactionType: 'POS',
                 ...(companyDebtorId ? { companyDebtorId } : {}),
-                ...(loyaltyCardNumber ? { loyaltyCardNumber } : {}),
+                ...(customerId || loyaltyPointRes?.customerId
+                    ? { customerId: customerId || loyaltyPointRes?.customerId }
+                    : {}),
+                ...(redeemPoints > 0 ? { redeemPoints } : {}),
+                ...(documentDiscountAmount > 0 ? { documentDiscountAmount } : {}),
                 items: evaluateItems,
                 promotionSelection,
             },
@@ -1649,7 +1708,10 @@ export default function PaymentScreen({
     }, [
         evaluateItemsKey,
         evaluateCompositionKey,
-        loyaltyCardNumber,
+        customerId,
+        loyaltyPointRes?.customerId,
+        redeemPoints,
+        documentDiscountAmount,
         companyDebtorId,
         isOnline,
         promotionsSuppressed,
@@ -2100,6 +2162,17 @@ export default function PaymentScreen({
                 </div>
 
                 <div className="flex min-h-0 w-1/2 flex-col overflow-y-auto p-4">
+                    <CheckoutTotalsSummary
+                        currencySymbol={currencySymbol}
+                        subtotal={displaySubTotal}
+                        promotionDiscountAmount={displayPromotionDiscount}
+                        manualDiscountAmount={displayManualDiscount}
+                        documentDiscountAmount={displayDocumentDiscount}
+                        loyaltyDiscountAmount={displayLoyaltyDiscount}
+                        total={displayPayableTotal ?? netAmountToPay}
+                        compact
+                        className="mb-3 rounded-md border p-2"
+                    />
                     <div className="grid flex-none gap-2">
                         <div className="space-y-1">
                             <Label htmlFor="amountToPay" className="text-lg font-medium">

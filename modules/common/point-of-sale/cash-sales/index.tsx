@@ -49,6 +49,7 @@ import { generateUUIDForData, getApiKey, getIDBKey } from '@/utils/helpers';
 import { getDBData, setDBData } from '@/offline/db';
 import { apiUrls } from '@/api-queries';
 import { PageLoader } from '@/components/custom-components/PageLoader';
+import { CheckoutTotalsSummary } from '@/components/custom-components/checkout-totals-summary';
 import { useQueryClient } from '@tanstack/react-query';
 import { UserDetails } from '@/api-queries/user';
 import SupervisorLogin from '../../hoc/supervisor-login';
@@ -79,7 +80,14 @@ import {
     getEvaluationSubtotal,
     getEvaluationTotalDiscount,
     getEvaluationPromotionDiscount,
+    getEvaluationManualDiscount,
     getEvaluationSaleTotal,
+    getCheckoutSubtotal,
+    getCheckoutPromotionDiscount,
+    getCheckoutManualDiscount,
+    getCheckoutDocumentDiscount,
+    getCheckoutLoyaltyDiscount,
+    getCheckoutPayableTotal,
     getStockDispositionTotalCorrection,
     getEvaluatedRuleKeyForPromotion,
 } from '@/api-queries/promotions';
@@ -478,6 +486,10 @@ export default function POSScreen() {
     // POS (B2C) customer attached to the sale for loyalty. Optional: an anonymous cash sale
     // is still allowed.
     const [loyaltyCustomer, setLoyaltyCustomer] = useState<B2CCustomerDetails | null>(null);
+    // Payment-screen inputs that change the backend checkoutTotals. Keeping them here lets
+    // the cart and payment screens read one evaluation instead of re-pricing independently.
+    const [loyaltyRedemption, setLoyaltyRedemption] = useState<LoyaltyPointRedemptionDetails | null>(null);
+    const [paymentDocumentDiscount, setPaymentDocumentDiscount] = useState(0);
 
     // Promotions Variables
     const [appliedPromotion, setAppliedPromotion] = useState<AppliedPromotionDetails | null>(null);
@@ -640,6 +652,12 @@ export default function POSScreen() {
         [cartItems, cartRewardLines],
     );
 
+    // Loyalty redemption and payment-level discounts are part of the evaluated basket: the
+    // backend folds them into checkoutTotals, so changing either must trigger a fresh call.
+    const redeemPoints =
+        Number(loyaltyRedemption?.redeemPointsApplied ?? loyaltyRedemption?.redeemPoints ?? 0) || 0;
+    const evaluateCustomerId = loyaltyRedemption?.customerId || loyaltyCustomer?.id;
+
     // Paid-line inputs only (no reward lines). Whenever any of these changes, previously
     // derived free lines may no longer be valid, so they are dropped before re-evaluating.
     const cartPricingInputKey = useMemo(
@@ -659,10 +677,20 @@ export default function POSScreen() {
                 unitPrices: cartItems?.map((item) => item.unitPrice) ?? [],
                 selection: promotionSelection,
                 companyDebtorId: selectedDebtor?.id,
-                customerId: loyaltyCustomer?.id,
+                customerId: evaluateCustomerId,
+                redeemPoints,
+                documentDiscountAmount: paymentDocumentDiscount,
                 nonce: evaluationRefreshNonce,
             }),
-        [cartItems, promotionSelection, selectedDebtor?.id, loyaltyCustomer?.id, evaluationRefreshNonce],
+        [
+            cartItems,
+            promotionSelection,
+            selectedDebtor?.id,
+            evaluateCustomerId,
+            redeemPoints,
+            paymentDocumentDiscount,
+            evaluationRefreshNonce,
+        ],
     );
 
     useEffect(() => {
@@ -710,7 +738,9 @@ export default function POSScreen() {
                 {
                     transactionType: 'POS',
                     ...(selectedDebtor?.id ? { companyDebtorId: selectedDebtor.id } : {}),
-                    ...(loyaltyCustomer?.id ? { customerId: loyaltyCustomer.id } : {}),
+                    ...(evaluateCustomerId ? { customerId: evaluateCustomerId } : {}),
+                    ...(redeemPoints > 0 ? { redeemPoints } : {}),
+                    ...(paymentDocumentDiscount > 0 ? { documentDiscountAmount: paymentDocumentDiscount } : {}),
                     items,
                     promotionSelection,
                 },
@@ -751,7 +781,9 @@ export default function POSScreen() {
         isOnline,
         isSaleSubmitted,
         selectedDebtor?.id,
-        loyaltyCustomer?.id,
+        evaluateCustomerId,
+        redeemPoints,
+        paymentDocumentDiscount,
         evaluatePromotion,
     ]);
 
@@ -770,17 +802,40 @@ export default function POSScreen() {
     // local cart values must be shown until the fresh response arrives — otherwise the totals
     // keep reflecting the old quantity.
     const freshCartEvaluation = !isCartEvaluationPending ? cartEvaluation : null;
-    const displaySubTotal = freshCartEvaluation ? getEvaluationSubtotal(freshCartEvaluation) : subTotal;
-    const displayDiscount = freshCartEvaluation ? getEvaluationTotalDiscount(freshCartEvaluation) : totalDiscount;
+    // checkoutTotals is the backend's all-in calculation. Read each displayed amount from it
+    // verbatim; the local cart values are only a fallback while offline or while a fresh
+    // evaluation is in flight.
+    // Keep the two discount rows separate in every fallback too: `totalDiscount` is the
+    // legacy combined value, so using it for both rows would double-count it on screen.
+    const fallbackAutomaticDiscount = cartItems.reduce(
+        (sum, item) => sum + getAutomaticDiscountAmount(item, (item.unitPrice || 0) * item.quantity),
+        0,
+    );
+    const fallbackManualDiscount = cartItems.reduce(
+        (sum, item) => sum + getManualDiscountAmount(item, (item.unitPrice || 0) * item.quantity),
+        0,
+    );
+    const displaySubTotal =
+        getCheckoutSubtotal(freshCartEvaluation) ??
+        (freshCartEvaluation ? getEvaluationSubtotal(freshCartEvaluation) : subTotal);
+    const displayPromotionDiscount =
+        getCheckoutPromotionDiscount(freshCartEvaluation) ??
+        (freshCartEvaluation ? getEvaluationPromotionDiscount(freshCartEvaluation) : fallbackAutomaticDiscount);
+    const displayManualDiscount =
+        getCheckoutManualDiscount(freshCartEvaluation) ??
+        (freshCartEvaluation ? getEvaluationManualDiscount(freshCartEvaluation) : fallbackManualDiscount);
+    const displayDocumentDiscount = getCheckoutDocumentDiscount(freshCartEvaluation) ?? paymentDocumentDiscount;
+    const displayLoyaltyDiscount =
+        getCheckoutLoyaltyDiscount(freshCartEvaluation) ?? getLoyaltyDiscount(loyaltyRedemption);
     // Reconcile the evaluated payable total with any discounted-stock allocation price the
     // cart already holds. Zero for a normal basket (and when the backend priced it itself).
     const nstDisplayCorrection = useMemo(
         () => getStockDispositionTotalCorrection(freshCartEvaluation, cartItems, getCartEvaluateLineKey),
         [freshCartEvaluation, cartItems],
     );
-    const displayTotal = freshCartEvaluation
-        ? getEvaluationSaleTotal(freshCartEvaluation) + nstDisplayCorrection
-        : total;
+    const displayTotal =
+        getCheckoutPayableTotal(freshCartEvaluation) ??
+        (freshCartEvaluation ? getEvaluationSaleTotal(freshCartEvaluation) + nstDisplayCorrection : total);
 
     // One view per cart row, read from the matching evaluated line. Discounted-stock (NST)
     // lines keep the cart's allocation price; the shared total correction reconciles it with
@@ -1886,6 +1941,8 @@ export default function POSScreen() {
         setPrintData(null);
         setCustomerData(null);
         setLoyaltyCustomer(null);
+        setLoyaltyRedemption(null);
+        setPaymentDocumentDiscount(0);
         setSupervisorDetails(null);
         setAppliedPromotion(null);
         setAppliedPromotionDiscount(0);
@@ -2099,9 +2156,12 @@ export default function POSScreen() {
                 cartItems,
                 getCartEvaluateLineKey,
             );
-            const evaluatedTotalPrice = promotionEvaluation
-                ? getEvaluationSaleTotal(promotionEvaluation) + nstEvalCorrection
-                : total;
+            // The create API must receive the same amount shown as Amount to Pay. The backend
+            // checkoutTotals already includes NST prices, promotions, volume/manual discounts,
+            // document discounts and loyalty, so pass it through verbatim as totalPrice.
+            const evaluatedTotalPrice =
+                getCheckoutPayableTotal(promotionEvaluation) ??
+                (promotionEvaluation ? getEvaluationSaleTotal(promotionEvaluation) + nstEvalCorrection : total);
 
             // Refresh every selected allocation before checkout. The list data on screen
             // can be stale, so the quantity and sellability are re-read from the API and
@@ -3374,7 +3434,10 @@ export default function POSScreen() {
                         setAppliedPromotion={setAppliedPromotion}
                         appliedPromotionDiscount={appliedPromotionDiscount}
                         companyDebtorId={selectedDebtor?.id}
-                        customerId={loyaltyCustomer?.id}
+                        customerId={evaluateCustomerId}
+                        loyaltyPointRes={loyaltyRedemption}
+                        onLoyaltyChange={setLoyaltyRedemption}
+                        onDocumentDiscountChange={setPaymentDocumentDiscount}
                         manualDiscount={formDiscount}
                         evaluationEnabled={!isSaleSubmitted}
                         promotionRefreshToken={promotionRefreshToken}
@@ -3587,25 +3650,16 @@ export default function POSScreen() {
                         </div>
 
                         <div>
-                            <div className="space-y-2 border-t pt-4">
-                                <div className="flex justify-between text-sm">
-                                    <span>Sub Total:</span>
-                                    <span className="font-medium">
-                                        {currencySymbol} {displaySubTotal.toFixed(2)}
-                                    </span>
-                                </div>
-                                <div className="flex justify-between text-sm">
-                                    <span>Total Discount:</span>
-                                    <span className="font-medium">
-                                        {currencySymbol} {displayDiscount.toFixed(2)}
-                                    </span>
-                                </div>
-                                <div className="flex justify-between text-lg font-bold">
-                                    <span>SALE TOTAL:</span>
-                                    <span>
-                                        {currencySymbol} {displayTotal.toFixed(2)}
-                                    </span>
-                                </div>
+                            <div className="border-t pt-4">
+                                <CheckoutTotalsSummary
+                                    currencySymbol={currencySymbol}
+                                    subtotal={displaySubTotal}
+                                    promotionDiscountAmount={displayPromotionDiscount}
+                                    manualDiscountAmount={displayManualDiscount}
+                                    documentDiscountAmount={displayDocumentDiscount}
+                                    loyaltyDiscountAmount={displayLoyaltyDiscount}
+                                    total={displayTotal}
+                                />
                             </div>
 
                             <div className="mt-4 flex gap-2">

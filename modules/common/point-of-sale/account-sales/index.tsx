@@ -1597,6 +1597,7 @@ import { getLoyaltyDiscount } from '@/api-queries/loyalty';
 import { handleLoyaltySaleSummary } from '@/modules/common/loyalty/components/loyalty-summary-toast';
 import LoyaltyPointsRedemption from '../../hoc/loyalty-points-redemption';
 import { PageLoader } from '@/components/custom-components/PageLoader';
+import { CheckoutTotalsSummary } from '@/components/custom-components/checkout-totals-summary';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 // ADDED: needed to render the COD tender-type popup that now lives in this component
@@ -1697,7 +1698,14 @@ import {
     getEvaluationSubtotal,
     getEvaluationTotalDiscount,
     getEvaluationPromotionDiscount,
+    getEvaluationManualDiscount,
     getEvaluationSaleTotal,
+    getCheckoutSubtotal,
+    getCheckoutPromotionDiscount,
+    getCheckoutManualDiscount,
+    getCheckoutDocumentDiscount,
+    getCheckoutLoyaltyDiscount,
+    getCheckoutPayableTotal,
     getEvaluationTaxTotal,
     getLineTaxAmount,
 } from '@/api-queries/promotions';
@@ -1978,7 +1986,12 @@ const AccountSales = () => {
             }),
         [evaluateItems, cartItems],
     );
-    const loyaltyCardNumber = loyaltyPointRes?.loyaltyCardNumber || '';
+    // Loyalty redemption and the invoice discount change the backend checkoutTotals, so both
+    // are part of the evaluation request. The card number is intentionally not sent: the
+    // backend resolves the debtor's active card and validates the points itself.
+    const redeemPoints =
+        Number(loyaltyPointRes?.redeemPointsApplied ?? loyaltyPointRes?.redeemPoints ?? 0) || 0;
+    const invoiceDiscountPercentage = Number(watch('invoiceDiscountPercentage')) || 0;
 
     // The rule selection the operator confirmed. There is no per-rule picker yet, so the
     // engine chooses the rules (AUTO) with nothing explicitly selected or excluded. The same
@@ -1997,7 +2010,8 @@ const AccountSales = () => {
                 composition: evaluateCompositionKey,
                 items: evaluateItemsKey,
                 companyDebtorId,
-                loyaltyCardNumber,
+                redeemPoints,
+                invoiceDiscountPercentage,
                 warehouseId: authUser?.warehouseId ?? null,
                 refresh: promotionRefreshToken,
                 online: isOnline,
@@ -2006,7 +2020,8 @@ const AccountSales = () => {
             evaluateCompositionKey,
             evaluateItemsKey,
             companyDebtorId,
-            loyaltyCardNumber,
+            redeemPoints,
+            invoiceDiscountPercentage,
             authUser?.warehouseId,
             promotionRefreshToken,
             isOnline,
@@ -2039,7 +2054,8 @@ const AccountSales = () => {
                     transactionType: 'ACCOUNT_SALE',
                     companyDebtorId,
                     ...(authUser?.warehouseId ? { companyWarehouseId: authUser.warehouseId } : {}),
-                    ...(loyaltyCardNumber ? { loyaltyCardNumber } : {}),
+                    ...(redeemPoints > 0 ? { redeemPoints } : {}),
+                    ...(invoiceDiscountPercentage > 0 ? { invoiceDiscountPercentage } : {}),
                     items: evaluateItems,
                     promotionSelection,
                 },
@@ -2081,7 +2097,8 @@ const AccountSales = () => {
         evaluateItemsKey,
         evaluateCompositionKey,
         companyDebtorId,
-        loyaltyCardNumber,
+        redeemPoints,
+        invoiceDiscountPercentage,
         isOnline,
         authUser?.warehouseId,
         promotionRefreshToken,
@@ -2111,10 +2128,40 @@ const AccountSales = () => {
     const evaluationPayableTotal = freshEvaluation ? getEvaluationSaleTotal(freshEvaluation) : undefined;
     const evaluationSubtotal = freshEvaluation ? getEvaluationSubtotal(freshEvaluation) : undefined;
 
+    // Backend checkoutTotals is the single source for the basket and payment totals. The
+    // older evaluation fields are kept only for backends that do not return checkoutTotals.
+    const fallbackSubtotal = cartItems.reduce(
+        (sum, item) => sum + (item.unitPrice || 0) * item.quantity,
+        0,
+    );
+    const fallbackManualDiscount = cartItems.reduce(
+        (sum, item) => sum + getManualDiscountAmount(item, (item.unitPrice || 0) * item.quantity),
+        0,
+    );
+    const checkoutSubtotal =
+        getCheckoutSubtotal(freshEvaluation) ?? (freshEvaluation ? evaluationSubtotal : fallbackSubtotal);
+    const checkoutPromotionDiscount =
+        getCheckoutPromotionDiscount(freshEvaluation) ??
+        (freshEvaluation ? getEvaluationPromotionDiscount(freshEvaluation) : appliedPromotionDiscount);
+    const checkoutManualDiscount =
+        getCheckoutManualDiscount(freshEvaluation) ??
+        (freshEvaluation ? getEvaluationManualDiscount(freshEvaluation) : fallbackManualDiscount);
+    const checkoutDocumentDiscount = getCheckoutDocumentDiscount(freshEvaluation) ?? 0;
+    const checkoutLoyaltyDiscount =
+        getCheckoutLoyaltyDiscount(freshEvaluation) ?? getLoyaltyDiscount(loyaltyPointRes);
+    const checkoutPayableTotal = getCheckoutPayableTotal(freshEvaluation);
+    // Older backends do not send checkoutTotals: keep the previous payable calculation there
+    // (evaluated basket total less the separately applied loyalty redemption).
+    const displayPayableTotal =
+        checkoutPayableTotal ??
+        (evaluationPayableTotal !== undefined
+            ? Math.max(0, evaluationPayableTotal - getLoyaltyDiscount(loyaltyPointRes))
+            : undefined);
+
     // The server's total discount is authoritative; the manual dialog no longer feeds totals.
     useEffect(() => {
-        setAppliedPromotionDiscount(evaluationPromotionDiscount);
-    }, [evaluationPromotionDiscount]);
+        setAppliedPromotionDiscount(checkoutPromotionDiscount);
+    }, [checkoutPromotionDiscount]);
 
     // Display-only overlay: evaluated prices/totals are shown without mutating the cart,
     // so the manual discount input and the evaluate request keep using the base values.
@@ -2980,18 +3027,16 @@ const AccountSales = () => {
     }, [cartItems, freshEvaluation]);
 
     useEffect(() => {
-        const loyaltyDiscountAmount = getLoyaltyDiscount(loyaltyPointRes);
-        // When the engine returns its payable basket total it is authoritative: it already
-        // includes the line, volume and promotion discounts, so only the separately applied
-        // loyalty redemption is deducted. Without it, the client-side line/promotion
-        // discounts stack additively as before. Clamp at zero either way.
-        const payable =
-            typeof evaluationPayableTotal === 'number'
-                ? Math.max(0, evaluationPayableTotal - loyaltyDiscountAmount)
-                : Math.max(0, goodsTotal - discountAmount - loyaltyDiscountAmount - appliedPromotionDiscount);
+        // checkoutTotals.total already contains NST prices, every discount and loyalty. It is
+        // written to the form verbatim; do not subtract any of those values again here.
+        const fallbackPayable = Math.max(
+            0,
+            goodsTotal - discountAmount - getLoyaltyDiscount(loyaltyPointRes) - appliedPromotionDiscount,
+        );
+        const payable = checkoutPayableTotal ?? fallbackPayable;
         setValue('goodsTotal', +payable.toFixed(2));
-        setValue('discountAmount', discountAmount);
-        setValue('loyaltyDiscountAmount', loyaltyDiscountAmount);
+        setValue('discountAmount', checkoutManualDiscount);
+        setValue('loyaltyDiscountAmount', checkoutLoyaltyDiscount);
         setValue('taxAmount', taxAmount);
         setValue('totalQuantity', totalQuantity);
         setValue('totalFreeQuantity', totalFreeQuantity);
@@ -3004,12 +3049,14 @@ const AccountSales = () => {
         totalFreeQuantity,
         setValue,
         appliedPromotionDiscount,
-        evaluationPayableTotal,
+        checkoutPayableTotal,
+        checkoutManualDiscount,
+        checkoutLoyaltyDiscount,
     ]);
 
     useEffect(() => {
-        setValue('promotionDiscountAmount', appliedPromotionDiscount);
-    }, [appliedPromotionDiscount]);
+        setValue('promotionDiscountAmount', checkoutPromotionDiscount);
+    }, [checkoutPromotionDiscount, setValue]);
 
     const tenders = isOnline
         ? useGetTenders({ isParentNull: true, isDiscountParent: false })?.data?.data?.rows
@@ -3512,15 +3559,16 @@ const AccountSales = () => {
                     item.isNewRow ? (
                         <>
                             <div className={`h-6 w-full justify-end text-sm font-semibold`}>
-                                {currencySymbol} {watch('goodsTotal')}
+                                {currencySymbol} {(displayPayableTotal ?? Number(watch('goodsTotal'))).toFixed(2)}
                             </div>
-                            {evaluationSubtotal != null && evaluationSubtotal > Number(watch('goodsTotal')) ? (
+                            {(checkoutSubtotal ?? evaluationSubtotal) != null &&
+                            (checkoutSubtotal ?? evaluationSubtotal)! > (displayPayableTotal ?? 0) ? (
                                 <div className={`h-6 w-full justify-end text-xs text-gray-500 line-through`}>
-                                    {currencySymbol} {evaluationSubtotal.toFixed(2)}
+                                    {currencySymbol} {(checkoutSubtotal ?? evaluationSubtotal ?? 0).toFixed(2)}
                                 </div>
-                            ) : appliedPromotionDiscount ? (
+                            ) : checkoutPromotionDiscount ? (
                                 <div className={`h-6 w-full justify-end text-xs text-gray-500 line-through`}>
-                                    {currencySymbol} {watch('goodsTotal') + appliedPromotionDiscount}
+                                    {currencySymbol} {(displayPayableTotal ?? 0) + checkoutPromotionDiscount}
                                 </div>
                             ) : null}
                         </>
@@ -3579,6 +3627,9 @@ const AccountSales = () => {
         taxAmount,
         appliedPromotion,
         appliedPromotionDiscount,
+        displayPayableTotal,
+        checkoutSubtotal,
+        checkoutPromotionDiscount,
         hasFreeRewards,
     ]);
 
@@ -4321,6 +4372,12 @@ const AccountSales = () => {
                             isEmptyCart={cartItems.length !== 0}
                             isInclusivePrice={isInclusivePrice}
                             appliedPromotionDiscount={appliedPromotionDiscount}
+                            checkoutSubtotal={checkoutSubtotal}
+                            checkoutPromotionDiscount={checkoutPromotionDiscount}
+                            checkoutManualDiscount={checkoutManualDiscount}
+                            checkoutDocumentDiscount={checkoutDocumentDiscount}
+                            checkoutLoyaltyDiscount={checkoutLoyaltyDiscount}
+                            checkoutPayableTotal={checkoutPayableTotal}
                         >
                             {selectedDebtor && isOnline && goodsTotal !== 0 && (
                                 <div className="flex flex-col items-end">
@@ -4391,6 +4448,19 @@ const AccountSales = () => {
                                 </div>
                             )}
                         </InvoiceDetailsForm>
+
+                        <div className="mx-4 mt-2 rounded-md border p-2">
+                            <CheckoutTotalsSummary
+                                currencySymbol={currencySymbol}
+                                subtotal={checkoutSubtotal}
+                                promotionDiscountAmount={checkoutPromotionDiscount}
+                                manualDiscountAmount={checkoutManualDiscount}
+                                documentDiscountAmount={checkoutDocumentDiscount}
+                                loyaltyDiscountAmount={checkoutLoyaltyDiscount}
+                                total={(displayPayableTotal ?? Number(watch('goodsTotal'))) || 0}
+                                compact
+                            />
+                        </div>
 
                         <div className="mt-4 flex-1 overflow-hidden">
                             <div className="h-full overflow-y-auto">
