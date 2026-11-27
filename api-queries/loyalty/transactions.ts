@@ -53,6 +53,15 @@ export interface LoyaltyTransactionDetails {
     transactionDate: string;
     referenceType: string;
     referenceId?: string | null;
+    referenceTypeLabel?: string;
+    referenceDetails?: {
+        id?: string;
+        type?: string;
+        label?: string;
+        documentNumber?: string;
+        documentDate?: string;
+        status?: string;
+    };
     remarks: string;
     reversalOfTransactionId?: string | null;
     reversedByTransactionId?: string | null;

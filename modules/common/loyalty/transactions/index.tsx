@@ -204,15 +204,19 @@ const LoyaltyTransactions = () => {
         {
             id: 'reference',
             header: 'Reference',
-            cell: ({ row }) => (
-                <div className="max-w-[180px] text-xs">
-                    <div>{typeLabel(row.original.referenceType)}</div>
-                    <div className="truncate text-gray-500">{row.original.referenceId || '—'}</div>
-                    {row.original.reversalOfTransactionId && (
-                        <div className="text-amber-700">Reversal of {row.original.reversalOfTransactionId}</div>
-                    )}
-                </div>
-            ),
+            cell: ({ row }) => {
+                const referenceLabel = row.original.referenceTypeLabel || row.original.referenceType;
+                const documentNumber = row.original.referenceDetails?.documentNumber;
+                return (
+                    <div className="max-w-[180px] text-xs">
+                        <div>{typeLabel(referenceLabel)}</div>
+                        <div className="truncate text-gray-500">{documentNumber || row.original.referenceId || '—'}</div>
+                        {row.original.reversalOfTransactionId && (
+                            <div className="text-amber-700">Reversal of {row.original.reversalOfTransactionId}</div>
+                        )}
+                    </div>
+                );
+            },
         },
         {
             id: 'remarks',

@@ -198,12 +198,12 @@ export default function PointsComparison() {
             id: 'reference',
             header: 'Reference',
             cell: ({ row }) => {
-                const referenceType = row.original.referenceType;
-                const referenceId = row.original.referenceId;
+                const referenceType = row.original.referenceTypeLabel || row.original.referenceType;
+                const documentNumber = row.original.referenceDetails?.documentNumber || row.original.referenceId;
                 return (
                     <div className="space-y-0.5">
                         <div>{referenceType ? formatLabel(referenceType) : '—'}</div>
-                        {referenceId ? <div className="text-xs text-gray-500">{referenceId}</div> : null}
+                        {documentNumber ? <div className="text-xs text-gray-500">{documentNumber}</div> : null}
                     </div>
                 );
             },

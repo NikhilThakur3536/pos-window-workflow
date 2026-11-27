@@ -90,9 +90,14 @@ const TransactionSummary = () => {
             accessorKey: 'referenceType',
             header: 'Reference Type',
             cell: ({ row }) => {
-                const type = row.original.referenceType;
-
-                return <div className="capitalize">{type?.replaceAll('_', ' ')?.toLowerCase()}</div>;
+                const type = row.original.referenceTypeLabel || row.original.referenceType;
+                const documentNumber = row.original.referenceDetails?.documentNumber;
+                return (
+                    <div className="space-y-0.5">
+                        <div className="capitalize">{type?.replaceAll('_', ' ')?.toLowerCase()}</div>
+                        {documentNumber ? <div className="text-xs text-gray-500">{documentNumber}</div> : null}
+                    </div>
+                );
             },
         },
         {
