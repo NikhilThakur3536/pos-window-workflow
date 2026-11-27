@@ -68,7 +68,7 @@ const StoreInventorySalesConfiguration = () => {
     // This setting is only valid for our own stores. The backend rejects external
     // debtors, so only load company-owned stores for the selector.
     const { data: debtorsRes } = useDebtorList({
-        limit: 1000,
+        limit: 10,
         offset: 0,
         companyDebtorType: 'COMPANY_OWNED',
     });

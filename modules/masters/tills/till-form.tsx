@@ -49,7 +49,7 @@ const TillForm = ({ open, editData, onClose, canAssignNow, onAssignNow }: TillFo
     const isEditing = !!editData;
     const isStoreTill = !!editData?.companyDebtorId;
 
-    const { data: storeData } = useDebtorList({ limit: 1000, offset: 0 });
+    const { data: storeData } = useDebtorList({ limit: 10, offset: 0, companyDebtorType: 'COMPANY_OWNED' });
     const stores = storeData?.data?.rows || [];
 
     const [scope, setScope] = useState<TillScope>(isStoreTill ? 'STORE' : 'COMPANY');
