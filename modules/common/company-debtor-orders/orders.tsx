@@ -88,6 +88,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { apiUrls } from '@/api-queries';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { generateUniqueInvoiceId, getApiKey } from '@/utils/helpers';
+import { hasPermission } from '@/components/permission-guards';
+import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
+import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 
 const STATUS_BADGE: Record<string, { label: string; className: string }> = {
     REQUESTED: { label: 'Requested', className: 'bg-sky-100 text-sky-800' },
@@ -194,6 +197,12 @@ const Orders = () => {
     const currentUser = useAuthUser((state) => state.user);
     const myDebtorId = currentUser?.companyDebtorId || '';
     const isStoreUser = currentUser?.userType === 'COMPANY-DEBTOR-USER';
+    const userGroupPermissions = useUsersPermissions();
+    const canCreateCompanyDebtorOrder = hasPermission(
+        userGroupPermissions,
+        SYSTEM_MODULES.PROCESSING.COMPANY_DEBTOR_ORDERS.code,
+        [SYSTEM_PERMISSIONS.CREATE],
+    );
 
     const [createOpen, setCreateOpen] = useState(false);
     const [viewTarget, setViewTarget] = useState<CompanyDebtorOrder | null>(null);
@@ -576,9 +585,11 @@ const Orders = () => {
                                     </div>
                                 </div>
                             </div>
-                            <Button className="bg-blue-600 hover:bg-blue-700" onClick={() => setCreateOpen(true)}>
-                                <Plus className="mr-1 h-4 w-4" /> New Order
-                            </Button>
+                            {canCreateCompanyDebtorOrder ? (
+                                <Button className="bg-blue-600 hover:bg-blue-700" onClick={() => setCreateOpen(true)}>
+                                    <Plus className="mr-1 h-4 w-4" /> New Order
+                                </Button>
+                            ) : null}
                         </div>
                         <div className="text-muted-foreground text-xs">Showing {totalRowCount} orders</div>
                     </div>
