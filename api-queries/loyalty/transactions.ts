@@ -60,6 +60,13 @@ export interface LoyaltyTransactionDetails {
     /** Operator who performed the transaction, when the report includes it. */
     createdBy?: string;
     user?: { name?: string; email?: string };
+    userDetails?: {
+        id?: string;
+        firstName?: string;
+        surname?: string;
+        name?: string;
+        staffNumber?: number | string;
+    };
 }
 
 export interface GetLoyaltyTransactionResponse {

@@ -211,9 +211,15 @@ export default function PointsComparison() {
         {
             id: 'user',
             header: 'User',
-            cell: ({ row }) => (
-                <span className="whitespace-nowrap">{row.original.user?.name || row.original.createdBy || '—'}</span>
-            ),
+            cell: ({ row }) => {
+                const userDetails = row.original.userDetails;
+                const userName = [userDetails?.firstName, userDetails?.surname].filter(Boolean).join(' ').trim();
+                return (
+                    <span className="whitespace-nowrap">
+                        {userDetails?.name || userName || row.original.user?.name || row.original.createdBy || '—'}
+                    </span>
+                );
+            },
         },
     ];
 
