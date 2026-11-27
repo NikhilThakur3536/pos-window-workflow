@@ -4,10 +4,11 @@ import { AxiosError } from 'axios';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import SelectPopover from '@/components/select-popover';
+import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Input } from '@/components/ui/input';
 import { apiUrls } from '@/api-queries';
 import {
     createTillAssignment,
@@ -214,80 +215,43 @@ export function AssignTillDialog({ till, open, onClose, onRefreshRequired }: Ass
                         </div>
 
                         <div className="space-y-2">
-                            <Label htmlFor="eligible-cashier-search">Search eligible cashiers</Label>
-                            <Input
-                                id="eligible-cashier-search"
-                                value={search}
-                                onChange={(event) => {
-                                    setSearch(event.target.value);
+                            <Label>Cashier</Label>
+                            <SelectPopover
+                                title="cashier"
+                                onlyTitle={eligibleQuery.isLoading ? 'Loading cashiers…' : 'Select a cashier'}
+                                options={eligibleUsers.map((user) => {
+                                    const currentAssignment = user.assignments?.find(
+                                        (assignment) => assignment.id === user.expectedUserAssignmentId,
+                                    );
+                                    const openShift = (user.openShifts?.length || 0) > 0;
+                                    const assignmentLabel = openShift
+                                        ? 'Open shift; handover required'
+                                        : currentAssignment
+                                          ? `Assigned to ${currentAssignment.till?.name || 'another till'}`
+                                          : 'Not assigned';
+                                    return {
+                                        value: user.id,
+                                        label: `${userName(user)}${user.staffNumber ? ` — Staff ${user.staffNumber}` : ''} — ${assignmentLabel}${!user.canAssign && user.reason ? ` (${user.reason})` : ''}`,
+                                        disabled: !user.canAssign,
+                                    };
+                                })}
+                                selectedValue={userId || null}
+                                selectedLabel={
+                                    selectedUser
+                                        ? `${userName(selectedUser)}${selectedUser.staffNumber ? ` — Staff ${selectedUser.staffNumber}` : ''}`
+                                        : undefined
+                                }
+                                onSelect={(value) => setUserId(value || '')}
+                                onSearch={(value) => {
+                                    setSearch(value);
                                     setPage(0);
                                     setUserId('');
                                 }}
-                                placeholder="Search by name or staff number"
+                                isSearching={eligibleQuery.isFetching}
+                                hasMore={(page + 1) * PAGE_SIZE < (eligibleQuery.data?.data.count || 0)}
+                                onLoadMore={() => setPage((currentPage) => currentPage + 1)}
+                                wrapperClass="w-full"
                             />
-                        </div>
-                        <div className="space-y-2">
-                            <Label>Cashier</Label>
-                            <Select value={userId} onValueChange={setUserId}>
-                                <SelectTrigger>
-                                    <SelectValue
-                                        placeholder={eligibleQuery.isLoading ? 'Loading cashiers…' : 'Select a cashier'}
-                                    />
-                                </SelectTrigger>
-                                <SelectContent
-                                    footer={
-                                        <div className="bg-popover flex items-center justify-between gap-2 border-t px-2 py-2">
-                                            <span className="text-muted-foreground text-xs">
-                                                {eligibleQuery.data?.data.count || 0} cashiers
-                                            </span>
-                                            <div className="flex gap-2">
-                                                <Button
-                                                    type="button"
-                                                    variant="outline"
-                                                    size="sm"
-                                                    disabled={page === 0 || eligibleQuery.isFetching}
-                                                    onClick={() => setPage((currentPage) => currentPage - 1)}
-                                                >
-                                                    Previous
-                                                </Button>
-                                                <Button
-                                                    type="button"
-                                                    variant="outline"
-                                                    size="sm"
-                                                    disabled={
-                                                        (page + 1) * PAGE_SIZE >=
-                                                            (eligibleQuery.data?.data.count || 0) ||
-                                                        eligibleQuery.isFetching
-                                                    }
-                                                    onClick={() => setPage((currentPage) => currentPage + 1)}
-                                                >
-                                                    Next
-                                                </Button>
-                                            </div>
-                                        </div>
-                                    }
-                                >
-                                    {eligibleUsers.map((user) => {
-                                        const currentAssignment = user.assignments?.find(
-                                            (assignment) => assignment.id === user.expectedUserAssignmentId,
-                                        );
-                                        const openShift = (user.openShifts?.length || 0) > 0;
-                                        const assignmentLabel = openShift
-                                            ? 'Open shift; handover required'
-                                            : currentAssignment
-                                              ? `Assigned to ${currentAssignment.till?.name || 'another till'}`
-                                              : 'Not assigned';
-                                        return (
-                                            <SelectItem key={user.id} value={user.id} disabled={!user.canAssign}>
-                                                {userName(user)}
-                                                {user.staffNumber ? ` — Staff ${user.staffNumber}` : ''} —{' '}
-                                                {assignmentLabel}
-                                                {!user.canAssign && user.reason ? ` (${user.reason})` : ''}
-                                            </SelectItem>
-                                        );
-                                    })}
-                                </SelectContent>
-                            </Select>
                             {eligibleQuery.isError && (
                                 <p className="text-destructive text-sm">
                                     {apiMessage(eligibleQuery.error, 'Unable to load eligible cashiers.')}

@@ -16,10 +16,21 @@ const CreditNoteInvoice = ({ printData }: CreditNoteInvoiceProps) => {
     // Number of items = total quantity across all lines (matches the sample's "Number of Items" box)
     const numberOfItems = cartItems.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
 
-    const subtotalExclusive = Number(creditNote.goodsTotal ?? 0);
-    const discountAmount = Number(creditNote.discountAmount ?? 0);
-    const vatAmount = Number(creditNote.taxAmount ?? 0);
-    const grandTotal = subtotalExclusive - discountAmount + vatAmount;
+    const asAmount = (value: unknown): number | null => {
+        if (value === null || value === undefined || value === '') return null;
+        const parsed = Number(value);
+        return Number.isFinite(parsed) ? parsed : null;
+    };
+
+    const invoiceTotals = creditNote.invoiceTotals;
+    const subtotalExclusive =
+        asAmount(invoiceTotals?.subtotalExclusive) ?? asAmount(creditNote.goodsTotal) ?? 0;
+    const vatAmount = asAmount(invoiceTotals?.vatAmount) ?? asAmount(creditNote.taxAmount) ?? 0;
+    const discountAmount = asAmount(creditNote.discountAmount) ?? 0;
+    const grandTotal =
+        asAmount(invoiceTotals?.total) ??
+        (invoiceTotals ? subtotalExclusive + vatAmount : subtotalExclusive - discountAmount + vatAmount);
+    const creditNoteNumber = creditNote.creditNoteNumber || (creditNote as any).creditNumber || 'N/A';
 
     const fmt = (n: number) => (Number.isFinite(n) ? n.toFixed(2) : '0.00');
 
@@ -84,7 +95,7 @@ const CreditNoteInvoice = ({ printData }: CreditNoteInvoiceProps) => {
                             <td>{creditNote.orderNumber || 'N/A'}</td>
                             <td>{creditNote.representative || 'N/A'}</td>
                             <td>{creditNote.cashier || 'N/A'}</td>
-                            <td>{creditNote.creditNoteNumber || 'N/A'}</td>
+                            <td>{creditNoteNumber}</td>
                             <td>1 of 1</td>
                         </tr>
                     </tbody>

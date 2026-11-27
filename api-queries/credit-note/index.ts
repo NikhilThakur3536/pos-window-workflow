@@ -89,8 +89,17 @@ export type CreditNoteCartItem = CreditNoteCartItemBase & StockDetails;
 
 export type CreditNoteInvoiceCartItem = (CreditNoteCartItemBase & { CompanyStockDetail: StockDetails })[];
 
+export interface CreditNoteInvoiceTotals {
+    subtotalExclusive?: number | string | null;
+    vatAmount?: number | string | null;
+    total?: number | string | null;
+}
+
 export interface CreditNoteInvoiceType {
-    creditNote: CreditNoteCreateSchema;
+    creditNote: CreditNoteCreateSchema & {
+        invoiceTotals?: CreditNoteInvoiceTotals | null;
+        creditNoteNumber?: string;
+    };
     cartItems: CreditNoteInvoiceCartItem;
     accountNumber: string;
 }
@@ -109,6 +118,7 @@ export interface CreditNotesDetails extends CreditNoteCreateSchema {
     creditNoteType?: 'STANDARD' | 'PRICE_MISMATCH';
     /** Point movement reported on the created document, when it touched loyalty. */
     loyaltyAdjustment?: LoyaltyAdjustment;
+    invoiceTotals?: CreditNoteInvoiceTotals | null;
 }
 
 export interface GetCreditNoteResponse {

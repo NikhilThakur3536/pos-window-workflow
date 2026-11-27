@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, type UIEvent } from 'react';
 interface Option {
     value: string;
     label: string;
+    disabled?: boolean;
 }
 
 interface SelectPopoverProps {
@@ -128,12 +129,17 @@ export default function SelectPopover({
                                             <CommandItem
                                                 key={option.value}
                                                 value={option.label}
+                                                disabled={option.disabled}
                                                 onSelect={() => {
+                                                    if (option.disabled) return;
                                                     onSelect(option.value);
                                                     setOpen(false);
                                                     setSearchQuery('');
                                                 }}
-                                                className={selectedValue === option.value ? 'bg-blue-100' : ''}
+                                                className={cn(
+                                                    selectedValue === option.value ? 'bg-blue-100' : '',
+                                                    option.disabled ? 'opacity-50' : '',
+                                                )}
                                             >
                                                 {option.label}
                                             </CommandItem>
