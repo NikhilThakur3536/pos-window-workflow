@@ -160,7 +160,7 @@ const StockRangeForm = ({ open, editData, onClose }: StockRangeFormProps) => {
                                                 <FormControl>
                                                     {subCategories && (
                                                         <SelectPopover
-                                                            title="Sub Category Id"
+                                                            title="Sub Category"
                                                             options={subCategories?.map((data) => ({
                                                                 label: `${data?.name} (${data?.code})`,
                                                                 value: data?.id,

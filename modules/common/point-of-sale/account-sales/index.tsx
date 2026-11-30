@@ -3866,7 +3866,11 @@ const AccountSales = () => {
             return [...baseItems, ...rewardLinesPayload];
         }
 
-        if ('invoiceDate' in values) {
+        // Route by the selected document type, not by which date keys happen to be present
+        // in the form values. react-hook-form retains values from a previously selected type,
+        // so a sale order/quotation can carry a stale invoiceDate and would otherwise create
+        // an invoice as well.
+        if (asType === 'INVOICE') {
             const asValues = cleanedPayload as AccountSaleCreateSchema;
             const createPayload = {
                 ...asValues,
@@ -4093,9 +4097,7 @@ const AccountSales = () => {
                     onError: onErrorHandler,
                 },
             );
-        }
-
-        if ('salesOrderDate' in values) {
+        } else if (asType === 'SALES_ORDER') {
             const soValues = cleanedPayload as SaleOrderCreateSchema;
             createSaleOrder(
                 {
@@ -4128,9 +4130,7 @@ const AccountSales = () => {
                     },
                 },
             );
-        }
-
-        if ('quotationDate' in values) {
+        } else if (asType === 'QUOTATION') {
             const pqValues = cleanedPayload as QuotationCreateSchema;
             createQuotation(
                 {
