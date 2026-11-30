@@ -245,7 +245,9 @@ export function AssignTillDialog({ till, open, onClose, onRefreshRequired }: Ass
                                 onSearch={(value) => {
                                     setSearch(value);
                                     setPage(0);
-                                    setUserId('');
+                                    // SelectPopover clears its own search input after an option is
+                                    // chosen, which calls onSearch('') again. Clearing userId here
+                                    // would therefore drop the cashier that was just selected.
                                 }}
                                 isSearching={eligibleQuery.isFetching}
                                 hasMore={(page + 1) * PAGE_SIZE < (eligibleQuery.data?.data.count || 0)}
