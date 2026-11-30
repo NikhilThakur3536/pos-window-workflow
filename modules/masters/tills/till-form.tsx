@@ -52,7 +52,8 @@ const TillForm = ({ open, editData, onClose, canAssignNow, onAssignNow }: TillFo
     const { data: storeData } = useDebtorList({ limit: 10, offset: 0, companyDebtorType: 'COMPANY_OWNED' });
     const stores = storeData?.data?.rows || [];
 
-    const [scope, setScope] = useState<TillScope>(isStoreTill ? 'STORE' : 'COMPANY');
+    const initialScope: TillScope = isStoreTill ? 'STORE' : 'COMPANY';
+    const [scope, setScope] = useState<TillScope>(initialScope);
     const [companyDebtorId, setCompanyDebtorId] = useState(editData?.companyDebtorId || '');
     const [createdTerminalId, setCreatedTerminalId] = useState('');
     const [createCompleted, setCreateCompleted] = useState(false);
@@ -75,8 +76,13 @@ const TillForm = ({ open, editData, onClose, canAssignNow, onAssignNow }: TillFo
                 editData?.cashThreshold !== undefined && editData?.cashThreshold !== null
                     ? Number(editData.cashThreshold)
                     : undefined,
-            cashCustodyRoute: editData?.cashCustodyRoute || 'DIRECT_TO_SAFE',
-            safeId: editData?.safeId || undefined,
+            // Company/DC tills only support the Cash Office route; do not seed an
+            // invalid DIRECT_TO_SAFE value from legacy records.
+            cashCustodyRoute:
+                initialScope === 'COMPANY'
+                    ? 'CASH_OFFICE_THEN_SAFE'
+                    : editData?.cashCustodyRoute || 'DIRECT_TO_SAFE',
+            safeId: initialScope === 'COMPANY' ? undefined : editData?.safeId || undefined,
             cashOfficeId: editData?.cashOfficeId || undefined,
             debtorReceiptCashThreshold:
                 editData?.debtorReceiptCashThreshold !== undefined && editData?.debtorReceiptCashThreshold !== null
@@ -90,6 +96,7 @@ const TillForm = ({ open, editData, onClose, canAssignNow, onAssignNow }: TillFo
     const { handleSubmit, control, watch, setValue } = form;
     const custodyRoute = watch('cashCustodyRoute') as TillCashCustodyRoute | undefined;
     const receiptHandoverMode = watch('debtorReceiptHandoverMode') as TillDebtorReceiptHandoverMode | undefined;
+    const cashOfficeRequired = custodyRoute === 'CASH_OFFICE_THEN_SAFE' || receiptHandoverMode === 'CASH_OFFICE_HANDOVER';
 
     function onSubmit(values: TillCreateSchema | TillUpdateSchema) {
         if (scope === 'STORE' && !companyDebtorId) {
@@ -98,6 +105,8 @@ const TillForm = ({ open, editData, onClose, canAssignNow, onAssignNow }: TillFo
         }
         const payload = {
             ...values,
+            // Company/DC tills cannot route cash directly to a safe.
+            ...(scope === 'COMPANY' ? { cashCustodyRoute: 'CASH_OFFICE_THEN_SAFE' as const } : {}),
             ...(scope === 'STORE' && companyDebtorId ? { companyDebtorId } : {}),
         };
 
@@ -241,7 +250,17 @@ const TillForm = ({ open, editData, onClose, canAssignNow, onAssignNow }: TillFo
                                 <div className="flex items-start gap-4">
                                     <Label className="min-w-[120px] text-sm font-medium">Till Scope</Label>
                                     <div className="flex-1">
-                                        <Select value={scope} onValueChange={(value) => setScope(value as TillScope)}>
+                                        <Select
+                                            value={scope}
+                                            onValueChange={(value) => {
+                                                const nextScope = value as TillScope;
+                                                setScope(nextScope);
+                                                if (nextScope === 'COMPANY') {
+                                                    setValue('cashCustodyRoute', 'CASH_OFFICE_THEN_SAFE');
+                                                    setValue('safeId', undefined);
+                                                }
+                                            }}
+                                        >
                                             <SelectTrigger className="h-9">
                                                 <SelectValue />
                                             </SelectTrigger>
@@ -418,16 +437,27 @@ const TillForm = ({ open, editData, onClose, canAssignNow, onAssignNow }: TillFo
                                                                 field.onChange(next);
                                                                 // Clear the destination that the new route forbids
                                                                 // so a stale safeId cannot be submitted.
-                                                                if (next === 'DIRECT_TO_SAFE')
-                                                                    setValue('cashOfficeId', undefined);
-                                                                else setValue('safeId', undefined);
+                                                                if (next === 'DIRECT_TO_SAFE') {
+                                                                    // Keep the Cash Office when receipt cash still needs
+                                                                    // to be handed over (e.g. store till: direct-to-safe
+                                                                    // + CASH_OFFICE_HANDOVER requires both).
+                                                                    if (receiptHandoverMode !== 'CASH_OFFICE_HANDOVER')
+                                                                        setValue('cashOfficeId', undefined);
+                                                                } else {
+                                                                    setValue('safeId', undefined);
+                                                                }
                                                             }}
                                                         >
                                                             <SelectTrigger>
                                                                 <SelectValue placeholder="Select cash route" />
                                                             </SelectTrigger>
                                                             <SelectContent>
-                                                                {TILL_CASH_CUSTODY_ROUTES.map((route) => (
+                                                                {(scope === 'COMPANY'
+                                                                    ? TILL_CASH_CUSTODY_ROUTES.filter(
+                                                                          (route) => route !== 'DIRECT_TO_SAFE',
+                                                                      )
+                                                                    : TILL_CASH_CUSTODY_ROUTES
+                                                                ).map((route) => (
                                                                     <SelectItem key={route} value={route}>
                                                                         {route.replace(/_/g, ' ')}
                                                                     </SelectItem>
@@ -442,7 +472,7 @@ const TillForm = ({ open, editData, onClose, canAssignNow, onAssignNow }: TillFo
                                     </div>
                                 </div>
 
-                                {custodyRoute === 'CASH_OFFICE_THEN_SAFE' ? (
+                                {cashOfficeRequired ? (
                                     <div className="flex items-start gap-4">
                                         <Label
                                             htmlFor="cashOfficeId"
@@ -467,7 +497,6 @@ const TillForm = ({ open, editData, onClose, canAssignNow, onAssignNow }: TillFo
                                                                     <SelectValue placeholder="Select a Cash Office" />
                                                                 </SelectTrigger>
                                                                 <SelectContent>
-                                                                    <SelectItem value="none">None</SelectItem>
                                                                     {cashOffices.map((office) => (
                                                                         <SelectItem key={office.id} value={office.id}>
                                                                             {office.name} ({office.code})
@@ -537,9 +566,12 @@ const TillForm = ({ open, editData, onClose, canAssignNow, onAssignNow }: TillFo
                                                     <FormControl>
                                                         <Select
                                                             value={field.value || 'KEEP_IN_TILL'}
-                                                            onValueChange={(value) =>
-                                                                field.onChange(value as TillDebtorReceiptHandoverMode)
-                                                            }
+                                                            onValueChange={(value) => {
+                                                                const next = value as TillDebtorReceiptHandoverMode;
+                                                                field.onChange(next);
+                                                                if (next === 'KEEP_IN_TILL' && custodyRoute === 'DIRECT_TO_SAFE')
+                                                                    setValue('cashOfficeId', undefined);
+                                                            }}
                                                         >
                                                             <SelectTrigger>
                                                                 <SelectValue placeholder="Select receipt cash handling" />
@@ -553,6 +585,11 @@ const TillForm = ({ open, editData, onClose, canAssignNow, onAssignNow }: TillFo
                                                             </SelectContent>
                                                         </Select>
                                                     </FormControl>
+                                                    {scope === 'STORE' ? (
+                                                        <p className="text-muted-foreground mt-1 text-xs">
+                                                            If receipts should remain in the till, select KEEP IN TILL.
+                                                        </p>
+                                                    ) : null}
                                                     <FormMessage className="!-mt-1 !text-xs" />
                                                 </FormItem>
                                             )}

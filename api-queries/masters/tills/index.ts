@@ -235,7 +235,10 @@ const withCashCustodyRules = <T extends z.ZodTypeAny>(schema: T) =>
                 message: 'Select the Safe this till transfers to',
             });
         }
-        if (route === 'CASH_OFFICE_THEN_SAFE' && !data.cashOfficeId) {
+        if (
+            (route === 'CASH_OFFICE_THEN_SAFE' || handover === 'CASH_OFFICE_HANDOVER') &&
+            !data.cashOfficeId
+        ) {
             ctx.addIssue({
                 code: 'custom',
                 path: ['cashOfficeId'],
