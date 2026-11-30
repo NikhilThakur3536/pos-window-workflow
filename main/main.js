@@ -1695,6 +1695,121 @@ const MIN_ENROLL_SAMPLES = 3;
 const MAX_ENROLL_SAMPLES = 4;
 const DEFAULT_ENROLL_SAMPLES = 4;
 
+// Terminal identity must survive logout, normal reinstall and application upgrades.
+// It therefore lives outside the EXE/appData folder. NSIS clears appData on uninstall,
+// but this ProgramData folder is deliberately left untouched.
+const TERMINAL_IDENTITY_DIRECTORY =
+    process.platform === 'win32' ? 'C:\\ProgramData\\DesktopRetail' : path.join(os.homedir(), '.desktopretail');
+const TERMINAL_IDENTITY_FILE = path.join(TERMINAL_IDENTITY_DIRECTORY, 'terminal-identity.json');
+const TERMINAL_IDENTITY_BACKUP_FILE = path.join(TERMINAL_IDENTITY_DIRECTORY, 'terminal-identity.backup.json');
+const TERMINAL_IDENTITY_MISSING_MESSAGE =
+    'Terminal setup was not found. Restore the identity backup or contact an administrator to recover this till.';
+
+function isTerminalIdentity(value) {
+    return (
+        !!value &&
+        typeof value === 'object' &&
+        ['companyId', 'tillId', 'terminalId', 'installationId'].every(
+            (key) => typeof value[key] === 'string' && !!value[key].trim(),
+        )
+    );
+}
+
+function readTerminalIdentityFile(filePath) {
+    try {
+        if (!fsSync.existsSync(filePath)) return { status: 'missing' };
+        const parsed = JSON.parse(fsSync.readFileSync(filePath, 'utf8'));
+        if (!isTerminalIdentity(parsed)) return { status: 'corrupt' };
+        return {
+            status: 'valid',
+            identity: {
+                companyId: parsed.companyId.trim(),
+                tillId: parsed.tillId.trim(),
+                terminalId: parsed.terminalId.trim(),
+                installationId: parsed.installationId.trim(),
+            },
+        };
+    } catch (error) {
+        console.error('[TerminalIdentity] Could not read identity file:', error?.message || error);
+        return { status: 'corrupt' };
+    }
+}
+
+async function loadTerminalIdentity() {
+    const primary = readTerminalIdentityFile(TERMINAL_IDENTITY_FILE);
+    if (primary.status === 'valid') {
+        return { success: true, status: 'valid', identity: primary.identity, restoredFromBackup: false };
+    }
+
+    // A valid same-PC backup is restored automatically; the renderer then follows the
+    // normal reinstall flow with the original Terminal ID and Installation ID.
+    const backup = readTerminalIdentityFile(TERMINAL_IDENTITY_BACKUP_FILE);
+    if (backup.status === 'valid') {
+        try {
+            fsSync.mkdirSync(TERMINAL_IDENTITY_DIRECTORY, { recursive: true });
+            fsSync.copyFileSync(TERMINAL_IDENTITY_BACKUP_FILE, TERMINAL_IDENTITY_FILE);
+            return {
+                success: true,
+                status: 'valid',
+                identity: backup.identity,
+                restoredFromBackup: true,
+            };
+        } catch (error) {
+            console.error('[TerminalIdentity] Could not restore identity backup:', error?.message || error);
+        }
+    }
+
+    return {
+        success: false,
+        status: primary.status === 'missing' ? 'missing' : 'corrupt',
+        identity: undefined,
+        restoredFromBackup: false,
+        error: TERMINAL_IDENTITY_MISSING_MESSAGE,
+        path: TERMINAL_IDENTITY_FILE,
+    };
+}
+
+async function saveTerminalIdentity(payload) {
+    if (!isTerminalIdentity(payload)) {
+        return {
+            success: false,
+            status: 'invalid',
+            error: 'companyId, tillId, terminalId and installationId are required.',
+            path: TERMINAL_IDENTITY_FILE,
+        };
+    }
+
+    const identity = {
+        companyId: payload.companyId.trim(),
+        tillId: payload.tillId.trim(),
+        terminalId: payload.terminalId.trim(),
+        installationId: payload.installationId.trim(),
+    };
+
+    try {
+        fsSync.mkdirSync(TERMINAL_IDENTITY_DIRECTORY, { recursive: true });
+
+        const current = readTerminalIdentityFile(TERMINAL_IDENTITY_FILE);
+        if (current.status === 'valid') {
+            fsSync.writeFileSync(TERMINAL_IDENTITY_BACKUP_FILE, JSON.stringify(current.identity, null, 2), 'utf8');
+        }
+
+        const temporaryPath = `${TERMINAL_IDENTITY_FILE}.${process.pid}.tmp`;
+        fsSync.writeFileSync(temporaryPath, JSON.stringify(identity, null, 2), 'utf8');
+        fsSync.renameSync(temporaryPath, TERMINAL_IDENTITY_FILE);
+
+        return { success: true, status: 'valid', identity, restoredFromBackup: false, path: TERMINAL_IDENTITY_FILE };
+    } catch (error) {
+        console.error('[TerminalIdentity] Could not save identity file:', error?.message || error);
+        return {
+            success: false,
+            status: 'write-failed',
+            error: `Could not save terminal identity to ${TERMINAL_IDENTITY_FILE}.`,
+            path: TERMINAL_IDENTITY_FILE,
+        };
+    }
+}
+
 const FINGERPRINT_LOG_PATH = path.join(app.getPath('userData'), 'logs', 'fingerprint.log');
 function fingerprintLog(level, ...args) {
     const timestamp = new Date().toISOString();
@@ -2046,7 +2161,13 @@ ipcMain.handle('fingerprint-capture', async (_event, { deviceId } = {}) => {
 ipcMain.handle('fingerprint-login', async (_event, { domainId, deviceId, terminalId, installationId, posLogin } = {}) => {
     fingerprintLog('INFO', '[Fingerprint] fingerprint-login IPC received.', { domainId, deviceId, terminalId });
 
-    if (!domainId || !deviceId || !terminalId || !installationId) {
+    // The saved identity file is authoritative for desktop logins. Callers may omit
+    // these values; they must never cause a fresh Installation ID to be generated here.
+    const persistedIdentity = (await loadTerminalIdentity()).identity;
+    const resolvedTerminalId = terminalId || persistedIdentity?.terminalId;
+    const resolvedInstallationId = installationId || persistedIdentity?.installationId;
+
+    if (!domainId || !deviceId || !resolvedTerminalId || !resolvedInstallationId) {
         fingerprintLog('ERROR', '[Fingerprint] fingerprint-login FAILED: missing domainId, deviceId, Terminal ID, or installation ID');
         return { success: false, error: 'domainId, deviceId, Terminal ID, and installation ID are required' };
     }
@@ -2064,10 +2185,10 @@ ipcMain.handle('fingerprint-login', async (_event, { domainId, deviceId, termina
 
         const extraHeaders = {
             'X-Client-Type': 'DESKTOP',
-            'Terminal-Id': terminalId,
-            'X-Installation-Id': installationId,
+            'Terminal-Id': resolvedTerminalId,
+            'X-Installation-Id': resolvedInstallationId,
         };
-        fingerprintLog('INFO', '[Fingerprint] Attaching desktop client and terminal headers:', terminalId);
+        fingerprintLog('INFO', '[Fingerprint] Attaching desktop client and terminal headers:', resolvedTerminalId);
 
    
         const data = await callFingerprintApi('/api/company/users/fingerprint/login', {
@@ -2569,4 +2690,12 @@ app.on('will-uninstall', async (event) => {
 
 ipcMain.handle('get-device-id', async () => {
     return machineIdSync(true);
+});
+
+ipcMain.handle('get-terminal-identity', async () => {
+    return await loadTerminalIdentity();
+});
+
+ipcMain.handle('save-terminal-identity', async (_event, payload) => {
+    return await saveTerminalIdentity(payload);
 });

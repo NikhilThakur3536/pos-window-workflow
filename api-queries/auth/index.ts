@@ -3,7 +3,7 @@ import { useMutation } from '@tanstack/react-query';
 import { UserDetails } from '../user';
 import { Company } from '../company-details';
 import type { AxiosRequestConfig } from 'axios';
-import { getConfiguredTerminalId, getOrCreateInstallationId } from '@/stores/terminal.store';
+import { getConfiguredTerminalId, getSavedInstallationId } from '@/stores/terminal.store';
 
 export type LoginFnPayload = {
     email?: string;
@@ -53,7 +53,7 @@ function getDefaultLoginHeaders(): AxiosRequestConfig['headers'] {
     const headers: Record<string, string> = { 'X-Client-Type': clientType };
     if (isDesktop) {
         const terminalId = getConfiguredTerminalId();
-        const installationId = getOrCreateInstallationId();
+        const installationId = getSavedInstallationId();
         if (terminalId) headers['Terminal-Id'] = terminalId;
         if (installationId) headers['X-Installation-Id'] = installationId;
     }

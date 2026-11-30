@@ -684,11 +684,12 @@ import { queryClient } from '@/components/query-client';
 import { useTillSessionState } from '@/stores/till-session.store';
 import {
     getConfiguredTerminalId,
-    getOrCreateInstallationId,
+    getSavedInstallationId,
     isLegacyUnregisteredTerminalId,
     isTerminalRegistered,
     useTerminalConfigsState,
 } from '@/stores/terminal.store';
+import { hydrateTerminalIdentity, readTerminalIdentity } from '@/lib/terminal-identity';
 import { applyCompanyContext, resolveLoginCompany } from '@/lib/company-context';
 import { CompanySelection } from '@/components/custom-components/layouts/company-selection';
 import { GetTerminalId } from '@/components/system-settings/terminal-id';
@@ -741,8 +742,28 @@ const LoginPage: NextPageWithLayout = () => {
 
     const [systemMode, setSystemMode] = useState<'online' | 'offline'>('online');
     const [isSystemModeDialogOpen, setIsSystemModeDialogOpen] = useState(false);
+    const [terminalIdentityReady, setTerminalIdentityReady] = useState(!IS_ELECTRON_BUILD);
+    const [terminalSetupMode, setTerminalSetupMode] = useState<'setup' | 'recovery'>('setup');
+
+    // The ProgramData identity file is authoritative. Restore it before any login can
+    // send Terminal-Id / X-Installation-Id headers, and never create an ID here.
     useEffect(() => {
-        if (IS_ELECTRON_BUILD) getOrCreateInstallationId();
+        if (!IS_ELECTRON_BUILD) return;
+        let cancelled = false;
+        void (async () => {
+            const result = await readTerminalIdentity();
+            if (cancelled) return;
+            if (result.success && result.identity) {
+                hydrateTerminalIdentity(result.identity);
+            } else {
+                useTerminalConfigsState.getState().clearTerminalRegistration();
+                setTerminalSetupMode('recovery');
+            }
+            setTerminalIdentityReady(true);
+        })();
+        return () => {
+            cancelled = true;
+        };
     }, []);
 
     useEffect(() => {
@@ -859,7 +880,7 @@ const LoginPage: NextPageWithLayout = () => {
             ...(terminalId ? { terminalId } : {}),
             sessionId: loginData.sessionId,
             clientType: loginData.clientType || LOGIN_CLIENT_TYPE,
-            installationId: loginData.installationId || (IS_ELECTRON_BUILD ? getOrCreateInstallationId() : undefined),
+            installationId: loginData.installationId || (IS_ELECTRON_BUILD ? getSavedInstallationId() : undefined),
             eligibleTills: loginData.eligibleTills || [],
             rosterAssignmentId: loginData.rosterAssignmentId,
         };
@@ -898,8 +919,13 @@ const LoginPage: NextPageWithLayout = () => {
                 },
                 onError: (error) => {
                     const code = getApiErrorCode(error);
-                    if (code === 'TERMINAL_INSTALLATION_MISMATCH') {
+                    if (
+                        code === 'TERMINAL_INSTALLATION_MISMATCH' ||
+                        code === 'TERMINAL_ALREADY_REGISTERED' ||
+                        code === 'TERMINAL_INSTALLATION_CONFLICT'
+                    ) {
                         useTerminalConfigsState.getState().clearTerminalRegistration();
+                        setTerminalSetupMode('recovery');
                         setShowTerminalId(true);
                     }
                     toast.error(getApiErrorMessage(error, 'Login failed.'));
@@ -923,8 +949,11 @@ const LoginPage: NextPageWithLayout = () => {
 
     const [showTerminalId, setShowTerminalId] = useState(false);
     useEffect(() => {
-        if (IS_ELECTRON_BUILD && !isTerminalRegistered()) setShowTerminalId(true);
-    }, []);
+        if (IS_ELECTRON_BUILD && terminalIdentityReady && !isTerminalRegistered()) {
+            setTerminalSetupMode('recovery');
+            setShowTerminalId(true);
+        }
+    }, [installationId, savedTerminalId, terminalRegistrationFlag, terminalIdentityReady]);
 
     return (
         <>
@@ -1036,7 +1065,7 @@ const LoginPage: NextPageWithLayout = () => {
                             <Button
                                 type="submit"
                                 className="w-full bg-blue-600 py-2.5 font-medium text-white hover:bg-blue-700"
-                                disabled={loginFn.isPending}
+                                disabled={loginFn.isPending || !terminalIdentityReady}
                             >
                                 {loginFn.isPending && <Loader2 className="size-4 animate-spin" />}
                                 Login
@@ -1074,6 +1103,7 @@ const LoginPage: NextPageWithLayout = () => {
                     isOpen={showTerminalId}
                     onClose={() => setShowTerminalId(false)}
                     allowChange={terminalRegistered}
+                    initialMode={terminalSetupMode}
                 />
             )}
 

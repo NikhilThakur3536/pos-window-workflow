@@ -6,6 +6,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
         return await ipcRenderer.invoke('get-device-id');
     },
 
+    // Persistent terminal identity (ProgramData outside the EXE / appData folder)
+    getTerminalIdentity: () => ipcRenderer.invoke('get-terminal-identity'),
+    saveTerminalIdentity: (payload) => ipcRenderer.invoke('save-terminal-identity', payload),
+
     // Fingerprint
     enrollFingerprint: (payload) => ipcRenderer.invoke('fingerprint-enroll', payload),
     listFingerprints: (payload) => ipcRenderer.invoke('fingerprint-list', payload),
