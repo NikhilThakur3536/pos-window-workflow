@@ -197,14 +197,22 @@ const ViewAccountSalesQuotations = () => {
             accessorKey: 'totals',
             header: 'Quotations',
             cell: ({ row }) => {
-                const discount = Number(row.original?.discountAmount || 0);
-                const promotionalDiscount = Number(row.original?.promotionDiscountAmount || 0);
-                const taxAmount = Number(row.original?.taxAmount || 0);
-                const taxableAmount = Number(row.original?.taxableAmount || 0);
+                const orderItems = row.original?.priceQuotationItems ?? [];
+                const headerManualDiscount = Number(row.original?.manualDiscountAmount ?? 0);
+                const manualDiscount =
+                    headerManualDiscount > 0
+                        ? headerManualDiscount
+                        : orderItems.reduce((sum, item) => sum + Number(item?.manualDiscountAmount || 0), 0);
+                const promotionDiscount = Number(row.original?.promotionDiscountAmount || 0);
+                const taxAmount = Number(row.original?.taxAmount ?? row.original?.totalTaxAmount ?? 0);
+                const taxableAmount = Number(row.original?.taxableAmount ?? row.original?.tax?.taxableAmount ?? 0);
                 const goodsTotal = Number(row.original?.goodsTotal || 0);
-                const subTotal = Number(row.original?.subTotal ?? (row.original?.quotationInclusive !== 'No' ? goodsTotal : goodsTotal + taxAmount));
-                const payable = Number(row.original?.payableAmount ?? row.original?.totalAmount ?? (subTotal - discount - promotionalDiscount));
-                const vatLabel = String(row.original?.quotationInclusive) !== 'No' ? 'VAT Inclusive' : 'VAT Exclusive';
+                const isInclusive = String(row.original?.quotationInclusive) !== 'No';
+                const subTotal = Number(row.original?.subTotal ?? (isInclusive ? goodsTotal : goodsTotal + taxAmount));
+                // The backend applies manual and promotion discounts once and returns
+                // the final payable. Never subtract the displayed discount rows again.
+                const payable = Number(row.original?.payableAmount ?? row.original?.totalAmount ?? 0);
+                const vatLabel = isInclusive ? 'VAT Inclusive' : 'VAT Exclusive';
 
                 return (
                     <div className="space-y-1">
@@ -215,17 +223,17 @@ const ViewAccountSalesQuotations = () => {
                             </div>
                         </div>
                         <div className="flex w-full items-center justify-between gap-2">
-                            <div>Discount:</div>
+                            <div>Manual Discount:</div>
                             <div>
-                                {currencySymbol} {discount.toFixed(2)}
+                                {currencySymbol} {manualDiscount.toFixed(2)}
                             </div>
                         </div>
 
-                        {promotionalDiscount ? (
+                        {promotionDiscount ? (
                             <div className="flex w-full items-center justify-between gap-2">
                                 <div className="max-w-[160px] whitespace-normal">{row.original.promotionName || 'Promotion Discount'}:</div>
                                 <div>
-                                    - {currencySymbol} {promotionalDiscount.toFixed(2)}
+                                    - {currencySymbol} {promotionDiscount.toFixed(2)}
                                 </div>
                             </div>
                         ) : null}

@@ -39,6 +39,9 @@ export interface QuotationCartItemBase {
     quantity: number;
     selectedSerialNumber?: string;
     discount: number;
+    manualDiscountAmount?: number;
+    discountPercentage?: number;
+    manualDiscountType?: 'AMOUNT' | 'PERCENT';
     lineTotal: number;
     unitPrice: number;
     isNewRow?: boolean;
@@ -82,6 +85,10 @@ export interface QuotationsDetails extends QuotationCreateSchema {
     payableAmount?: number;
     totalAmount?: number;
     taxableAmount?: number;
+    totalTaxAmount?: number;
+    /** Backend-authored header manual discount; item-level values live on priceQuotationItems. */
+    manualDiscountAmount?: number;
+    tax?: { taxableAmount?: number };
 }
 
 export interface GetQuotationResponse {

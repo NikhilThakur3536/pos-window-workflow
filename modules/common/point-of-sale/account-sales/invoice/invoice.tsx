@@ -566,7 +566,14 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
     // from goodsTotal or the evaluation snapshot.
     const invoiceTotals = data?.invoiceTotals ?? {};
     const discountAmount = toNumber(invoiceTotals.discountReceived ?? data?.discountAmount);
-    const promotionDiscountAmount = toNumber(data?.promotionDiscountAmount);
+    const orderItems: any[] = data?.salesOrderItems ?? data?.priceQuotationItems ?? [];
+    // Sale orders / quotations store the manual discount on each line and may also
+    // return a header total. Show it once, alongside (never on top of) the
+    // promotion discount — the backend has already applied both to the payable.
+    const headerManualDiscount = toNumber(invoiceTotals.manualDiscountAmount ?? data?.manualDiscountAmount);
+    const itemManualDiscount = orderItems.reduce((sum, item) => sum + toNumber(item?.manualDiscountAmount), 0);
+    const manualDiscountAmount = headerManualDiscount > 0 ? headerManualDiscount : itemManualDiscount;
+    const promotionDiscountAmount = toNumber(invoiceTotals.promotionDiscountAmount ?? data?.promotionDiscountAmount);
     const promotionName = data?.promotionName || 'Promotion Discount';
     const totalTax = toNumber(invoiceTotals.vatAmount ?? data?.taxAmount ?? data?.totalTaxAmount);
     const taxableAmount = toNumber(data?.taxableAmount ?? data?.tax?.taxableAmount);
@@ -575,11 +582,13 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
         subtotalExclusiveRaw != null && subtotalExclusiveRaw !== ''
             ? toNumber(subtotalExclusiveRaw)
             : toNumber(isInclusive ? data?.goodsTotal : toNumber(data?.goodsTotal) + totalTax);
-    const grandTotalRaw = invoiceTotals.total ?? data?.payableAmount ?? data?.totalAmount ?? data?.totalAmountWithTax;
-    const grandTotal =
-        grandTotalRaw != null && grandTotalRaw !== ''
-            ? toNumber(grandTotalRaw)
-            : Math.max(0, subtotalExclusive - discountAmount - promotionDiscountAmount);
+    // The backend returns the final payable directly for sale orders / quotations.
+    // Use it verbatim; do not subtract the displayed manual/promotion discounts again.
+    const grandTotalRaw =
+        isSaleOrder || isQuotation
+            ? data?.payableAmount ?? data?.totalAmount ?? data?.totalAmountWithTax
+            : invoiceTotals.total ?? data?.payableAmount ?? data?.totalAmount ?? data?.totalAmountWithTax;
+    const grandTotal = toNumber(grandTotalRaw);
 
     // The backend nets loyalty into invoiceTotals.total. Show the loyalty amount as its own
     // row for readability, but never subtract it from the net payable a second time.
@@ -964,10 +973,25 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
           </div>
 
           <div className="totals">
-            <div className="total-row">
-              <span>{isSaleOrder || isQuotation ? 'Discount' : 'Discount Received !'}</span>
-              <strong>{formatMoney(discountAmount)}</strong>
-            </div>
+            {isSaleOrder || isQuotation ? (
+              <div className="total-row">
+                <span>Manual Discount</span>
+                <strong>{formatMoney(manualDiscountAmount)}</strong>
+              </div>
+            ) : (
+              <>
+                <div className="total-row">
+                  <span>Discount Received !</span>
+                  <strong>{formatMoney(discountAmount)}</strong>
+                </div>
+                {manualDiscountAmount > 0 && Math.abs(manualDiscountAmount - discountAmount) > 0.01 ? (
+                  <div className="total-row">
+                    <span>Manual Discount</span>
+                    <strong>{formatMoney(manualDiscountAmount)}</strong>
+                  </div>
+                ) : null}
+              </>
+            )}
             {promotionDiscountAmount > 0 ? (
               <div className="total-row">
                 <span>{promotionName}</span>

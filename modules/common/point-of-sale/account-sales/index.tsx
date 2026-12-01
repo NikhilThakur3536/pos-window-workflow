@@ -3665,8 +3665,16 @@ const AccountSales = () => {
     const resetFormAndStatesAfterSubmission = (form: UseFormReturn<AnyAccountSale>) => {
         form.reset();
         const today = new Date().toISOString().split('T')[0];
-        const dateField = accountSaleFieldMap[asType].DATE as keyof AnyAccountSale;
+        const documentFields = accountSaleFieldMap[asType];
+        const dateField = documentFields.DATE as keyof AnyAccountSale;
+        const inclusiveField = documentFields.INCLUSIVE as keyof AnyAccountSale;
         form.setValue(dateField as any, today as any, { shouldValidate: false, shouldDirty: false });
+        // `form.reset()` restores the defaults captured when the hook mounted (which may
+        // belong to a different document type), so re-seed the active type's inclusive
+        // flag. Without this, the second quotation submits `quotationInclusive: undefined`
+        // and Zod reports an invalid enum even though the operator picked Yes/No.
+        form.setValue(inclusiveField as any, 'Yes' as any, { shouldValidate: false, shouldDirty: false });
+        form.clearErrors(inclusiveField as any);
         setIsDebtorSelected(false);
         setSelectedDebtor(null);
         setCartItemsAndRef([]);

@@ -93,6 +93,10 @@ export interface SaleOrdersDetails extends SaleOrderCreateSchema {
     payableAmount?: number;
     totalAmount?: number;
     taxableAmount?: number;
+    totalTaxAmount?: number;
+    /** Backend-authored header manual discount; item-level values live on salesOrderItems. */
+    manualDiscountAmount?: number;
+    tax?: { taxableAmount?: number };
 }
 
 export interface GetSaleOrderResponse {
