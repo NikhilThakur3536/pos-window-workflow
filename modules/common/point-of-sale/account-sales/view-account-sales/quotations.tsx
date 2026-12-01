@@ -197,28 +197,34 @@ const ViewAccountSalesQuotations = () => {
             accessorKey: 'totals',
             header: 'Quotations',
             cell: ({ row }) => {
-                const discount = row.original?.discountAmount;
-                const goodsTotal = row.original.goodsTotal;
-                const promotionalDiscount = row.original?.promotionDiscountAmount || 0;
+                const discount = Number(row.original?.discountAmount || 0);
+                const goodsTotal = Number(row.original?.goodsTotal || 0);
+                const taxAmount = Number(row.original?.taxAmount || 0);
+                const promotionalDiscount = Number(row.original?.promotionDiscountAmount || 0);
+                const isInclusive = row.original?.quotationInclusive !== 'No';
+                const subTotal = isInclusive ? goodsTotal : goodsTotal + taxAmount;
+                const total = subTotal - discount - promotionalDiscount;
 
                 return (
                     <div className="space-y-1">
                         <div className="flex w-full items-center justify-between gap-2">
                             <div>Sub Total:</div>
-                            {currencySymbol} {(+goodsTotal + discount + promotionalDiscount)?.toFixed(2)}
+                            <div>
+                                {currencySymbol} {subTotal.toFixed(2)}
+                            </div>
                         </div>
                         <div className="flex w-full items-center justify-between gap-2">
                             <div>Discount:</div>
                             <div>
-                                {currencySymbol} {discount?.toFixed(2)}
+                                {currencySymbol} {discount.toFixed(2)}
                             </div>
                         </div>
 
                         {promotionalDiscount ? (
                             <div className="flex w-full items-center justify-between gap-2">
-                                <div className="max-w-[160px] whitespace-normal">{row.original.promotionName}:</div>
+                                <div className="max-w-[160px] whitespace-normal">{row.original.promotionName || 'Promotion Discount'}:</div>
                                 <div>
-                                    - {currencySymbol} {promotionalDiscount?.toFixed(2)}
+                                    - {currencySymbol} {promotionalDiscount.toFixed(2)}
                                 </div>
                             </div>
                         ) : null}
@@ -227,7 +233,7 @@ const ViewAccountSalesQuotations = () => {
                         <div className="flex w-full items-center justify-between text-[13px] font-bold">
                             <div>Total:</div>{' '}
                             <div>
-                                {currencySymbol} {goodsTotal?.toFixed(2)}
+                                {currencySymbol} {total.toFixed(2)}
                             </div>
                         </div>
                     </div>

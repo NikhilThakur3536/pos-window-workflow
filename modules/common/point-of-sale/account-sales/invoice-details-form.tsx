@@ -1071,6 +1071,7 @@ interface InvoiceDetailsFormProps {
     isEmptyCart: boolean;
     isInclusivePrice: boolean;
     appliedPromotionDiscount: number;
+    lockDebtor?: boolean;
     // Backend-authoritative checkoutTotals, displayed verbatim. All are optional so older
     // backends / offline baskets keep the existing locally derived values.
     checkoutSubtotal?: number | null;
@@ -1100,6 +1101,7 @@ const InvoiceDetailsForm = ({
     children,
     isEmptyCart,
     isInclusivePrice,
+    lockDebtor = false,
     appliedPromotionDiscount,
     checkoutSubtotal,
     checkoutPromotionDiscount,
@@ -1236,15 +1238,16 @@ const sourceDocuments: DebtorSourceDocumentItem[] = debtorSourceDocumentData?.da
                                                     }
                                                     placeholder="Search debtor..."
                                                     className="border-input h-7 w-full rounded-md border bg-white px-2 py-1 pr-8 text-xs"
-                                                    
+                                                    disabled={lockDebtor}
                                                     onChange={(e) => {
+                                                        if (lockDebtor) return;
                                                         setSelectedDebtor(null);
 
                                                         setSearchTerm(e.target.value);
 
                                                         setShowDropdown(true);
                                                     }}
-                                                    onFocus={() => setShowDropdown(true)}
+                                                    onFocus={() => !lockDebtor && setShowDropdown(true)}
                                                     onBlur={() => {
                                                         setTimeout(() => {
                                                             setShowDropdown(false);
@@ -1256,19 +1259,21 @@ const sourceDocuments: DebtorSourceDocumentItem[] = debtorSourceDocumentData?.da
                                             {/* Chevron Button */}
                                             <button
                                                 type="button"
+                                                disabled={lockDebtor}
                                                 onClick={() => {
+                                                    if (lockDebtor) return;
                                                     if (!isEmptyCart) {
                                                         setIsDebtorDialogOpen(true);
                                                     }
                                                 }}
-                                                className="absolute top-1/2 right-2 -translate-y-1/2"
+                                                className="absolute top-1/2 right-2 -translate-y-1/2 disabled:cursor-not-allowed disabled:opacity-50"
                                             >
                                                 <ChevronDown className="h-4 w-4 text-gray-500" />
                                             </button>
                                         </div>
 
                                         {/* Dropdown Results */}
-                                            {showDropdown && (
+                                            {!lockDebtor && showDropdown && (
                                                 <div className="absolute top-full z-50 mt-1 max-h-72 w-full overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden rounded-md border border-gray-200 bg-white shadow-lg">
                                                     {debtorLoading ? (
                                                         <div className="p-3 text-xs text-gray-500">
@@ -1495,7 +1500,7 @@ const sourceDocuments: DebtorSourceDocumentItem[] = debtorSourceDocumentData?.da
                     {asType === 'SALES_ORDER' ? (
                         <div className="flex items-center gap-2">
                             <Label htmlFor="salesOrderEstimatedDate" className="w-28 shrink-0 text-xs">
-                                Estimated Delivery Date
+                                Estimated Delivery Date <MandatoryField />
                             </Label>
                             <FormField
                                 control={control}
@@ -2056,7 +2061,7 @@ const sourceDocuments: DebtorSourceDocumentItem[] = debtorSourceDocumentData?.da
                 </div>
             </div>
 
-            {isDebtorDialogOpen && (
+            {isDebtorDialogOpen && !lockDebtor && (
                 <DebtorDialog
                     isOpen={isDebtorDialogOpen}
                     onClose={() => setIsDebtorDialogOpen(false)}

@@ -184,6 +184,7 @@ export function GetTerminalId({ isOpen, onClose, allowChange = false, initialMod
                     : options[0]?.id) || session.companyId || '';
             setCompanyId(initialCompany);
             setAdminReady(true);
+            setErrorMessage('');
             if (initialCompany) {
                 await loadTills(session, initialCompany, terminalSearch || identity?.terminalId || '');
             }
@@ -387,7 +388,7 @@ export function GetTerminalId({ isOpen, onClose, allowChange = false, initialMod
 
     return (
         <Dialog open={isOpen} onOpenChange={closeSetup}>
-            <DialogContent className="sm:max-w-lg">
+            <DialogContent className="sm:max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto">
                 <DialogHeader>
                     <DialogTitle>{mode === 'recovery' ? 'Recover EXE Terminal' : 'EXE Terminal Setup'}</DialogTitle>
                 </DialogHeader>
@@ -558,51 +559,79 @@ export function GetTerminalId({ isOpen, onClose, allowChange = false, initialMod
                                         <p>Till: {selectedTill.name || selectedTill.tillNumber || selectedTill.id}</p>
                                         <p>Terminal ID: {selectedTill.terminalId || terminalSearch}</p>
                                         <p>Current Installation ID: {selectedTill.installationId || 'Not available'}</p>
-                                        <div className="space-y-2 pt-2">
-                                            <label className="flex items-start gap-2">
-                                                <Checkbox
-                                                    checked={recoveryChecks.handover}
-                                                    onCheckedChange={(checked) =>
-                                                        setRecoveryChecks((state) => ({ ...state, handover: checked === true }))
-                                                    }
-                                                />
-                                                <span>Till handover has been completed.</span>
-                                            </label>
-                                            <label className="flex items-start gap-2">
-                                                <Checkbox
-                                                    checked={recoveryChecks.shifts}
-                                                    onCheckedChange={(checked) =>
-                                                        setRecoveryChecks((state) => ({ ...state, shifts: checked === true }))
-                                                    }
-                                                />
-                                                <span>All open shifts are closed.</span>
-                                            </label>
-                                            <label className="flex items-start gap-2">
-                                                <Checkbox
-                                                    checked={recoveryChecks.sessions}
-                                                    onCheckedChange={(checked) =>
-                                                        setRecoveryChecks((state) => ({ ...state, sessions: checked === true }))
-                                                    }
-                                                />
-                                                <span>All active sessions on this till are logged out.</span>
-                                            </label>
-                                        </div>
-                                        <p className="text-muted-foreground text-xs">
-                                            The backend will reject the reset if an open shift, active session or changed
-                                            registration still exists; those errors are shown unchanged. Reset reason: {RECOVERY_REASON}.
-                                        </p>
-                                        <Button
-                                            type="button"
-                                            className="w-full"
-                                            disabled={isWorking || !selectedTill.installationId}
-                                            onClick={() => void handleRecovery()}
-                                        >
-                                            {isWorking && recoveryStep === 'reset'
-                                                ? 'Resetting…'
-                                                : isWorking
-                                                    ? 'Registering…'
-                                                    : 'Reset and recover terminal'}
-                                        </Button>
+                                        {selectedTill.installationId ? (
+                                            <>
+                                                <div className="space-y-2 pt-2">
+                                                    <label className="flex items-start gap-2">
+                                                        <Checkbox
+                                                            checked={recoveryChecks.handover}
+                                                            onCheckedChange={(checked) =>
+                                                                setRecoveryChecks((state) => ({
+                                                                    ...state,
+                                                                    handover: checked === true,
+                                                                }))
+                                                            }
+                                                        />
+                                                        <span>Till handover has been completed.</span>
+                                                    </label>
+                                                    <label className="flex items-start gap-2">
+                                                        <Checkbox
+                                                            checked={recoveryChecks.shifts}
+                                                            onCheckedChange={(checked) =>
+                                                                setRecoveryChecks((state) => ({
+                                                                    ...state,
+                                                                    shifts: checked === true,
+                                                                }))
+                                                            }
+                                                        />
+                                                        <span>All open shifts are closed.</span>
+                                                    </label>
+                                                    <label className="flex items-start gap-2">
+                                                        <Checkbox
+                                                            checked={recoveryChecks.sessions}
+                                                            onCheckedChange={(checked) =>
+                                                                setRecoveryChecks((state) => ({
+                                                                    ...state,
+                                                                    sessions: checked === true,
+                                                                }))
+                                                            }
+                                                        />
+                                                        <span>All active sessions on this till are logged out.</span>
+                                                    </label>
+                                                </div>
+                                                <p className="text-muted-foreground text-xs">
+                                                    The backend will reject the reset if an open shift, active session or changed
+                                                    registration still exists; those errors are shown unchanged. Reset reason:{' '}
+                                                    {RECOVERY_REASON}.
+                                                </p>
+                                                <Button
+                                                    type="button"
+                                                    className="w-full"
+                                                    disabled={isWorking}
+                                                    onClick={() => void handleRecovery()}
+                                                >
+                                                    {isWorking && recoveryStep === 'reset'
+                                                        ? 'Resetting…'
+                                                        : isWorking
+                                                          ? 'Registering…'
+                                                          : 'Reset and recover terminal'}
+                                                </Button>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <p className="text-muted-foreground text-xs">
+                                                    No other installation is holding this till. You can register this EXE directly.
+                                                </p>
+                                                <Button
+                                                    type="button"
+                                                    className="w-full"
+                                                    disabled={isWorking}
+                                                    onClick={() => void handleRegister()}
+                                                >
+                                                    {isWorking ? 'Registering…' : 'Register this EXE'}
+                                                </Button>
+                                            </>
+                                        )}
                                     </div>
                                 )}
 
@@ -628,7 +657,7 @@ export function GetTerminalId({ isOpen, onClose, allowChange = false, initialMod
                             </div>
                         )}
 
-                        {!!errorMessage && (
+                        {!!errorMessage && errorMessage !== TERMINAL_IDENTITY_MISSING_MESSAGE && (
                             <div className="space-y-2 rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-900">
                                 <p>{errorMessage}</p>
                                 {canRetry && (

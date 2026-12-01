@@ -1639,6 +1639,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
     AccountSaleSchemaByType,
     accountSaleSchemaMap,
+    accountSaleFieldMap,
     AccountSalesType,
     AnyAccountSale,
     AnyInvoiceType,
@@ -1777,9 +1778,10 @@ const AccountSales = () => {
     const [hasDiscountOverride, setHasDiscountOverride] = useState(false);
     const hasDiscountOverrideRef = useRef(false);
     const pendingApprovalRef = useRef<{
-        payload: AccountSaleCreateSchema;
+        payload: AccountSaleCreateSchema | SaleOrderCreateSchema | QuotationCreateSchema;
         approvedTokens: AccountSaleApprovalTokens;
         isOnline: boolean;
+        documentType: 'INVOICE' | 'SALES_ORDER' | 'QUOTATION';
     } | null>(null);
 
     const cartItemsRef = useRef<AccountSaleCartItem[]>([]);
@@ -2253,6 +2255,8 @@ const AccountSales = () => {
         if (!sourceSaleOrderId || !order || prefilledSaleOrderRef.current === sourceSaleOrderId) return;
         prefilledSaleOrderRef.current = sourceSaleOrderId;
 
+        setASType('INVOICE');
+
         if (order.CompanyDebtor) {
             const debtor = order.CompanyDebtor;
             setSelectedDebtor(debtor);
@@ -2264,18 +2268,24 @@ const AccountSales = () => {
             setValue('taxNumber', Number(debtor.preferredTaxRate) || 0);
         }
 
+        if (order.storeDepartmentId) setValue('storeDepartmentId', order.storeDepartmentId);
+        if (order.warehouseId) setValue('warehouseId', order.warehouseId);
         if (order.orderNumber) setValue('orderNumber', order.orderNumber);
         if (order.internalOrderNo) setValue('internalOrderNo', order.internalOrderNo);
         if (order.deliveryMethod) setValue('deliveryMethod', order.deliveryMethod);
         if (order.deliveryNoteNumber) setValue('deliveryNoteNumber', order.deliveryNoteNumber);
         if (order.representativeId) setValue('representativeId', order.representativeId);
         if (order.SalesRepresentative) setSelectedRep(order.SalesRepresentative);
+        setValue('invoiceInclusive', order.salesOrderInclusive || 'Yes');
 
         const prefilledItems = (order.salesOrderItems ?? []).flatMap((soItem) => {
+            const remainingQuantity = Number(soItem.remainingQuantity ?? soItem.quantity ?? 0);
+            if (remainingQuantity <= 0) return [];
+
             const detail = soItem.CompanyStockDetail;
             if (!detail?.id) return [];
             const unitPrice = soItem.unitPrice ?? 0;
-            const quantity = soItem.quantity || 1;
+            const quantity = remainingQuantity;
             const pricingType = soItem.type || { name: '' };
             const hasManualMetadata =
                 soItem.manualDiscountAmount !== undefined || soItem.discountPercentage !== undefined;
@@ -2315,6 +2325,7 @@ const AccountSales = () => {
                         lineTotal: grossAmount - manualAmount,
                         companyStockPricingId: soItem.companyStockPricingId,
                         companyStockPricingTypeId: soItem.companyStockPricingTypeId,
+                        companyTaxRateId: soItem.companyTaxRateId || (soItem as any).taxRateId || '',
                         type: pricingType,
                         selectedPricing,
                         salesOrderItemId: soItem.id || soItem.salesOrderItemId,
@@ -2325,7 +2336,7 @@ const AccountSales = () => {
         });
 
         setCartItemsAndRef(prefilledItems);
-    }, [sourceSaleOrderRes, sourceSaleOrderId, setValue]);
+    }, [sourceSaleOrderRes, sourceSaleOrderId, setValue, setASType]);
     // --------------------------------------- END CREATE INVOICE FROM SALE ORDER ---------------------------------------
 
     const isCodDebtor = useMemo(() => {
@@ -3652,6 +3663,9 @@ const AccountSales = () => {
 
     const resetFormAndStatesAfterSubmission = (form: UseFormReturn<AnyAccountSale>) => {
         form.reset();
+        const today = new Date().toISOString().split('T')[0];
+        const dateField = accountSaleFieldMap[asType].DATE as keyof AnyAccountSale;
+        form.setValue(dateField as any, today as any, { shouldValidate: false, shouldDirty: false });
         setIsDebtorSelected(false);
         setSelectedDebtor(null);
         setCartItemsAndRef([]);
@@ -4082,6 +4096,7 @@ const AccountSales = () => {
                         payload: payloadWithOverride,
                         approvedTokens: {},
                         isOnline,
+                        documentType: 'INVOICE',
                     };
                     setApproval({ ...approvalInfo, actionLabel: 'Create Account Sale' });
                 } else {
@@ -4091,7 +4106,10 @@ const AccountSales = () => {
 
             // Direct call (no approval token)
             createAccountSale(
-                { data: payloadWithOverride },
+                {
+                    data: payloadWithOverride,
+                    ...(sourceSaleOrderId && asType === 'INVOICE' ? { salesOrderId: sourceSaleOrderId } : {}),
+                },
                 {
                     onSuccess: onSuccessHandler,
                     onError: onErrorHandler,
@@ -4099,70 +4117,96 @@ const AccountSales = () => {
             );
         } else if (asType === 'SALES_ORDER') {
             const soValues = cleanedPayload as SaleOrderCreateSchema;
-            createSaleOrder(
-                {
-                    ...soValues,
-                    goodsTotal: grossGoodsTotal,
-                    discountAmount: checkoutDocumentDiscount ?? 0,
-                    ...(supervisorDetails ? { approvedById: supervisorDetails?.id } : {}),
-                    ...selectedPromotionPayload,
-                    items: cartItemsWithFreeQuantity(),
-                },
-                {
-                    onSuccess: async (data) => {
-                        if (data.success) {
-                            toast.success('Sale order created successfully');
-                            setPendingPrintData({
-                                accountSales: data.data,
-                                cartItems: data.data.salesOrderItems,
-                                accountNumber: data.data.CompanyDebtor.accountNumber,
-                            });
-                            setShowPrintPrompt(true);
-                            resetFormAndStatesAfterSubmission(form);
-                        } else {
-                            toast.error('Sale order creation failed');
-                        }
-                    },
-                    onError: (error) => {
-                        if (handlePromotionMismatchError(error)) return;
-                        // @ts-ignore
-                        toast.error(error?.response?.data?.message || 'Internal Server Error!');
-                    },
-                },
-            );
+            const createSaleOrderPayload = {
+                ...soValues,
+                goodsTotal: grossGoodsTotal,
+                discountAmount: checkoutDocumentDiscount ?? 0,
+                ...(supervisorDetails ? { approvedById: supervisorDetails?.id } : {}),
+                ...selectedPromotionPayload,
+                items: cartItemsWithFreeQuantity(),
+            } as SaleOrderCreateSchema;
+
+            const onSaleOrderSuccess = async (data: any) => {
+                if (data.success) {
+                    toast.success('Sale order created successfully');
+                    setPendingPrintData({
+                        accountSales: data.data,
+                        cartItems: data.data.salesOrderItems,
+                        accountNumber: data.data.CompanyDebtor.accountNumber,
+                    });
+                    setShowPrintPrompt(true);
+                    resetFormAndStatesAfterSubmission(form);
+                } else {
+                    toast.error('Sale order creation failed');
+                }
+            };
+
+            const onSaleOrderError = (error: any) => {
+                if (handlePromotionMismatchError(error)) return;
+                const approvalInfo = isApprovalRequiredError(error);
+                if (approvalInfo) {
+                    pendingApprovalRef.current = {
+                        payload: createSaleOrderPayload,
+                        approvedTokens: {},
+                        isOnline,
+                        documentType: 'SALES_ORDER',
+                    };
+                    setApproval({ ...approvalInfo, actionLabel: 'Create Sale Order' });
+                } else {
+                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                }
+            };
+
+            createSaleOrder(createSaleOrderPayload, {
+                onSuccess: onSaleOrderSuccess,
+                onError: onSaleOrderError,
+            });
         } else if (asType === 'QUOTATION') {
             const pqValues = cleanedPayload as QuotationCreateSchema;
-            createQuotation(
-                {
-                    ...pqValues,
-                    goodsTotal: grossGoodsTotal,
-                    discountAmount: checkoutDocumentDiscount ?? 0,
-                    ...(supervisorDetails ? { approvedById: supervisorDetails?.id } : {}),
-                    ...selectedPromotionPayload,
-                    items: cartItemsWithFreeQuantity(),
-                } as QuotationCreateSchema,
-                {
-                    onSuccess: async (data) => {
-                        if (data.success) {
-                            toast.success('Price Quotations created successfully');
-                            setPendingPrintData({
-                                accountSales: data.data,
-                                cartItems: data.data.priceQuotationItems,
-                                accountNumber: data.data.CompanyDebtor.accountNumber,
-                            });
-                            setShowPrintPrompt(true);
-                            resetFormAndStatesAfterSubmission(form);
-                        } else {
-                            toast.error('Price Quotations creation failed');
-                        }
-                    },
-                    onError: (error) => {
-                        if (handlePromotionMismatchError(error)) return;
-                        // @ts-ignore
-                        toast.error(error?.response?.data?.message || 'Internal Server Error!');
-                    },
-                },
-            );
+            const createQuotationPayload = {
+                ...pqValues,
+                goodsTotal: grossGoodsTotal,
+                discountAmount: checkoutDocumentDiscount ?? 0,
+                ...(supervisorDetails ? { approvedById: supervisorDetails?.id } : {}),
+                ...selectedPromotionPayload,
+                items: cartItemsWithFreeQuantity(),
+            } as QuotationCreateSchema;
+
+            const onQuotationSuccess = async (data: any) => {
+                if (data.success) {
+                    toast.success('Price Quotations created successfully');
+                    setPendingPrintData({
+                        accountSales: data.data,
+                        cartItems: data.data.priceQuotationItems,
+                        accountNumber: data.data.CompanyDebtor.accountNumber,
+                    });
+                    setShowPrintPrompt(true);
+                    resetFormAndStatesAfterSubmission(form);
+                } else {
+                    toast.error('Price Quotations creation failed');
+                }
+            };
+
+            const onQuotationError = (error: any) => {
+                if (handlePromotionMismatchError(error)) return;
+                const approvalInfo = isApprovalRequiredError(error);
+                if (approvalInfo) {
+                    pendingApprovalRef.current = {
+                        payload: createQuotationPayload,
+                        approvedTokens: {},
+                        isOnline,
+                        documentType: 'QUOTATION',
+                    };
+                    setApproval({ ...approvalInfo, actionLabel: 'Create Quotation' });
+                } else {
+                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                }
+            };
+
+            createQuotation(createQuotationPayload, {
+                onSuccess: onQuotationSuccess,
+                onError: onQuotationError,
+            });
         }
     }
 
@@ -4185,10 +4229,91 @@ const AccountSales = () => {
             ...(needsBodyTokens ? { approvalTokens: approvedTokens } : {}),
         } as AccountSaleCreateSchema;
 
+        const commonApprovalError = (error: any, actionLabel: string) => {
+            if (handleDispositionSaleError(error)) {
+                pendingApprovalRef.current = null;
+                closeApproval();
+                return;
+            }
+            if (handlePromotionMismatchError(error)) {
+                pendingApprovalRef.current = null;
+                closeApproval();
+                return;
+            }
+            const approvalInfo = isApprovalRequiredError(error);
+            if (approvalInfo) {
+                pendingApprovalRef.current = { ...meta, approvedTokens };
+                setApproval({ ...approvalInfo, actionLabel });
+                return;
+            }
+            pendingApprovalRef.current = null;
+            closeApproval();
+            toast.error(error?.response?.data?.message || 'Internal Server Error!');
+        };
+
+        if (meta.documentType === 'SALES_ORDER') {
+            createSaleOrder(
+                {
+                    ...(meta.payload as SaleOrderCreateSchema),
+                    ...(needsBodyTokens ? { approvalTokens: approvedTokens } : {}),
+                } as any,
+                {
+                    onSuccess: async (data: any) => {
+                        pendingApprovalRef.current = null;
+                        closeApproval();
+                        if (data.success) {
+                            toast.success('Sale order created successfully');
+                            setPendingPrintData({
+                                accountSales: data.data,
+                                cartItems: data.data.salesOrderItems,
+                                accountNumber: data.data.CompanyDebtor.accountNumber,
+                            });
+                            setShowPrintPrompt(true);
+                            resetFormAndStatesAfterSubmission(form);
+                        } else {
+                            toast.error('Sale order creation failed');
+                        }
+                    },
+                    onError: (error: any) => commonApprovalError(error, 'Create Sale Order'),
+                },
+            );
+            return;
+        }
+
+        if (meta.documentType === 'QUOTATION') {
+            createQuotation(
+                {
+                    ...(meta.payload as QuotationCreateSchema),
+                    ...(needsBodyTokens ? { approvalTokens: approvedTokens } : {}),
+                } as any,
+                {
+                    onSuccess: async (data: any) => {
+                        pendingApprovalRef.current = null;
+                        closeApproval();
+                        if (data.success) {
+                            toast.success('Price Quotations created successfully');
+                            setPendingPrintData({
+                                accountSales: data.data,
+                                cartItems: data.data.priceQuotationItems,
+                                accountNumber: data.data.CompanyDebtor.accountNumber,
+                            });
+                            setShowPrintPrompt(true);
+                            resetFormAndStatesAfterSubmission(form);
+                        } else {
+                            toast.error('Price Quotations creation failed');
+                        }
+                    },
+                    onError: (error: any) => commonApprovalError(error, 'Create Quotation'),
+                },
+            );
+            return;
+        }
+
         createAccountSale(
             {
-                data: retryPayload,
+                data: retryPayload as AccountSaleCreateSchema,
                 ...(headerToken ? { headers: { 'X-Approval-Token': headerToken } } : {}),
+                ...(sourceSaleOrderId ? { salesOrderId: sourceSaleOrderId } : {}),
             },
             {
                 onSuccess: async (data: any) => {
@@ -4210,27 +4335,7 @@ const AccountSales = () => {
                         toast.error('Account Sales creation failed');
                     }
                 },
-                onError: (error: any) => {
-                    if (handleDispositionSaleError(error)) {
-                        pendingApprovalRef.current = null;
-                        closeApproval();
-                        return;
-                    }
-                    if (handlePromotionMismatchError(error)) {
-                        pendingApprovalRef.current = null;
-                        closeApproval();
-                        return;
-                    }
-                    const approvalInfo = isApprovalRequiredError(error);
-                    if (approvalInfo) {
-                        pendingApprovalRef.current = { ...meta, approvedTokens };
-                        setApproval({ ...approvalInfo, actionLabel: 'Create Account Sale' });
-                    } else {
-                        pendingApprovalRef.current = null;
-                        closeApproval();
-                        toast.error(error?.response?.data?.message || 'Internal Server Error!');
-                    }
-                },
+                onError: (error: any) => commonApprovalError(error, 'Create Account Sale'),
             },
         );
     };
@@ -4296,7 +4401,7 @@ const AccountSales = () => {
             }
         }
 
-        if (isCodDebtor) {
+        if (asType === 'INVOICE' && isCodDebtor) {
             if (!selectedDebtor) {
                 toast.error('Please select a debtor first.');
                 return;
@@ -4306,8 +4411,7 @@ const AccountSales = () => {
                 return;
             }
 
-            // COD payments are always collected at the POS; the amount-routing check for
-            // any outstanding balance happens after the invoice is created (see onSuccessHandler).
+            // COD payments are collected at POS for invoices only.
             setIsCodPaymentDialogOpen(true);
             return;
         }
@@ -4315,6 +4419,10 @@ const AccountSales = () => {
     };
 
     const handleConfirmCodPayment = () => {
+        if (asType !== 'INVOICE') {
+            setIsCodPaymentDialogOpen(false);
+            return;
+        }
         if (remainingAmount > 0) {
             toast.error(`Payment incomplete. Remaining amount: ${currencySymbol} ${remainingAmount.toFixed(2)}`);
             return;
@@ -4371,6 +4479,7 @@ const AccountSales = () => {
                             isEmptyCart={cartItems.length !== 0}
                             isInclusivePrice={isInclusivePrice}
                             appliedPromotionDiscount={appliedPromotionDiscount}
+                            lockDebtor={!!sourceSaleOrderId}
                             checkoutSubtotal={checkoutSubtotal}
                             checkoutPromotionDiscount={checkoutPromotionDiscount}
                             checkoutManualDiscount={checkoutManualDiscount}
@@ -4552,7 +4661,7 @@ const AccountSales = () => {
                     </Dialog>
                 )}
 
-                {isCodPaymentDialogOpen && (
+                {isCodPaymentDialogOpen && asType === 'INVOICE' && (
                     <Dialog
                         open={isCodPaymentDialogOpen}
                         onOpenChange={(open) => !open && setIsCodPaymentDialogOpen(false)}

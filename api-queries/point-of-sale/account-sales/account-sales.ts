@@ -418,15 +418,30 @@ export const useCreateAccountSale = (isOnline: boolean) => {
     const userId = authData?.user?.id;
 
     return useMutation({
-        mutationFn: async ({ data, headers }: { data: AccountSaleCreateSchema; headers?: Record<string, string> }) => {
+        mutationFn: async ({
+            data,
+            headers,
+            salesOrderId,
+        }: {
+            data: AccountSaleCreateSchema;
+            headers?: Record<string, string>;
+            salesOrderId?: string;
+        }) => {
+            const requestHeaders = {
+                ...(headers || {}),
+                ...(salesOrderId ? { salesOrderId } : {}),
+            };
             if (isOnline) {
-                return await createAccountSale(data, { headers });
+                return await createAccountSale(data, {
+                    ...(Object.keys(requestHeaders).length ? { headers: requestHeaders } : {}),
+                });
             } else {
                 const offlineData = {
                     companyId,
                     userId,
                     // Redemption is server-only; never queue a redemption value.
                     ...withoutLoyaltyRedemption(data),
+                    ...(salesOrderId ? { salesOrderId } : {}),
                     createdAt: new Date().toISOString(),
                 };
                 await addToDBArray(getMutateIDBKey(apiUrls.accountSales), offlineData);

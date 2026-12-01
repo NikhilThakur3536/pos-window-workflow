@@ -190,7 +190,7 @@ const TillForm = ({ open, editData, onClose, canAssignNow, onAssignNow }: TillFo
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-[560px]">
+            <DialogContent className="sm:max-w-[560px] max-h-[calc(100dvh-2rem)] overflow-y-auto">
                 <DialogHeader>
                     <DialogTitle>{isEditing ? 'Edit Till' : 'Register New Till'}</DialogTitle>
                 </DialogHeader>

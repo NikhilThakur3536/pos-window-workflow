@@ -41,6 +41,8 @@ export interface SaleOrderCartItemBase {
     id?: string;
     salesOrderItemId?: string;
     quantity: number;
+    invoicedQuantity?: number;
+    remainingQuantity?: number;
     selectedSerialNumber?: string;
     discount: number;
     manualDiscountAmount?: number;
@@ -59,6 +61,7 @@ export interface SaleOrderCartItemBase {
     };
     selectedPricing: CartItemPricingType;
     taxRateId?: string;
+    companyTaxRateId?: string;
     taxName?: string;
     taxPercent?: number;
     taxAmount?: number;
@@ -85,6 +88,7 @@ export interface SaleOrdersDetails extends SaleOrderCreateSchema {
     createdAt: string;
     updatedAt?: string;
     notSynced?: boolean;
+    fullyInvoiced?: boolean;
 }
 
 export interface GetSaleOrderResponse {
@@ -152,7 +156,7 @@ export async function getSaleOrderById(id: string): Promise<GetSaleOrderByIdResp
         await axiosInstance({
             url: apiUrls.saleOrders.get.url,
             method: apiUrls.saleOrders.get.method,
-            data: { id },
+            data: { orderId: id },
         })
     ).data;
 }

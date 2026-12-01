@@ -266,7 +266,7 @@ const ViewAccountSalesInvoice = () => {
                             </div>
                         </div>
 
-                        {showSplit ? (
+                        {showSplit && Math.abs(discount - promotionDiscount) > 0.01 ? (
                             <>
                                 {promotionDiscount > 0 ? (
                                     <div className="flex w-full items-center justify-between gap-2">
