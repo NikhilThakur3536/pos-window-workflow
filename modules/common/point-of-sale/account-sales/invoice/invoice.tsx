@@ -554,14 +554,26 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
         .filter(Boolean)
         .join(' | ');
 
+    const isSaleOrder = !!data?.salesOrderNumber || !!data?.salesOrderItems;
+    const isQuotation = !!data?.quotationNumber || !!data?.priceQuotationItems;
+    const inclusiveFlag = isSaleOrder ? data?.salesOrderInclusive : isQuotation ? data?.quotationInclusive : data?.invoiceInclusive;
+    const isInclusive = inclusiveFlag === true || inclusiveFlag === 'Yes';
+    const invoiceTypeLabel = isSaleOrder ? 'Sale Order' : isQuotation ? 'Quotation' : 'Tax Invoice';
+    const vatTypeLabel = isInclusive ? 'VAT Inclusive' : 'VAT Exclusive';
+
     // The backend sends authoritative totals in `invoiceTotals` for create/get/all
     // (including the MT APIs). Display them exactly as returned; never derive them
     // from goodsTotal or the evaluation snapshot.
     const invoiceTotals = data?.invoiceTotals ?? {};
-    const discountAmount = toNumber(invoiceTotals.discountReceived);
-    const totalTax = toNumber(invoiceTotals.vatAmount);
-    const subtotalExclusive = toNumber(invoiceTotals.subtotalExclusive);
-    const grandTotal = toNumber(invoiceTotals.total);
+    const discountAmount = toNumber(invoiceTotals.discountReceived ?? data?.discountAmount);
+    const promotionDiscountAmount = toNumber(data?.promotionDiscountAmount);
+    const promotionName = data?.promotionName || 'Promotion Discount';
+    const totalTax = toNumber(invoiceTotals.vatAmount ?? data?.taxAmount ?? data?.totalTaxAmount);
+    const taxableAmount = toNumber(data?.taxableAmount);
+    const subtotalExclusive = toNumber(
+        invoiceTotals.subtotalExclusive ?? data?.subTotal ?? (isInclusive ? data?.goodsTotal : toNumber(data?.goodsTotal) + totalTax),
+    );
+    const grandTotal = toNumber(invoiceTotals.total ?? data?.payableAmount ?? data?.totalAmount ?? data?.totalAmountWithTax);
 
     // The backend nets loyalty into invoiceTotals.total. Show the loyalty amount as its own
     // row for readability, but never subtract it from the net payable a second time.
@@ -793,7 +805,10 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
 
       <main className="page">
         <section className="header">
-          <h1>Tax Invoice</h1>
+          <h1>{invoiceTypeLabel}</h1>
+          <div>
+            <strong>{vatTypeLabel}</strong>
+          </div>
           <div>
             <strong>Vat Registration No:&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;{billingCompany?.taxNumber ?? ''}</strong>
           </div>
@@ -830,16 +845,18 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
               <span className="value">{accountNumber}</span>
             </div>
             <div className="details-row">
-              <span className="label">Invoice Date</span>
-              <span className="value">{formatDate(data?.invoiceDate)}</span>
+              <span className="label">{isSaleOrder ? 'Sale Order Date' : isQuotation ? 'Quotation Date' : 'Invoice Date'}</span>
+              <span className="value">{formatDate(data?.invoiceDate ?? data?.salesOrderDate ?? data?.quotationDate)}</span>
             </div>
+            {!isSaleOrder && !isQuotation ? (
+              <div className="details-row">
+                <span className="label">Till No:</span>
+                <span className="value">{data?.tillNumber ?? ''}</span>
+              </div>
+            ) : null}
             <div className="details-row">
-              <span className="label">Till No:</span>
-              <span className="value">{data?.tillNumber ?? ''}</span>
-            </div>
-            <div className="details-row">
-              <span className="label">Invoice Number</span>
-              <span className="value">{data?.invoiceNumber ?? ''}</span>
+              <span className="label">{isSaleOrder ? 'Sale Order Number' : isQuotation ? 'Quotation Number' : 'Invoice Number'}</span>
+              <span className="value">{data?.invoiceNumber ?? data?.salesOrderNumber ?? data?.quotationNumber ?? ''}</span>
             </div>
             {representativeDisplay ? (
               <div className="details-row">
@@ -942,9 +959,15 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
 
           <div className="totals">
             <div className="total-row">
-              <span>Discount Received !</span>
+              <span>{isSaleOrder || isQuotation ? 'Discount' : 'Discount Received !'}</span>
               <strong>{formatMoney(discountAmount)}</strong>
             </div>
+            {promotionDiscountAmount > 0 ? (
+              <div className="total-row">
+                <span>{promotionName}</span>
+                <strong>-{formatMoney(promotionDiscountAmount)}</strong>
+              </div>
+            ) : null}
             {showLoyaltyDiscount ? (
               <>
                 <div className="total-row">
@@ -958,44 +981,52 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
               </>
             ) : null}
             <div className="total-row">
-              <span>Subtotal (Exclusive)</span>
+              <span>Sub Total</span>
               <strong>{formatMoney(subtotalExclusive)}</strong>
             </div>
             <div className="total-row">
-              <span>Vat</span>
+              <span>VAT</span>
               <strong>{formatMoney(totalTax)}</strong>
             </div>
+            <div className="total-row">
+              <span>Excl. VAT</span>
+              <strong>{formatMoney(taxableAmount)}</strong>
+            </div>
             <div className="total-row boxed-total">
-              <span>Total</span>
+              <span>{isSaleOrder || isQuotation ? 'Total / Amount to Pay' : 'Total'}</span>
               <strong>{formatMoney(grandTotal)}</strong>
             </div>
-            <div className="total-row boxed-total">
-              <span>Amount Payable</span>
-              <strong>{formatMoney(amountPayable)}</strong>
-            </div>
-            {tenderTypeDisplay ? (
-              <div className="total-row">
-                <span>Tender Type:</span>
-                <strong>{tenderTypeDisplay}</strong>
-              </div>
+            {!isSaleOrder && !isQuotation ? (
+              <>
+                <div className="total-row boxed-total">
+                  <span>Amount Payable</span>
+                  <strong>{formatMoney(amountPayable)}</strong>
+                </div>
+                {tenderTypeDisplay ? (
+                  <div className="total-row">
+                    <span>Tender Type:</span>
+                    <strong>{tenderTypeDisplay}</strong>
+                  </div>
+                ) : null}
+                {payments.map((p: any, idx: number) => (
+                  <div className="payment-row" key={p?.id ?? idx}>
+                    <span>
+                      {p?.tenderType ?? ''}
+                      {p?.referenceNumber ? ` (${p.referenceNumber})` : ''}
+                    </span>
+                    <strong>{formatMoney(p?.amount)}</strong>
+                  </div>
+                ))}
+                <div className="total-row">
+                  <span>Cash Received:</span>
+                  <strong>{formatOptionalMoney(amountTendered)}</strong>
+                </div>
+                <div className="total-row">
+                  <span>Change</span>
+                  <strong>{formatOptionalMoney(changeDue)}</strong>
+                </div>
+              </>
             ) : null}
-            {payments.map((p: any, idx: number) => (
-              <div className="payment-row" key={p?.id ?? idx}>
-                <span>
-                  {p?.tenderType ?? ''}
-                  {p?.referenceNumber ? ` (${p.referenceNumber})` : ''}
-                </span>
-                <strong>{formatMoney(p?.amount)}</strong>
-              </div>
-            ))}
-            <div className="total-row">
-              <span>Cash Received:</span>
-              <strong>{formatOptionalMoney(amountTendered)}</strong>
-            </div>
-            <div className="total-row">
-              <span>Change</span>
-              <strong>{formatOptionalMoney(changeDue)}</strong>
-            </div>
           </div>
 
           <div className="branch-lines">

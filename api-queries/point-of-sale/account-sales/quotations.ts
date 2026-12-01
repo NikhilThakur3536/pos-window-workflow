@@ -78,6 +78,10 @@ export interface QuotationsDetails extends QuotationCreateSchema {
     createdAt: string;
     updatedAt?: string;
     notSynced?: boolean;
+    subTotal?: number;
+    payableAmount?: number;
+    totalAmount?: number;
+    taxableAmount?: number;
 }
 
 export interface GetQuotationResponse {

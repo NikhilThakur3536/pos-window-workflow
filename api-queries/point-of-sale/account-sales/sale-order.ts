@@ -89,6 +89,10 @@ export interface SaleOrdersDetails extends SaleOrderCreateSchema {
     updatedAt?: string;
     notSynced?: boolean;
     fullyInvoiced?: boolean;
+    subTotal?: number;
+    payableAmount?: number;
+    totalAmount?: number;
+    taxableAmount?: number;
 }
 
 export interface GetSaleOrderResponse {

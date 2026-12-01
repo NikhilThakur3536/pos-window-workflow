@@ -197,12 +197,13 @@ const ViewAccountSalesSaleOrder = () => {
             header: 'Sale Amount',
             cell: ({ row }) => {
                 const discount = Number(row.original?.discountAmount || 0);
-                const goodsTotal = Number(row.original?.goodsTotal || 0);
-                const taxAmount = Number(row.original?.taxAmount || 0);
                 const promotionalDiscount = Number(row.original?.promotionDiscountAmount || 0);
-                const isInclusive = row.original?.salesOrderInclusive !== 'No';
-                const subTotal = isInclusive ? goodsTotal : goodsTotal + taxAmount;
-                const total = subTotal - discount - promotionalDiscount;
+                const taxAmount = Number(row.original?.taxAmount || 0);
+                const taxableAmount = Number(row.original?.taxableAmount || 0);
+                const goodsTotal = Number(row.original?.goodsTotal || 0);
+                const subTotal = Number(row.original?.subTotal ?? (row.original?.salesOrderInclusive !== 'No' ? goodsTotal : goodsTotal + taxAmount));
+                const payable = Number(row.original?.payableAmount ?? row.original?.totalAmount ?? (subTotal - discount - promotionalDiscount));
+                const vatLabel = String(row.original?.salesOrderInclusive) !== 'No' ? 'VAT Inclusive' : 'VAT Exclusive';
 
                 return (
                     <div className="space-y-1">
@@ -227,12 +228,28 @@ const ViewAccountSalesSaleOrder = () => {
                                 </div>
                             </div>
                         ) : null}
+                        <div className="flex w-full items-center justify-between gap-2">
+                            <div>VAT:</div>
+                            <div>
+                                {currencySymbol} {taxAmount.toFixed(2)}
+                            </div>
+                        </div>
+                        <div className="flex w-full items-center justify-between gap-2">
+                            <div>Excl. VAT:</div>
+                            <div>
+                                {currencySymbol} {taxableAmount.toFixed(2)}
+                            </div>
+                        </div>
+                        <div className="flex w-full items-center justify-between gap-2">
+                            <div>Invoice type:</div>
+                            <div>{vatLabel}</div>
+                        </div>
 
                         <Separator />
                         <div className="flex w-full items-center justify-between text-[13px] font-bold">
                             <div>Total:</div>{' '}
                             <div>
-                                {currencySymbol} {total.toFixed(2)}
+                                {currencySymbol} {payable.toFixed(2)}
                             </div>
                         </div>
                     </div>
