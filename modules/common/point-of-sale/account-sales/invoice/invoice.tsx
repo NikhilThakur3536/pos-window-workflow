@@ -569,11 +569,17 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
     const promotionDiscountAmount = toNumber(data?.promotionDiscountAmount);
     const promotionName = data?.promotionName || 'Promotion Discount';
     const totalTax = toNumber(invoiceTotals.vatAmount ?? data?.taxAmount ?? data?.totalTaxAmount);
-    const taxableAmount = toNumber(data?.taxableAmount);
-    const subtotalExclusive = toNumber(
-        invoiceTotals.subtotalExclusive ?? data?.subTotal ?? (isInclusive ? data?.goodsTotal : toNumber(data?.goodsTotal) + totalTax),
-    );
-    const grandTotal = toNumber(invoiceTotals.total ?? data?.payableAmount ?? data?.totalAmount ?? data?.totalAmountWithTax);
+    const taxableAmount = toNumber(data?.taxableAmount ?? data?.tax?.taxableAmount);
+    const subtotalExclusiveRaw = invoiceTotals.subtotalExclusive ?? data?.subTotal;
+    const subtotalExclusive =
+        subtotalExclusiveRaw != null && subtotalExclusiveRaw !== ''
+            ? toNumber(subtotalExclusiveRaw)
+            : toNumber(isInclusive ? data?.goodsTotal : toNumber(data?.goodsTotal) + totalTax);
+    const grandTotalRaw = invoiceTotals.total ?? data?.payableAmount ?? data?.totalAmount ?? data?.totalAmountWithTax;
+    const grandTotal =
+        grandTotalRaw != null && grandTotalRaw !== ''
+            ? toNumber(grandTotalRaw)
+            : Math.max(0, subtotalExclusive - discountAmount - promotionDiscountAmount);
 
     // The backend nets loyalty into invoiceTotals.total. Show the loyalty amount as its own
     // row for readability, but never subtract it from the net payable a second time.

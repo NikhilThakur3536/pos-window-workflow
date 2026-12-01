@@ -2276,7 +2276,8 @@ const AccountSales = () => {
         if (order.deliveryNoteNumber) setValue('deliveryNoteNumber', order.deliveryNoteNumber);
         if (order.representativeId) setValue('representativeId', order.representativeId);
         if (order.SalesRepresentative) setSelectedRep(order.SalesRepresentative);
-        setValue('invoiceInclusive', order.salesOrderInclusive || 'Yes');
+        const inclusive = String(order.salesOrderInclusive) === 'No' ? 'No' : 'Yes';
+        setValue('invoiceInclusive', inclusive, { shouldValidate: true, shouldDirty: true });
 
         const prefilledItems = (order.salesOrderItems ?? []).flatMap((soItem) => {
             const remainingQuantity = Number(soItem.remainingQuantity ?? soItem.quantity ?? 0);
