@@ -388,7 +388,7 @@ export function GetTerminalId({ isOpen, onClose, allowChange = false, initialMod
 
     return (
         <Dialog open={isOpen} onOpenChange={closeSetup}>
-            <DialogContent className="sm:max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto">
+            <DialogContent className="sm:max-w-lg max-h-[min(70dvh,640px)] overflow-y-auto overscroll-contain">
                 <DialogHeader>
                     <DialogTitle>{mode === 'recovery' ? 'Recover EXE Terminal' : 'EXE Terminal Setup'}</DialogTitle>
                 </DialogHeader>
