@@ -293,7 +293,13 @@ const PromotionDynamicFields = ({
                       <NumberField
                           control={control}
                           name="quantityToBuy"
-                          label={type.code === 'BIAGDPB' ? 'Full-price quantity' : 'Quantity to buy'}
+                          label={
+                              type.code === 'BIAGDPB'
+                                  ? 'Full-price quantity'
+                                  : type.code === 'BIAGIB'
+                                    ? 'Quantity to buy (Item A)'
+                                    : 'Quantity to buy'
+                          }
                       />
                   )}
             {type.requiresFreeQuantity && <NumberField control={control} name="freeQuantity" label="Free quantity" />}
@@ -306,8 +312,14 @@ const PromotionDynamicFields = ({
             )}
             {type.code === 'BIAGDPB' && (
                 <div className="col-span-3 text-[11px] text-gray-600">
-                    Full-price quantity counts only the items paid in full. For buy 2, get 50% off the
-                    cheaper item, enter 1 and 50: one full-price item plus one item at 50%.
+                    Full-price quantity counts only the items paid in full. For buy 2, get 50% off the cheaper item,
+                    enter 1 and 50: one full-price item plus one item at 50%.
+                </div>
+            )}
+            {type.code === 'BIAGIB' && (
+                <div className="col-span-3 text-[11px] text-gray-600">
+                    Buy {Number(watch('quantityToBuy')) || 0} of the Promotion Items (Item A) and get the Reward Items
+                    (Item B) free.
                 </div>
             )}
             {type.requiresDiscountValue && (

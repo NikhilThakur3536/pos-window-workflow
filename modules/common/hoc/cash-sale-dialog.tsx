@@ -475,6 +475,7 @@ import {
     FilterProps,
     CashSalesDetails,
     CashSaleInvoiceType,
+    getCashSaleTotalQuantity,
 } from '@/api-queries/point-of-sale/cash-sales';
 
 interface CashSaleDialogProps {
@@ -579,12 +580,7 @@ export function CashSaleDialog({ isOpen, onClose, onSelectCashSale }: CashSaleDi
             key: 'totalQuantity',
             label: 'Total Products',
             className: 'flex-1',
-            render: (row: CashSalesDetails) => {
-                const totalQuantity =
-                    row.PosCashSaleOrderItems.reduce((acc, item) => acc + (item.quantity || 0), 0) || 0;
-
-                return <div>{totalQuantity}</div>;
-            },
+            render: (row: CashSalesDetails) => <div>{getCashSaleTotalQuantity(row)}</div>,
         },
         {
             key: 'status',

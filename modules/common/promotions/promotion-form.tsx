@@ -48,7 +48,7 @@ interface PromotionFormProps {
 //     BMF / BIAGDPT / BIAGDVT use the row's required quantity, the rest mirror the
 //     header quantityToBuy;
 //   - progressiveLevel is NONE and no progressiveScale is sent.
-const EXACT_PAYLOAD_TYPE_CODES = ['SP', 'B1G1', 'BIAGDPT', 'BIAGDVT', 'BMF', 'BXGCF', 'BIAGDPB'];
+const EXACT_PAYLOAD_TYPE_CODES = ['SP', 'B1G1', 'BIAGIB', 'BIAGDPT', 'BIAGDVT', 'BMF', 'BXGCF', 'BIAGDPB'];
 
 const toNumber = (value: unknown) => (typeof value === 'number' && !Number.isNaN(value) ? value : Number(value) || 0);
 
@@ -99,6 +99,12 @@ const buildExactPromotionPayload = (
         payload.offerType = 'BUY_X_GET_Y_FREE' satisfies OfferType;
         payload.rewardSelectionRule = 'CHEAPEST' satisfies RewardSelectionRule;
         payload.freeQuantity = freeQuantity;
+    } else if (promotionCode === 'BIAGIB') {
+        // BIAGIB: Buy Item A Get Item B. Buying quantityToBuy of the qualifying items
+        // (Item A) hands over the reward items (Item B) free. The type has no header free
+        // quantity, so each reward row carries its own quantity (see rewardItems below).
+        payload.quantityToBuy = quantityToBuy;
+        payload.offerType = 'BUY_X_GET_Y_FREE' satisfies OfferType;
     } else if (promotionCode === 'BIAGDPT') {
         // BIAGDPT: Buy Item A Get Discount % On Total.
         payload.quantityToBuy = quantityToBuy;
@@ -300,6 +306,8 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
     const selectedPromotionCode = selectedPromotion?.code;
     // BIAGDPB's second grid holds items sold at a percentage discount, not free gifts.
     const isDiscountedItems = selectedPromotionCode === 'BIAGDPB';
+    // BIAGIB (Buy Item A Get Item B) uses the reward grid for Item B, handed over free.
+    const isItemBReward = selectedPromotionCode === 'BIAGIB';
     const qualifyingItemsRule = watch('qualifyingItemsRule');
     const watchedQualifyingItems = watch('qualifyingItems');
     const qualifyingItemsCount = (watchedQualifyingItems || []).length;
@@ -388,6 +396,42 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
             }
 
             form.clearErrors(['quantityToBuy', 'discountPercent']);
+        }
+
+        // BIAGIB (Buy Item A Get Item B) needs a whole quantity of Item A, at least one
+        // Item A in the qualifying grid and at least one Item B in the reward grid.
+        if (selectedPromotion?.code === 'BIAGIB') {
+            const quantityToBuy = Number(values.quantityToBuy);
+            if (!Number.isInteger(quantityToBuy) || quantityToBuy < 1) {
+                form.setError('quantityToBuy', {
+                    type: 'manual',
+                    message: 'Enter a whole number greater than 0',
+                });
+                toast.error('Quantity to buy must be a whole number greater than 0');
+                return;
+            }
+
+            if (!(values.qualifyingItems || []).length) {
+                toast.error('Add at least one item to buy (Item A)');
+                return;
+            }
+
+            const rewardItems = values.rewardItems || [];
+            if (!rewardItems.length) {
+                toast.error('Add at least one reward item (Item B)');
+                return;
+            }
+
+            const invalidRewardItem = rewardItems.some((item) => {
+                const quantity = Number(item.quantity);
+                return !Number.isInteger(quantity) || quantity < 1;
+            });
+            if (invalidRewardItem) {
+                toast.error('Reward item quantities must be whole numbers greater than 0');
+                return;
+            }
+
+            form.clearErrors('quantityToBuy');
         }
 
         // Offer-type promotions (SP / B1G1 / BIAGDPT / BIAGDVT / BMF) need the exact
@@ -529,10 +573,14 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                                                                         onCheckedChange={(val) => {
                                                                             const active = !!val;
                                                                             field.onChange(active);
-                                                                            setValue('status', active ? 'ACTIVE' : 'INACTIVE', {
-                                                                                shouldDirty: true,
-                                                                                shouldValidate: false,
-                                                                            });
+                                                                            setValue(
+                                                                                'status',
+                                                                                active ? 'ACTIVE' : 'INACTIVE',
+                                                                                {
+                                                                                    shouldDirty: true,
+                                                                                    shouldValidate: false,
+                                                                                },
+                                                                            );
                                                                         }}
                                                                     />
                                                                 )}
@@ -889,21 +937,30 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                                         )}
 
                                         {/* "Reward Items (Free)" is only for Buy 1 Get 1 (B1G1). BIAGDPB reuses
-                                            this grid as "Discounted Items". */}
-                                        {(selectedPromotion?.code === 'B1G1' || isDiscountedItems) && (
+                                            this grid as "Discounted Items" and BIAGIB as "Reward Items (Item B)". */}
+                                        {(selectedPromotion?.code === 'B1G1' || isDiscountedItems || isItemBReward) && (
                                             <div className="shrink-0 overflow-hidden rounded-md border border-gray-200">
                                                 <div className="border-b border-gray-200">
                                                     <div className="flex w-full items-center justify-between bg-white p-1">
                                                         <div className="flex items-center gap-2">
                                                             <ShoppingCart className="h-4 w-4 text-green-600" />
                                                             <h2 className="text-sm font-semibold text-gray-900">
-                                                                {isDiscountedItems ? 'Discounted Items' : 'Reward Items (Free)'}
+                                                                {isDiscountedItems
+                                                                    ? 'Discounted Items'
+                                                                    : isItemBReward
+                                                                      ? 'Reward Items (Item B)'
+                                                                      : 'Reward Items (Free)'}
                                                             </h2>
                                                         </div>
                                                         {isDiscountedItems ? (
                                                             <span className="px-2 py-2 text-xs text-gray-500">
                                                                 Items sold at the discount percentage. The cheapest
                                                                 eligible item in the basket is discounted.
+                                                            </span>
+                                                        ) : isItemBReward ? (
+                                                            <span className="px-2 py-2 text-xs text-gray-500">
+                                                                Item B, handed over free when the Item A quantity is
+                                                                bought. Set how many of each are given.
                                                             </span>
                                                         ) : (
                                                             <span className="px-2 py-2 text-xs text-gray-500">
