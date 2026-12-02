@@ -1740,6 +1740,27 @@ type AccountSaleDisplayItem = AccountSaleCartItem & {
     isFreeRewardRow?: boolean;
 };
 
+// Tax shown in the Tax Amount column for one line: the selected pricing type's per-unit
+// taxAmount times the line quantity. The line's selectedPricing usually comes from the
+// defaultPrice API, which has no taxAmount, so it is read from the matching entry in the
+// product's own pricingTypes (stock list API, pricing=true): exact pricing id first, then
+// pricing type id. Falls back to the tax echoed by /promotions/evaluate.
+const getDisplayLineTax = (item: AccountSaleDisplayItem): number | undefined => {
+    const selected = item.selectedPricing;
+    const productPricings = item.pricingTypes || [];
+    const matchingPricing =
+        (selected?.id ? productPricings.find((pricing) => pricing.id === selected.id) : undefined) ??
+        (selected?.companyStockPricingTypeId
+            ? productPricings.find(
+                  (pricing) => pricing.companyStockPricingTypeId === selected.companyStockPricingTypeId,
+              )
+            : undefined);
+    const unitTax = selected?.taxAmount ?? matchingPricing?.taxAmount;
+    return typeof unitTax === 'number' && !item.isFreeRewardRow
+        ? unitTax * (item.quantity || 0)
+        : item.evaluatedTaxAmount;
+};
+
 const AccountSales = () => {
     const router = useRouter();
     const [asType, setASType] = useState<AccountSalesType>('INVOICE');
@@ -3212,6 +3233,15 @@ const AccountSales = () => {
         setPaymentSplits([]);
     }, [companyDebtorId]);
 
+    // Bottom-row Tax Amount: sum of the line values shown in the column. Uses the evaluate
+    // total only when no line has a tax value at all.
+    const tableTaxTotal = useMemo(() => {
+        const lineTaxes = [...cartItemsForDisplay, ...freeRewardDisplayItems]
+            .map((item) => getDisplayLineTax(item as AccountSaleDisplayItem))
+            .filter((value): value is number => typeof value === 'number');
+        return lineTaxes.length ? lineTaxes.reduce((sum, value) => sum + value, 0) : undefined;
+    }, [cartItemsForDisplay, freeRewardDisplayItems]);
+
     const cartColumns = useMemo(() => {
         const selectedPromotion = appliedPromotion?.promotion;
         const selectedPromotionType = appliedPromotion?.promotion?.CompanyStockPromotionType?.code;
@@ -3541,21 +3571,25 @@ const AccountSales = () => {
                 },
             },
             {
-                key: 'vatAmount',
-                label: 'VAT Amount',
+                key: 'taxAmount',
+                label: 'Tax Amount',
                 className: 'w-[80px] text-right',
-                render: (item: AccountSaleDisplayItem) =>
-                    item.isNewRow ? (
-                        <div className="h-6 w-full justify-end text-sm font-semibold">
-                            {currencySymbol} {taxAmount.toFixed(2)}
-                        </div>
-                    ) : item.evaluatedTaxAmount !== undefined ? (
+                render: (item: AccountSaleDisplayItem) => {
+                    if (item.isNewRow)
+                        return (
+                            <div className="h-6 w-full justify-end text-sm font-semibold">
+                                {currencySymbol} {(tableTaxTotal ?? taxAmount).toFixed(2)}
+                            </div>
+                        );
+                    const lineTax = getDisplayLineTax(item);
+                    return lineTax !== undefined ? (
                         <div className="text-muted-foreground w-full text-right text-xs">
-                            {currencySymbol} {item.evaluatedTaxAmount.toFixed(2)}
+                            {currencySymbol} {lineTax.toFixed(2)}
                         </div>
                     ) : (
                         <div className="text-muted-foreground w-full text-right text-xs">—</div>
-                    ),
+                    );
+                },
             },
             {
                 key: 'lineTotal',
@@ -3631,6 +3665,7 @@ const AccountSales = () => {
         watch,
         discountAmount,
         taxAmount,
+        tableTaxTotal,
         appliedPromotion,
         appliedPromotionDiscount,
         displayPayableTotal,

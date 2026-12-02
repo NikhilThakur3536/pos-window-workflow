@@ -290,7 +290,6 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
     // line in "Promotion Items" even if the type's requirement flags omit them.
     const promotionItems = editData?.CompanyStockPromotionItems || [];
     const hasQualifyingItems = promotionItems.some((item) => item?.itemType !== 'REWARD');
-    const hasRewardItems = promotionItems.some((item) => item?.itemType === 'REWARD');
 
     // BMF header "Quantity to buy" / "Total to pay" are derived from the qualifying item
     // grid (sum of quantities, sum of quantity x promotionalPrice) and computed
@@ -889,10 +888,9 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                                             </div>
                                         )}
 
-                                        {(selectedPromotion?.requiresRewardItems ||
-                                            selectedPromotion?.code === 'B1G1' ||
-                                            isDiscountedItems ||
-                                            (isEditing && hasRewardItems)) && (
+                                        {/* "Reward Items (Free)" is only for Buy 1 Get 1 (B1G1). BIAGDPB reuses
+                                            this grid as "Discounted Items". */}
+                                        {(selectedPromotion?.code === 'B1G1' || isDiscountedItems) && (
                                             <div className="shrink-0 overflow-hidden rounded-md border border-gray-200">
                                                 <div className="border-b border-gray-200">
                                                     <div className="flex w-full items-center justify-between bg-white p-1">

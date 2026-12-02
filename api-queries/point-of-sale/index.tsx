@@ -22,6 +22,9 @@ export interface CartItemPricingType {
     isDefault?: boolean;
     priceInclusive: number;
     priceExclusive: number;
+    /** Tax included in priceInclusive for one unit (stock list API with pricing=true). */
+    taxAmount?: number;
+    taxRatePercent?: number;
     type: {
         id?: string;
         name: string;

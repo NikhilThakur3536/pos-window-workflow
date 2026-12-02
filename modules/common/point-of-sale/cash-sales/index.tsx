@@ -190,6 +190,37 @@ export interface PaymentSuccessType {
 const getCartLineStock = (item: CashSaleCartItem) =>
     item.stockDispositionId ? (item.dispositionRemainingQuantity ?? 0) : (item.availableStock ?? item.stockOnHand ?? 0);
 
+// Display-only fields read from /promotions/evaluate lines and applications. Read through a
+// local shape so the cart does not depend on how much of the engine payload is typed.
+type EvaluatedPromotionAllocation = {
+    lineKey?: string;
+    promotionName?: string | null;
+    promotionTypeCode?: string | null;
+    qualifiedByLineKeys?: string[];
+};
+type EvaluatedLineDisplay = {
+    lineKey?: string;
+    isFree?: boolean;
+    quantity?: number;
+    companyStockDetailId?: string;
+    promotionName?: string | null;
+    promotionTypeCode?: string | null;
+    allocations?: EvaluatedPromotionAllocation[];
+};
+type EvaluatedApplicationDisplay = {
+    ruleType?: string;
+    promotionId?: string | null;
+    promotionName?: string | null;
+    promotionTypeCode?: string | null;
+    totalDiscount?: number | null;
+    allocations?: EvaluatedPromotionAllocation[];
+};
+
+// A free reward line the evaluate response priced (e.g. `line-free-1`). It is not a cart
+// item the cashier can edit: it is shown read-only so the cart matches checkoutTotals.
+type CartDisplayRow = CashSaleCartItem & { isEvaluatedFreeLine?: boolean };
+const isEvaluatedFreeRow = (item: CashSaleCartItem) => !!(item as CartDisplayRow).isEvaluatedFreeLine;
+
 // Different package barcodes for one product stay on separate cart lines, so every
 // line keeps one complete scan breakdown. Repeated scans of the same barcode merge.
 const buildScanLineKey = (productId: string, packageScan?: PackageScan) =>
@@ -851,26 +882,49 @@ export default function POSScreen() {
         // Engine's discounted unit price, shown in green with the list price struck through.
         promotionalPrice?: number;
         freeQuantity: number;
+        // Name of the free item (when it differs from the qualifying row) and the offer that
+        // granted it. Set on the evaluated free rows and shown in the Free column.
+        freeDescription: string;
+        freePromotionName: string;
         manualDiscount: number;
         discountPercentage: number;
         // Payable line total after promotions and the cashier's manual discount.
         lineTotal: number;
+        // Applied promotion(s) this paid line qualified, e.g. the "buy 1" line of a B1G1.
+        qualifiesForPromotion?: string;
     };
-    const cartLineViews = useMemo(() => {
+    const { cartLineViews, cartDisplayRows } = useMemo(() => {
         // Never map a stale evaluation onto a changed cart row: a quantity bump keeps the same
         // lineKey, so the old line's total would otherwise be shown against the new quantity.
         const lines = new Map((freshCartEvaluation?.lines ?? []).map((line) => [line.lineKey, line]));
-        // Free quantities are returned as reward items on the evaluated offers. Show them back
-        // on the qualifying product row, like the old cart UI did.
-        const freeQuantityByProduct = new Map<string, number>();
-        for (const offer of freshCartEvaluation?.freeItemOffers ?? []) {
-            for (const reward of offer.rewardItems ?? []) {
-                if (!reward.companyStockDetailId || !reward.freeQuantity) continue;
-                const id = reward.companyStockDetailId;
-                freeQuantityByProduct.set(id, (freeQuantityByProduct.get(id) ?? 0) + reward.freeQuantity);
+        const cartLineKeys = new Set(cartItems.map((item, index) => getCartEvaluateLineKey(item, index)));
+        const lineName = (line: unknown) => {
+            const display = line as EvaluatedLineDisplay;
+            return display.promotionName || display.allocations?.find((a) => a.promotionName)?.promotionName || '';
+        };
+        // Free lines the engine actually applied (isFree, not a cart row). `freeItemOffers`
+        // only lists how many MORE free units could still be added, so it is not the
+        // applied free quantity and must not be shown as one.
+        const evaluatedFreeLines = (freshCartEvaluation?.lines ?? []).filter((line) => {
+            const display = line as unknown as EvaluatedLineDisplay;
+            return display.isFree && !!line.lineKey && !cartLineKeys.has(line.lineKey);
+        });
+        // Paid lines that triggered an applied promotion (qualifiedByLineKeys), so the cashier
+        // can see which product earned the free item / discount.
+        const qualifyingNamesByLineKey = new Map<string, Set<string>>();
+        for (const application of (freshCartEvaluation?.applications ??
+            []) as unknown as EvaluatedApplicationDisplay[]) {
+            for (const allocation of application.allocations ?? []) {
+                const name = allocation.promotionName || application.promotionName;
+                if (!name) continue;
+                for (const key of allocation.qualifiedByLineKeys ?? []) {
+                    const names = qualifyingNamesByLineKey.get(key) ?? new Set<string>();
+                    names.add(name);
+                    qualifyingNamesByLineKey.set(key, names);
+                }
             }
         }
-        return new Map<CashSaleCartItem, CartLineView>(
+        const views = new Map<CashSaleCartItem, CartLineView>(
             cartItems.map((item, index) => {
                 const line = lines.get(getCartEvaluateLineKey(item, index));
                 if (item.stockDispositionId || !line) {
@@ -882,6 +936,8 @@ export default function POSScreen() {
                             promotionDiscount: 0,
                             promotionName: '',
                             freeQuantity: 0,
+                            freeDescription: '',
+                            freePromotionName: '',
                             manualDiscount: getManualDiscountAmount(item, (item.unitPrice || 0) * item.quantity),
                             discountPercentage: item.discountPercentage ?? 0,
                             lineTotal: item.lineTotal || 0,
@@ -896,20 +952,113 @@ export default function POSScreen() {
                         unitPrice,
                         lineSubtotal: getLineSubtotal(line),
                         promotionDiscount,
-                        promotionName: line.promotionName || '',
+                        promotionName: lineName(line),
                         promotionalPrice:
                             promotionDiscount > 0 && typeof line.finalUnitPrice === 'number'
                                 ? line.finalUnitPrice
                                 : undefined,
-                        freeQuantity: freeQuantityByProduct.get(item.id) ?? 0,
+                        // Applied free units are shown on their own free row below.
+                        freeQuantity: 0,
+                        freeDescription: '',
+                        freePromotionName: '',
                         manualDiscount: getLineManualDiscount(line),
                         discountPercentage: line.discountPercentage ?? item.discountPercentage ?? 0,
                         lineTotal: getLineTotalAfterDiscounts(line),
+                        qualifiesForPromotion:
+                            promotionDiscount > 0
+                                ? undefined
+                                : [...(qualifyingNamesByLineKey.get(getCartEvaluateLineKey(item, index)) ?? [])].join(
+                                      ', ',
+                                  ) || undefined,
                     },
                 ];
             }),
         );
+
+        // Item code / description for a free line whose product is not otherwise in the cart.
+        const rewardInfoByProduct = new Map<string, { itemCode?: string; description?: string }>();
+        for (const offer of freshCartEvaluation?.freeItemOffers ?? []) {
+            for (const reward of offer.rewardItems ?? []) {
+                if (reward.companyStockDetailId && !rewardInfoByProduct.has(reward.companyStockDetailId)) {
+                    rewardInfoByProduct.set(reward.companyStockDetailId, {
+                        itemCode: (reward as { itemCode?: string }).itemCode,
+                        description: (reward as { description?: string }).description,
+                    });
+                }
+            }
+        }
+        const freeRows: CartDisplayRow[] = evaluatedFreeLines.map((line) => {
+            const display = line as unknown as EvaluatedLineDisplay;
+            const productId = display.companyStockDetailId ?? '';
+            const base = cartItems.find((item) => item.id === productId);
+            const info = rewardInfoByProduct.get(productId);
+            // Applied free units: the engine's rewarded quantity for this line, not the echoed
+            // request quantity (which can be the offer's "could still add" count or a pack size).
+            const allocation =
+                line.allocations?.find((candidate) => candidate.lineKey === line.lineKey) ?? line.allocations?.[0];
+            const quantity =
+                [allocation?.rewardedQuantity, line.freeQuantity, display.quantity]
+                    .map((value) => Number(value ?? 0))
+                    .find((value) => value > 0) ?? 0;
+            // List price of the free unit (evaluate's `unitPrice`), shown struck through next to 0.00.
+            const rawUnitPrice = (line as unknown as { unitPrice?: number }).unitPrice;
+            const unitPrice = typeof rawUnitPrice === 'number' ? rawUnitPrice : getLineUnitPrice(line);
+            const allocationDiscount = Number(allocation?.discountAmount ?? 0);
+            const freeDiscount = allocationDiscount > 0 ? allocationDiscount : getLinePromotionDiscount(line);
+            const row = {
+                ...(base ?? {}),
+                id: productId,
+                itemCode: base?.itemCode ?? info?.itemCode,
+                description: base?.description ?? info?.description ?? 'Free item',
+                quantity,
+                unitPrice,
+                lineKey: line.lineKey,
+                isFree: true,
+                isEvaluatedFreeLine: true,
+                selectedSerialNumber: undefined,
+                lineComment: undefined,
+                packageScan: undefined,
+                stockDispositionId: undefined,
+                manualDiscountAmount: 0,
+                discountPercentage: 0,
+            } as unknown as CartDisplayRow;
+            views.set(row, {
+                unitPrice,
+                lineSubtotal: unitPrice * quantity,
+                promotionDiscount: freeDiscount,
+                promotionName: lineName(line),
+                promotionalPrice: typeof line.finalUnitPrice === 'number' ? line.finalUnitPrice : 0,
+                freeQuantity: quantity,
+                freeDescription: row.description || '',
+                freePromotionName: lineName(line),
+                manualDiscount: 0,
+                discountPercentage: 0,
+                lineTotal: getLineTotalAfterDiscounts(line),
+            });
+            return row;
+        });
+
+        return {
+            cartLineViews: views,
+            // The cart table shows the paid rows followed by the evaluated free rows, so the
+            // visible lines add up to checkoutTotals.subtotal / total.
+            cartDisplayRows: freeRows.length ? [...cartItems, ...freeRows] : cartItems,
+        };
     }, [cartItems, freshCartEvaluation]);
+
+    // Applied promotions (backend `applications`) for the cart summary.
+    const appliedPromotionSummary = useMemo(
+        () =>
+            ((freshCartEvaluation?.applications ?? []) as unknown as EvaluatedApplicationDisplay[])
+                .filter((application) => Number(application.totalDiscount ?? 0) > 0)
+                .map((application, index) => ({
+                    key: `${application.promotionId ?? application.ruleType ?? 'rule'}-${index}`,
+                    name: application.promotionName || application.promotionTypeCode || 'Promotion',
+                    typeCode: application.promotionTypeCode || '',
+                    discount: Number(application.totalDiscount ?? 0),
+                })),
+        [freshCartEvaluation],
+    );
 
     // const handleSelectProductForForm = useCallback(
     //     (product: StockDetails | null, companyStockPrice: CartItemPricingType | null) => {
@@ -2916,7 +3065,7 @@ export default function POSScreen() {
                           label: 'NST',
                           className: 'w-[90px] text-center',
                           render: (item: CashSaleCartItem) =>
-                              showPaymentScreen ? null : (
+                              showPaymentScreen || isEvaluatedFreeRow(item) ? null : (
                                   <Button
                                       type="button"
                                       variant={item.stockDispositionId ? 'secondary' : 'outline'}
@@ -2940,7 +3089,7 @@ export default function POSScreen() {
                 label: 'Qty',
                 className: 'w-[100px] text-center',
                 render: (item: CashSaleCartItem) =>
-                    showPaymentScreen ? (
+                    showPaymentScreen || isEvaluatedFreeRow(item) ? (
                         <div className="font-semibold">{item.quantity}</div>
                     ) : (
                         <div className="flex items-center justify-center gap-1">
@@ -2981,28 +3130,40 @@ export default function POSScreen() {
                         </div>
                     ),
             },
-            ...(showPaymentScreen && appliedPromotion
+            ...(hasFreeLine || (showPaymentScreen && !!appliedPromotion)
                 ? [
                       {
                           key: 'freeQuantity',
                           label: 'Free',
                           className: 'w-[100px] text-center font-semibold',
-                          render: (item: CashSaleCartItem) =>
-                              showPaymentScreen && appliedPromotion ? (
-                                  <div className="text-green-700">{item.freeQuantity || 0}</div>
-                              ) : null,
-                      },
-                  ]
-                : []),
-            ...(hasFreeLine
-                ? [
-                      {
-                          key: 'freeQuantity',
-                          label: 'Free',
-                          className: 'w-[60px] text-center font-semibold',
                           render: (item: CashSaleCartItem) => {
-                              const freeQuantity = cartLineViews.get(item)?.freeQuantity ?? 0;
-                              return <div className="text-green-700">{freeQuantity || ''}</div>;
+                              const view = cartLineViews.get(item);
+                              // Keep the legacy applied-promotion free quantity as a fallback
+                              // while the evaluated offers are still loading.
+                              const freeQuantity =
+                                  view?.freeQuantity || (showPaymentScreen ? item.freeQuantity || 0 : 0);
+                              if (!freeQuantity) return null;
+
+                              const freeDescription =
+                                  view?.freeDescription && view.freeDescription !== item.description
+                                      ? view.freeDescription
+                                      : '';
+                              const promotionName = view?.freePromotionName || '';
+                              const title = [freeDescription, promotionName].filter(Boolean).join(' • ');
+
+                              return (
+                                  <div className="text-green-700" title={title || undefined}>
+                                      {freeQuantity}
+                                      {promotionName ? (
+                                          <div className="truncate text-[9px] font-normal">{promotionName}</div>
+                                      ) : null}
+                                      {freeDescription ? (
+                                          <div className="truncate text-[9px] font-normal text-muted-foreground">
+                                              {freeDescription}
+                                          </div>
+                                      ) : null}
+                                  </div>
+                              );
                           },
                       },
                   ]
@@ -3012,6 +3173,7 @@ export default function POSScreen() {
                 label: 'Stock',
                 className: 'w-[60px] text-center',
                 render: (item: CashSaleCartItem) => {
+                    if (isEvaluatedFreeRow(item)) return null;
                     const remainingStock = getCartLineStock(item);
                     return (
                         <div className={`font-semibold ${remainingStock <= 5 ? 'text-red-600' : 'text-green-700'}`}>
@@ -3053,6 +3215,23 @@ export default function POSScreen() {
                     const grossAmount = (item.unitPrice || 0) * item.quantity;
                     const promotionDiscount = view?.promotionDiscount ?? 0;
 
+                    // Evaluated free reward line: read-only, no manual discount input.
+                    if (isEvaluatedFreeRow(item)) {
+                        return (
+                            <div className="w-full text-left text-[9px] font-semibold text-green-800">
+                                <span className="rounded bg-green-100 px-1.5 py-0.5 text-[10px] text-green-700">
+                                    FREE
+                                </span>
+                                {promotionDiscount > 0 ? (
+                                    <div>
+                                        -{currencySymbol} {promotionDiscount.toFixed(2)}
+                                    </div>
+                                ) : null}
+                                {view?.promotionName ? <div className="font-normal">{view.promotionName}</div> : null}
+                            </div>
+                        );
+                    }
+
                     return (
                         <>
                             <ManualDiscountInput
@@ -3081,6 +3260,13 @@ export default function POSScreen() {
                                     {view?.promotionName ? (
                                         <div className="font-normal">{view.promotionName}</div>
                                     ) : null}
+                                </div>
+                            ) : null}
+
+                            {/* Paid line that earned an applied promotion (e.g. the "buy" line of B1G1). */}
+                            {promotionDiscount <= 0 && view?.qualifiesForPromotion ? (
+                                <div className="w-full text-left text-[9px] font-normal text-green-800">
+                                    Qualifies: {view.qualifiesForPromotion}
                                 </div>
                             ) : null}
                         </>
@@ -3118,17 +3304,20 @@ export default function POSScreen() {
                           key: 'delete',
                           label: 'Delete',
                           className: 'w-[60px] text-center',
-                          render: (item: CashSaleCartItem) => (
-                              <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-6 w-6 text-red-500 hover:text-red-700"
-                                  onClick={() => handleRemoveFromCart(item.id, item.selectedSerialNumber, item.lineKey)}
-                              >
-                                  <Trash2Icon className="h-4 w-4" />
-                                  <span className="sr-only">Remove item</span>
-                              </Button>
-                          ),
+                          render: (item: CashSaleCartItem) =>
+                              isEvaluatedFreeRow(item) ? null : (
+                                  <Button
+                                      variant="ghost"
+                                      size="icon"
+                                      className="h-6 w-6 text-red-500 hover:text-red-700"
+                                      onClick={() =>
+                                          handleRemoveFromCart(item.id, item.selectedSerialNumber, item.lineKey)
+                                      }
+                                  >
+                                      <Trash2Icon className="h-4 w-4" />
+                                      <span className="sr-only">Remove item</span>
+                                  </Button>
+                              ),
                       },
                   ]),
         ];
@@ -3383,7 +3572,7 @@ export default function POSScreen() {
                         <div className="h-full overflow-y-auto">
                             <ListOnlyTable
                                 columns={cartColumns}
-                                data={cartItems}
+                                data={cartDisplayRows}
                                 showLineComments={true}
                                 lineCommentExtractor={(item) => item.lineComment}
                                 showNoDataMessage="Please add items to the cart."
@@ -3662,6 +3851,24 @@ export default function POSScreen() {
 
                         <div>
                             <div className="border-t pt-4">
+                                {appliedPromotionSummary.length > 0 ? (
+                                    <div className="mb-2 space-y-0.5 text-xs">
+                                        <div className="font-semibold text-green-700">Applied promotions</div>
+                                        {appliedPromotionSummary.map((promotion) => (
+                                            <div key={promotion.key} className="flex items-center justify-between gap-4">
+                                                <span>
+                                                    {promotion.name}
+                                                    {promotion.typeCode && promotion.typeCode !== promotion.name
+                                                        ? ` (${promotion.typeCode})`
+                                                        : ''}
+                                                </span>
+                                                <span className="font-medium text-green-700 tabular-nums">
+                                                    -{currencySymbol} {promotion.discount.toFixed(2)}
+                                                </span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                ) : null}
                                 <CheckoutTotalsSummary
                                     currencySymbol={currencySymbol}
                                     subtotal={displaySubTotal}

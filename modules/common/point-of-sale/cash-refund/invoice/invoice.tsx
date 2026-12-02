@@ -285,7 +285,7 @@ const CashSaleInvoice = ({ printData, isDuplicate = false }: CashSaleInvoiceType
                             <span>{tenderDescription}</span>
                         </div>
 
-                        {cashRefund.changeDue && cashRefund.changeDue > 0 && (
+                        {(cashRefund.changeDue ?? 0) > 0 && (
                             <div
                                 style={{
                                     display: 'flex',

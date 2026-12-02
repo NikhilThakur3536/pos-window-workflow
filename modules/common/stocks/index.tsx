@@ -185,12 +185,14 @@ export default function StocksList() {
             id: 'status',
             header: () => <div className="text-center">Status</div>,
             cell: ({ row }: { row: { original: StockDetails } }) => (
-                <Badge
-                    variant={row.original.status === 'ACTIVE' ? 'default' : 'destructive'}
-                    className={`capitalize ${row.original.status === 'ACTIVE' ? 'bg-green-600' : ''}`}
-                >
-                    {row.original.status?.toLowerCase() || 'Inactive'}
-                </Badge>
+                <div className="flex items-center justify-center">
+                    <Badge
+                        variant={row.original.status === 'ACTIVE' ? 'default' : 'destructive'}
+                        className={`capitalize ${row.original.status === 'ACTIVE' ? 'bg-green-600' : ''}`}
+                    >
+                        {row.original.status?.toLowerCase() || 'Inactive'}
+                    </Badge>
+                </div>
             ),
         },
         ...(hasPermission(userGroupPermissions, SYSTEM_MODULES.STOCK.MAINTENANCE.code, [SYSTEM_PERMISSIONS.UPDATE])
@@ -199,7 +201,7 @@ export default function StocksList() {
                       id: 'toggleStatus',
                       header: () => <div className="text-center">Toggle Status</div>,
                       cell: ({ row }: { row: { original: StockDetails } }) => (
-                          <div>
+                          <div className="flex items-center justify-center">
                               <Switch
                                   checked={row.original.status === 'ACTIVE'}
                                   onCheckedChange={(val) => {

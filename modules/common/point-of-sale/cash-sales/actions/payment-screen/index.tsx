@@ -1106,6 +1106,46 @@ export default function PaymentScreen({
         return Array.from(ids);
     }, [evaluateData, appliedPromotion]);
 
+    // Free reward lines the evaluation applied (isFree lines), with a display description.
+    const appliedFreeLines = useMemo(() => {
+        const descriptions = new Map<string, string>();
+        for (const item of cartItems ?? []) {
+            if (item.id && item.description) descriptions.set(item.id, item.description);
+        }
+        for (const offer of evaluateData?.freeItemOffers ?? []) {
+            for (const reward of offer.rewardItems ?? []) {
+                const id = reward.companyStockDetailId;
+                if (id && reward.description && !descriptions.has(id)) descriptions.set(id, reward.description);
+            }
+        }
+        return ((evaluateData?.lines ?? []) as unknown as Array<{
+            lineKey?: string;
+            isFree?: boolean;
+            quantity?: number;
+            freeQuantity?: number;
+            companyStockDetailId?: string;
+            promotionName?: string | null;
+            allocations?: Array<{ lineKey?: string; rewardedQuantity?: number }>;
+        }>)
+            .filter((line) => line.isFree)
+            .map((line) => {
+                // Applied free units: the rewarded quantity, not the echoed request quantity.
+                const allocation =
+                    line.allocations?.find((candidate) => candidate.lineKey === line.lineKey) ?? line.allocations?.[0];
+                const quantity =
+                    [allocation?.rewardedQuantity, line.freeQuantity, line.quantity]
+                        .map((value) => Number(value ?? 0))
+                        .find((value) => value > 0) ?? 0;
+                return {
+                    lineKey: line.lineKey ?? '',
+                    quantity,
+                    promotionName: line.promotionName || '',
+                    description: descriptions.get(line.companyStockDetailId ?? '') || 'Reward item',
+                };
+            })
+            .filter((line) => line.quantity > 0);
+    }, [evaluateData, cartItems]);
+
     const appliedPromotionName = useMemo(
         () =>
             evaluateData?.applications?.find((application) => application.promotionId)?.promotionName ||
@@ -1114,6 +1154,100 @@ export default function PaymentScreen({
             'Promotion Discount',
         [evaluateData, appliedPromotion],
     );
+
+    // One entry per promotion for the Applied Discounts list. The evaluate response can
+    // describe the same promotion on an application AND on its free-item offer; rendering
+    // both produced a duplicated discount line for every promotion. Group by promotion and
+    // carry the free items as details under a single row.
+    const promotionDiscountEntries = useMemo(() => {
+        type FreeItem = { key: string; description: string; quantity: number };
+        type Entry = { key: string; name: string; amount: number; freeItems: FreeItem[] };
+        const entries = new Map<string, Entry>();
+        const ensure = (key: string, name?: string): Entry => {
+            const existing = entries.get(key);
+            if (existing) {
+                if (!existing.name && name) existing.name = name;
+                return existing;
+            }
+            const entry: Entry = { key, name: name || 'Promotion Discount', amount: 0, freeItems: [] };
+            entries.set(key, entry);
+            return entry;
+        };
+
+        for (const application of evaluateData?.applications ?? []) {
+            const key =
+                application.promotionId || application.ruleKey || application.promotionName || '';
+            if (!key) continue;
+            const entry = ensure(key, application.promotionName);
+            entry.amount += Number(application.totalDiscount || 0);
+        }
+
+        // Free units actually applied are the evaluated isFree lines (e.g. line-free-1). An
+        // offer's freeQuantity is only how many more could be added, so offers supply the
+        // free-item details only when no free line was applied.
+        for (const line of appliedFreeLines) {
+            const freeItemKey = `free-line-${line.lineKey}`;
+            const entry =
+                [...entries.values()].find((existing) => !!line.promotionName && existing.name === line.promotionName) ??
+                ensure(`free::${line.promotionName || line.lineKey}`, line.promotionName);
+            if (entry.freeItems.some((item) => item.key === freeItemKey)) continue;
+            entry.freeItems.push({ key: freeItemKey, description: line.description, quantity: line.quantity });
+        }
+
+        for (const offer of appliedFreeLines.length > 0 ? [] : (evaluateData?.freeItemOffers ?? [])) {
+            const key = offer.promotionId || offer.ruleKey || offer.promotionName || '';
+            if (!key) continue;
+            const entry = ensure(key, offer.promotionName);
+            for (const reward of offer.rewardItems ?? []) {
+                if (!reward.isFree && !(reward.freeQuantity > 0)) continue;
+                const description =
+                    reward.description ||
+                    cartItems.find((item) => item.id === reward.companyStockDetailId)?.description ||
+                    'Reward item';
+                const freeItemKey = `${reward.companyStockDetailId}::${description}::${reward.freeQuantity}`;
+                if (entry.freeItems.some((item) => item.key === freeItemKey)) continue;
+                entry.freeItems.push({
+                    key: freeItemKey,
+                    description,
+                    quantity: Number(reward.freeQuantity || 0),
+                });
+            }
+        }
+
+        // Legacy/manual promotion without an evaluate result.
+        if (!evaluateData && appliedPromotion && appliedPromotionDiscount > 0) {
+            ensure(
+                appliedPromotion.promotion?.id || 'manual-promotion',
+                appliedPromotion.promotion?.promotionDescription,
+            ).amount += Number(appliedPromotionDiscount) || 0;
+        }
+
+        let list = Array.from(entries.values()).filter(
+            (entry) => entry.amount > 0 || entry.freeItems.length > 0,
+        );
+        // Some responses report only the top-level promotion total. Keep the single row
+        // instead of dropping the amount.
+        const groupedTotal = list.reduce((sum, entry) => sum + entry.amount, 0);
+        if (
+            list.length > 0 &&
+            promotionDiscount > 0 &&
+            Math.abs(groupedTotal - promotionDiscount) > 0.005 &&
+            groupedTotal < promotionDiscount
+        ) {
+            list[0] = { ...list[0], amount: list[0].amount + (promotionDiscount - groupedTotal) };
+        } else if (list.length === 0 && promotionDiscount > 0) {
+            list = [{ key: 'promotion', name: appliedPromotionName, amount: promotionDiscount, freeItems: [] }];
+        }
+        return list;
+    }, [
+        evaluateData,
+        appliedPromotion,
+        appliedPromotionDiscount,
+        appliedPromotionName,
+        promotionDiscount,
+        cartItems,
+        appliedFreeLines,
+    ]);
 
     const totalAppliedDiscount = useMemo(() => {
         const loyaltyDiscountAmount = getLoyaltyDiscount(loyaltyPointRes);
@@ -2173,6 +2307,7 @@ export default function PaymentScreen({
                         total={displayPayableTotal ?? netAmountToPay}
                         compact
                         className="mb-3 rounded-md border p-2"
+                        showPromotionDiscount={promotionDiscountEntries.length === 0}
                     />
                     <div className="grid flex-none gap-2">
                         <div className="space-y-1">
@@ -2217,7 +2352,7 @@ export default function PaymentScreen({
                     <div className="mt-4 flex flex-1 flex-col">
                         <h3 className="mb-2 flex-none text-lg font-semibold">Applied Discounts</h3>
                         <ScrollArea className="h-27 w-full rounded-md border p-2">
-                            {totalAppliedDiscount === 0 ? (
+                            {totalAppliedDiscount === 0 && promotionDiscountEntries.length === 0 ? (
                                 <p className="text-muted-foreground text-sm">No discounts applied yet.</p>
                             ) : (
                                 <ul className="space-y-1">
@@ -2259,53 +2394,43 @@ export default function PaymentScreen({
                                         </li>
                                     ))}
 
-                                    {evaluateData && promotionDiscount > 0 && (
-                                        <li className="flex items-center justify-between text-xs">
+                                    {promotionDiscountEntries.map((entry) => (
+                                        <li
+                                            key={entry.key}
+                                            className="flex items-start justify-between text-xs"
+                                        >
                                             <span className="max-w-[65%] font-semibold whitespace-normal">
-                                                {appliedPromotionName}
+                                                {entry.name}
+                                                {entry.freeItems.map((freeItem) => (
+                                                    <div
+                                                        key={freeItem.key}
+                                                        className="text-[10px] font-normal text-muted-foreground"
+                                                    >
+                                                        Free: {freeItem.description} x{freeItem.quantity}
+                                                    </div>
+                                                ))}
                                             </span>
                                             <span className="flex items-center gap-1">
-                                                -{currencySymbol} {promotionDiscount.toFixed(2)}
-                                            </span>
-                                        </li>
-                                    )}
-
-                                    {evaluateData?.freeItemOffers?.flatMap((offer) =>
-                                        offer.rewardItems
-                                            .filter((reward) => reward.isFree || (reward.freeQuantity || 0) > 0)
-                                            .map((reward, index) => (
-                                                <li
-                                                    key={`${offer.promotionId}-${reward.companyStockDetailId}-${index}`}
-                                                    className="flex items-center justify-between text-xs"
-                                                >
-                                                    <span className="max-w-[65%] font-semibold whitespace-normal">
-                                                        Free: {reward.description || 'Reward item'} x
-                                                        {reward.freeQuantity}
+                                                {entry.amount > 0 ? (
+                                                    <span className="font-semibold">
+                                                        -{currencySymbol} {entry.amount.toFixed(2)}
                                                     </span>
+                                                ) : (
                                                     <span className="font-semibold text-green-700">FREE</span>
-                                                </li>
-                                            )),
-                                    )}
-
-                                    {!evaluateData && appliedPromotion && appliedPromotionDiscount > 0 && (
-                                        <li className="flex items-center justify-between text-xs">
-                                            <span className="max-w-[65%] font-semibold whitespace-normal">
-                                                {appliedPromotion?.promotion?.promotionDescription} (
-                                                {appliedPromotion?.promotion?.promotionBatchCode})
-                                            </span>
-                                            <span className="flex items-center gap-1">
-                                                -{currencySymbol} {(+appliedPromotionDiscount).toFixed(2)}
-                                                <Button
-                                                    variant="ghost"
-                                                    size="icon"
-                                                    className="h-6 w-6 text-red-500 hover:text-red-700"
-                                                    onClick={() => setAppliedPromotion(null)}
-                                                >
-                                                    <Trash2Icon className="h-3 w-3" />
-                                                </Button>
+                                                )}
+                                                {!evaluateData && appliedPromotion ? (
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="icon"
+                                                        className="h-6 w-6 text-red-500 hover:text-red-700"
+                                                        onClick={() => setAppliedPromotion(null)}
+                                                    >
+                                                        <Trash2Icon className="h-3 w-3" />
+                                                    </Button>
+                                                ) : null}
                                             </span>
                                         </li>
-                                    )}
+                                    ))}
 
                                     {getLoyaltyDiscount(loyaltyPointRes) > 0 && (
                                         <li className="flex items-center justify-between text-sm">

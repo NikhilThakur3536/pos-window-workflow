@@ -39,6 +39,21 @@ export interface DiscountType {
     Coupon: TenderDetails;
 }
 
+export type CashSalePromotionEvaluationSnapshot = {
+    lines?: Array<{
+        lineKey?: string;
+        companyStockDetailId?: string;
+        quantity?: number | null;
+        freeQuantity?: number | null;
+        isFree?: boolean | null;
+        [key: string]: unknown;
+    }> | null;
+    subtotal?: number | string | null;
+    totalDiscount?: number | string | null;
+    appliedRules?: Array<{ type?: string; [key: string]: unknown }> | null;
+    [key: string]: unknown;
+};
+
 export interface CashSalesDetails extends CashSaleCreateSchema, DiscountType {
     id: string;
     timezone: string;
@@ -52,6 +67,8 @@ export interface CashSalesDetails extends CashSaleCreateSchema, DiscountType {
     notSynced?: boolean;
     invoiceDate: string;
     status: string;
+    /** Evaluation stored with the sale, used by the list for display-only values. */
+    promotionEvaluationSnapshot?: CashSalePromotionEvaluationSnapshot | null;
     /** Present when the sale posted loyalty points for the selected holder. */
     loyaltySummary?: LoyaltySaleSummary;
     /**
@@ -127,6 +144,12 @@ export interface CashSaleCartItemBase {
 export type CashSaleCartItem = CashSaleCartItemBase & StockDetails;
 
 export type CashSaleInvoiceCartItem = (CashSaleCartItemBase & { CompanyStockDetail: StockDetails })[];
+
+// Total Products on the cash-sales list is the number of product lines the sale stored in
+// `PosCashSaleOrderItems` — i.e. the array length, not the summed paid/free units.
+export const getCashSaleTotalQuantity = (sale?: {
+    PosCashSaleOrderItems?: unknown[] | null;
+} | null): number => sale?.PosCashSaleOrderItems?.length ?? 0;
 
 export interface AppliedDiscountType {
     id: string;

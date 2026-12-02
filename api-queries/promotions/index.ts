@@ -567,8 +567,12 @@ export type EvaluatePromotionLine = {
     finalUnitPriceAfterDiscounts?: number;
     discountPercentage?: number;
     isFree?: boolean;
+    freeQuantity?: number;
     companyStockPricingId?: string;
     companyStockPricingTypeId?: string;
+    companyTaxRateId?: string | null;
+    itemCode?: string;
+    description?: string;
     promotionId?: string | null;
     promotionName?: string | null;
     promotionTypeCode?: string | null;
@@ -1063,6 +1067,81 @@ export function collectPromotionRewardItems(
     );
 }
 
+// Some evaluate responses describe free reward lines only in `lines` / `applications`
+// (via `isFree` or a rewarded allocation) and leave `freeItemOffers` empty. The cart,
+// payment screen and print payload all read offers, so rebuild them from the engine's
+// own lines. Nothing is priced here: every value is copied from the response.
+export function withDerivedFreeItemOffers(
+    evaluation: EvaluatePromotionData | null | undefined,
+): EvaluatePromotionData | null | undefined {
+    if (!evaluation) return evaluation;
+
+    const existingOffers = evaluation.freeItemOffers ?? [];
+    const coveredRewards = new Set(
+        existingOffers.flatMap((offer) =>
+            (offer.rewardItems ?? []).map((item) => `${item.companyStockDetailId}::${item.freeQuantity}`),
+        ),
+    );
+    const applications = evaluation.applications ?? [];
+    const grouped = new Map<string, EvaluatePromotionFreeItemOffer>();
+
+    for (const line of evaluation.lines ?? []) {
+        const allocation =
+            (line.allocations ?? []).find((candidate) => candidate.lineKey === line.lineKey) ?? line.allocations?.[0];
+        const rewardedQuantity = Number(allocation?.rewardedQuantity ?? 0);
+        const freeQuantity = Number(line.isFree ? line.quantity || rewardedQuantity : rewardedQuantity);
+        const stockDetailId = line.companyStockDetailId ?? allocation?.companyStockDetailId;
+        if (!freeQuantity || !stockDetailId) continue;
+        if (coveredRewards.has(`${stockDetailId}::${freeQuantity}`)) continue;
+
+        const promotionId = line.promotionId ?? allocation?.promotionId ?? '';
+        const application =
+            applications.find((item) =>
+                (!!item.promotionId && item.promotionId === promotionId) ||
+                (item.allocations ?? []).some((candidate) => candidate.lineKey === line.lineKey),
+            ) ?? undefined;
+        const promotionName =
+            line.promotionName ?? allocation?.promotionName ?? application?.promotionName ?? 'Promotion';
+        const ruleKey = application?.ruleKey;
+        const groupKey = promotionId || ruleKey || promotionName;
+
+        let offer = grouped.get(groupKey);
+        if (!offer) {
+            offer = {
+                promotionId,
+                ...(ruleKey ? { ruleKey } : {}),
+                promotionName,
+                freeQuantityAvailable: 0,
+                qualifiedByLineKeys: allocation?.qualifiedByLineKeys ? [...allocation.qualifiedByLineKeys] : [],
+                rewardItems: [],
+            };
+            grouped.set(groupKey, offer);
+        }
+
+        offer.rewardItems.push({
+            companyStockDetailId: stockDetailId,
+            ...(line.companyStockPricingId ? { companyStockPricingId: line.companyStockPricingId } : {}),
+            ...(line.companyStockPricingTypeId
+                ? { companyStockPricingTypeId: line.companyStockPricingTypeId }
+                : {}),
+            companyTaxRateId: line.companyTaxRateId ?? null,
+            ...(line.itemCode ? { itemCode: line.itemCode } : {}),
+            ...(line.description ? { description: line.description } : {}),
+            quantity: Number(line.quantity ?? freeQuantity),
+            freeQuantity,
+            isFree: true,
+            unitPrice: Number(line.finalUnitPrice ?? allocation?.finalUnitPrice ?? 0),
+            discountAmount: Number(line.discountAmount ?? line.promotionDiscountAmount ?? 0),
+            lineTotal: Number(line.lineTotalAfterDiscounts ?? line.lineTotal ?? 0),
+        });
+        offer.freeQuantityAvailable += freeQuantity;
+    }
+
+    const derivedOffers = Array.from(grouped.values());
+    if (!derivedOffers.length) return evaluation;
+    return { ...evaluation, freeItemOffers: [...existingOffers, ...derivedOffers] };
+}
+
 // Stable value fingerprint of a reward-item list. Two evaluations that describe the same
 // free lines must not produce a new array reference, otherwise the list would feed back
 // into the evaluate trigger key and loop forever.
@@ -1149,22 +1228,26 @@ export function getPromotionMismatchEvaluation(error: unknown): EvaluatePromotio
     if (!body || typeof body !== 'object') return undefined;
 
     const direct = body.evaluation;
-    if (direct && typeof direct === 'object') return direct as EvaluatePromotionData;
+    if (direct && typeof direct === 'object')
+        return withDerivedFreeItemOffers(direct as EvaluatePromotionData) as EvaluatePromotionData | undefined;
 
     const nested = (body.data as Record<string, unknown> | undefined)?.evaluation;
-    if (nested && typeof nested === 'object') return nested as EvaluatePromotionData;
+    if (nested && typeof nested === 'object')
+        return withDerivedFreeItemOffers(nested as EvaluatePromotionData) as EvaluatePromotionData | undefined;
 
     return undefined;
 }
 
 export async function evaluatePromotion(data: EvaluatePromotionInput): Promise<EvaluatePromotionResponse> {
-    return (
+    const result: EvaluatePromotionResponse = (
         await axiosInstance({
             url: apiUrls.promotions.evaluate.url,
             method: apiUrls.promotions.evaluate.method,
             data,
         })
     ).data;
+    if (!result?.data) return result;
+    return { ...result, data: (withDerivedFreeItemOffers(result.data) ?? result.data) as EvaluatePromotionData };
 }
 
 export const useEvaluatePromotion = () => {

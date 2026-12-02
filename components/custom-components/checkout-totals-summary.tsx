@@ -10,6 +10,12 @@ export interface CheckoutTotalsSummaryProps {
     total?: number | null;
     className?: string;
     compact?: boolean;
+    /**
+     * Set to false when the caller already lists each promotion in its own detail panel
+     * (for example the cash-sale payment screen). Prevents the same promotion amount from
+     * being shown twice in one screen.
+     */
+    showPromotionDiscount?: boolean;
 }
 
 /**
@@ -27,6 +33,7 @@ export function CheckoutTotalsSummary({
     total,
     className,
     compact = false,
+    showPromotionDiscount = true,
 }: CheckoutTotalsSummaryProps) {
     const format = (value?: number | null, discount = false) => {
         if (value === undefined || value === null || !Number.isFinite(value)) return '—';
@@ -38,7 +45,9 @@ export function CheckoutTotalsSummary({
 
     const rows: Array<{ label: string; value?: number | null; discount?: boolean; strong?: boolean }> = [
         { label: 'Subtotal', value: subtotal },
-        { label: 'Automatic discounts', value: promotionDiscountAmount, discount: true },
+        ...(showPromotionDiscount
+            ? [{ label: 'Automatic discounts', value: promotionDiscountAmount, discount: true }]
+            : []),
         { label: 'Manual line discount', value: manualDiscountAmount, discount: true },
         { label: 'Invoice discount', value: documentDiscountAmount, discount: true },
         { label: 'Loyalty discount', value: loyaltyDiscountAmount, discount: true },
