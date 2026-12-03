@@ -292,6 +292,12 @@ export async function getUsersPermissions(
             params: { companyUserGroupId },
         });
 
+        // The company changed while this was in flight: discard it rather than caching
+        // or showing the previous company's permissions.
+        if (companyId && useAuthUser.getState().company?.id !== companyId) {
+            throw new Error('Discarded permissions response for a previously selected company.');
+        }
+
         // Scope the offline copy by company so a switch can never serve the previous
         // company's rows. The unscoped key stays as a fallback for existing sessions.
         const legacyKey = getIDBKey(apiUrls.userGroupPermissions);

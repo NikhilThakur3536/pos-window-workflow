@@ -61,6 +61,14 @@ export const useResolveCompanyRole = () => {
         // No switch yet: the login role belongs to the login company and is valid.
         if (!hasSwitchedCompany && selectedCompanyId === homeCompanyId) {
             const state = useAuthUser.getState();
+            // company-context already resolved this company (at login): never overwrite it
+            // with the login response's groups during navigation or a session refresh.
+            if (
+                state.resolvedCompanyId === selectedCompanyId &&
+                (state.isCompanyAdministrator || state.activeCompanyUserGroupId)
+            ) {
+                return;
+            }
             const groupId = state.user?.companyUserGroups?.[0]?.groupId ?? null;
             // Keep the administrator flag company-context already resolved for this company.
             const administrator = state.resolvedCompanyId === selectedCompanyId && state.isCompanyAdministrator;
@@ -130,11 +138,14 @@ export const useCompanyRoleStatus = () => {
     const resolvedCompanyId = useAuthUser((state) => state.resolvedCompanyId);
     const denied = useAuthUser((state) => state.companyAccessDenied);
     const groupId = useAuthUser((state) => state.activeCompanyUserGroupId);
+    const isCompanyAdministrator = useAuthUser((state) => state.isCompanyAdministrator);
 
     const isReady = !!selectedCompanyId && resolvedCompanyId === selectedCompanyId;
     return {
         isReady,
         isDenied: isReady && denied,
         groupId,
+        /** company-context returned administrator + canAccessCompany for the selected company. */
+        isAdministrator: isReady && isCompanyAdministrator,
     };
 };
