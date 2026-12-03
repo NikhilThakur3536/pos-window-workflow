@@ -573,6 +573,8 @@ export type EvaluatePromotionLine = {
     companyTaxRateId?: string | null;
     itemCode?: string;
     description?: string;
+    // Pieces in one pack, for display only. Quantities are already in packs.
+    packSize?: number | string | null;
     promotionId?: string | null;
     promotionName?: string | null;
     promotionTypeCode?: string | null;
@@ -614,6 +616,8 @@ export type EvaluatePromotionRewardItem = {
     companyTaxRateId?: string | null;
     itemCode?: string;
     description?: string;
+    // Pieces in one pack, for display only. freeQuantity is already in packs.
+    packSize?: number | string | null;
     quantity: number;
     freeQuantity: number;
     isFree: boolean;
@@ -1127,6 +1131,7 @@ export function withDerivedFreeItemOffers(
             companyTaxRateId: line.companyTaxRateId ?? null,
             ...(line.itemCode ? { itemCode: line.itemCode } : {}),
             ...(line.description ? { description: line.description } : {}),
+            ...(line.packSize ? { packSize: line.packSize } : {}),
             quantity: Number(line.quantity ?? freeQuantity),
             freeQuantity,
             isFree: true,
@@ -1152,6 +1157,8 @@ function promotionRewardItemsFingerprint(items: EvaluatePromotionRewardItem[]): 
             pricing: item.companyStockPricingId ?? '',
             pricingType: item.companyStockPricingTypeId ?? '',
             tax: item.companyTaxRateId ?? '',
+            code: item.itemCode ?? '',
+            description: item.description ?? '',
             free: item.freeQuantity || 0,
             unit: item.unitPrice || 0,
             discount: item.discountAmount || 0,
@@ -1171,13 +1178,96 @@ export function mergePromotionRewardItems(
     const keyOf = (item: EvaluatePromotionRewardItem) =>
         `${item.companyStockDetailId}::${item.companyStockPricingId ?? ''}`;
     const merged = new Map(previous.map((item) => [keyOf(item), item]));
-    for (const item of next) merged.set(keyOf(item), item);
+    for (const item of next) {
+        // A later response can omit the reward's identity fields (e.g. once the free line is
+        // already in the basket). Keep what the offer gave us instead of losing the code,
+        // description, pricing or tax of the configured reward product.
+        const prior = merged.get(keyOf(item));
+        merged.set(
+            keyOf(item),
+            prior
+                ? {
+                      ...item,
+                      itemCode: item.itemCode || prior.itemCode,
+                      description: item.description || prior.description,
+                      packSize: item.packSize ?? prior.packSize,
+                      companyStockPricingId: item.companyStockPricingId || prior.companyStockPricingId,
+                      companyStockPricingTypeId: item.companyStockPricingTypeId || prior.companyStockPricingTypeId,
+                      companyTaxRateId: item.companyTaxRateId ?? prior.companyTaxRateId,
+                  }
+                : item,
+        );
+    }
     const mergedList = Array.from(merged.values());
 
     return promotionRewardItemsFingerprint(mergedList) === promotionRewardItemsFingerprint(previous)
         ? previous
         : mergedList;
 }
+
+// Display details of one evaluated free reward line (e.g. `line-free-1`). `reward` is the
+// reward item that line was sent from, matched by lineKey (never by product id: a paid line
+// and a free line can be the same product). The engine's line wins, then the reward the
+// offer configured. Quantities are used as returned (packs) and never multiplied by
+// packSize; packSize is only shown as pack information.
+export type EvaluatedFreeLineDetails = {
+    companyStockDetailId: string;
+    itemCode: string;
+    description: string;
+    companyStockPricingId?: string;
+    companyStockPricingTypeId?: string;
+    companyTaxRateId?: string | null;
+    quantity: number;
+    packSize?: number;
+    unitPrice: number;
+    // Value of the free goods given away (shown as the reward discount).
+    rewardValue: number;
+    // What the customer pays for the free line: the engine's line total (normally 0).
+    amountCharged: number;
+};
+
+export function getEvaluatedFreeLineDetails(
+    line: EvaluatePromotionLine | undefined,
+    reward?: EvaluatePromotionRewardItem,
+): EvaluatedFreeLineDetails {
+    const allocation = line
+        ? ((line.allocations ?? []).find((candidate) => candidate.lineKey === line.lineKey) ?? line.allocations?.[0])
+        : undefined;
+    const quantity =
+        [allocation?.rewardedQuantity, line?.freeQuantity, line?.quantity, reward?.freeQuantity]
+            .map((value) => Number(value ?? 0))
+            .find((value) => value > 0) ?? 0;
+    const unitPrice = line ? getLineUnitPrice(line) : Number(reward?.unitPrice ?? 0);
+    const allocationDiscount = Number(allocation?.discountAmount ?? 0);
+    const rewardValue =
+        allocationDiscount > 0
+            ? allocationDiscount
+            : line
+              ? getLinePromotionDiscount(line)
+              : Number(reward?.discountAmount ?? 0);
+    const packSize = Number(line?.packSize ?? reward?.packSize ?? 0);
+    const companyStockDetailId = line?.companyStockDetailId || reward?.companyStockDetailId || '';
+    const itemCode = line?.itemCode || reward?.itemCode || '';
+    return {
+        companyStockDetailId,
+        itemCode,
+        description: line?.description || reward?.description || itemCode,
+        companyStockPricingId: line?.companyStockPricingId || reward?.companyStockPricingId,
+        companyStockPricingTypeId: line?.companyStockPricingTypeId || reward?.companyStockPricingTypeId,
+        companyTaxRateId: line?.companyTaxRateId ?? reward?.companyTaxRateId,
+        quantity,
+        ...(packSize > 0 ? { packSize } : {}),
+        unitPrice,
+        rewardValue,
+        amountCharged: line ? getLineTotalAfterDiscounts(line) : Number(reward?.lineTotal ?? 0),
+    };
+}
+
+// Index of the reward item a free lineKey was sent from (`line-free-3` -> 2).
+export const getRewardIndexFromLineKey = (lineKey: string | undefined): number => {
+    const match = /^line-free-(\d+)$/.exec(lineKey ?? '');
+    return match ? Number(match[1]) - 1 : -1;
+};
 
 // A reward line as an evaluate request item: priced at quantity 0 with the granted free
 // quantity carried in `freeQuantity`, so the engine includes it in the basket total.

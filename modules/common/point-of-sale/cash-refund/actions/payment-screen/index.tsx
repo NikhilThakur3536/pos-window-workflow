@@ -211,6 +211,26 @@ export default function PaymentScreen({
     }, [checkedTenderIds, paymentEntries, netAmountToPay, tenders]);
 
     const handleCheckout = useCallback(() => {
+        // Ticket 358: returning only free items refunds no money, so no tender is needed.
+        if (netAmountToPay <= 0) {
+            if (!refundReason) {
+                setRefundReasonError(true);
+                toast.error('Reason is mandatory.');
+                return;
+            }
+            onPaymentSuccess({
+                netAmountToPay: 0,
+                selectedPaymentMethod: undefined as unknown as TenderDetails,
+                bankAccountNumber: '',
+                chequeReference: '',
+                cardNumber: '',
+                cardExpiryDate: '',
+                changeDue: 0,
+                refundReason,
+            });
+            return;
+        }
+
         if (checkedTenderIds.length === 0) {
             toast.error('Please select a payment method.');
             return;
@@ -581,6 +601,12 @@ export default function PaymentScreen({
                                 readOnly
                                 className="h-auto p-2 text-right text-2xl font-bold"
                             />
+                            {netAmountToPay <= 0 && (
+                                <p className="text-sm text-muted-foreground">
+                                    Nothing to pay back. Free items are returned at no charge, so no payment
+                                    method is needed.
+                                </p>
+                            )}
                         </div>
                         <div className="space-y-1">
                             <Label htmlFor="changeDue" className="text-lg font-medium">

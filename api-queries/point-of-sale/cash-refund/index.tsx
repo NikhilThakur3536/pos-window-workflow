@@ -57,9 +57,82 @@ export interface CashRefundCartItemBase {
     taxName?: string;
     taxPercent?: number;
     companyTaxRateId?: string |null;
+    /**
+     * Ticket 358: the original sale line was a free reward line. It is returned at zero
+     * money and kept as its own row, separate from a paid line of the same product.
+     */
+    isFree?: boolean;
+    /** Physical units on the original sale line that can still be returned on this row. */
+    maxReturnableQuantity?: number;
 }
 
 export type CashRefundCartItem = CashRefundCartItemBase & StockDetails;
+
+// ----------------- Ticket 358: free-item returns -----------------
+
+type CashSaleLineLike = {
+    quantity?: number | null;
+    freeQuantity?: number | null;
+    isFree?: boolean | null;
+    unitPrice?: number | null;
+    lineTotal?: number | null;
+};
+
+/**
+ * A sale line is free when the backend flagged it, or when it only carries free units
+ * (`{ quantity: 0, freeQuantity: 1 }`). Paid lines are never treated as free.
+ */
+export const isCashSaleFreeLine = (item?: CashSaleLineLike | null): boolean => {
+    if (!item) return false;
+    if (item.isFree) return true;
+    return (Number(item.quantity) || 0) <= 0 && (Number(item.freeQuantity) || 0) > 0;
+};
+
+/**
+ * Physical units issued on a sale line. A free line stored as
+ * `{ quantity: 0, freeQuantity: 1, isFree: true }` issued one item, so it can return one.
+ * Quantities are in the sale line's own unit, so one pack is 1 (the backend converts stock).
+ */
+export const getCashSaleLineReturnableQuantity = (item?: CashSaleLineLike | null): number => {
+    if (!item) return 0;
+    const quantity = Number(item.quantity) || 0;
+    if (!isCashSaleFreeLine(item)) return Math.max(0, quantity);
+    return Math.max(0, Number(item.freeQuantity) || 0, quantity);
+};
+
+/** Net amount the customer paid for a sale line, after line discounts. Free lines are 0. */
+export const getCashSaleLineNetTotal = (item?: CashSaleLineLike | null): number => {
+    if (!item || isCashSaleFreeLine(item)) return 0;
+    const lineTotal = item.lineTotal ?? (Number(item.unitPrice) || 0) * (Number(item.quantity) || 0);
+    return Number(lineTotal) || 0;
+};
+
+/** Each refund row is identified by its original sale line, so paid and free rows stay apart. */
+export const getCashRefundLineKey = (item: { id?: string; posCashSaleOrderItemId?: string }): string =>
+    item.posCashSaleOrderItemId || item.id || '';
+
+const roundMoney = (value: number) => Math.round((Number(value) || 0) * 100) / 100;
+
+/**
+ * Builds the `items` sent to posCashSaleRefund/create. Rows with no return quantity are
+ * left out, every row keeps its exact `posCashSaleOrderItemId`, and free rows are sent at
+ * zero money with their actual return quantity.
+ */
+export const buildCashRefundPayloadItems = (items: CashRefundCartItem[]) =>
+    items
+        .filter((item) => (Number(item.quantity) || 0) > 0)
+        .map((item) => ({
+            companyStockDetailId: item.id,
+            companyStockPricingId: item.companyStockPricingId || item.selectedPricing?.id,
+            companyTaxRateId: item.companyTaxRateId,
+            posCashSaleOrderItemId: item.posCashSaleOrderItemId,
+            quantity: item.quantity,
+            unitPrice: item.isFree ? 0 : item.unitPrice,
+            lineTotal: item.isFree ? 0 : roundMoney(item.lineTotal),
+            comment: item.comment,
+            lineComment: item.lineComment,
+            isRestocked: item.isRestocked,
+        }));
 
 export type CashRefundInvoiceCartItem = (CashRefundCartItemBase & { CompanyStockDetail: StockDetails })[];
 

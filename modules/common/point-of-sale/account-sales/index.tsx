@@ -1687,6 +1687,7 @@ import {
     collectPromotionRewardItems,
     mergePromotionRewardItems,
     toEvaluateRewardItem,
+    getEvaluatedFreeLineDetails,
     isPromotionMismatchError,
     getPromotionMismatchEvaluation,
     PromotionSelection,
@@ -2223,42 +2224,52 @@ const AccountSales = () => {
         () =>
             rewardLines.map(
                 (reward, index) => {
+                    // Matched by lineKey (`line-free-N`), never by product id: a paid line and
+                    // a free line can be the same product. The engine's line wins for code,
+                    // description, quantity and value; the configured reward fills any gaps.
                     const line = evaluationLineByKey.get(`line-free-${index + 1}`);
+                    const details = getEvaluatedFreeLineDetails(line, reward);
+                    // Pack size is display-only. The free quantity is already in packs.
+                    const sameProduct = cartItems.find((item) => item.id === details.companyStockDetailId);
+                    const packSize =
+                        details.packSize ??
+                        (Number(sameProduct?.packSize) > 0 ? Number(sameProduct?.packSize) : undefined);
                     return {
-                        id: `free-${reward.companyStockDetailId}-${index}`,
-                        itemCode: reward.itemCode || '',
-                        description: reward.description || '',
+                        id: `free-${details.companyStockDetailId}-${index}`,
+                        itemCode: details.itemCode,
+                        description: details.description,
                         barcode: '',
                         supplierCode: '',
-                        packSize: undefined,
+                        packSize,
                         onhand: 0,
                         stockOnHand: 0,
                         hasSerialNumber: false,
-                        quantity: reward.freeQuantity || 0,
-                        freeQuantity: reward.freeQuantity || 0,
+                        quantity: details.quantity,
+                        freeQuantity: details.quantity,
                         isFree: true,
                         isFreeRewardRow: true,
-                        unitPrice: reward.unitPrice || 0,
-                        discount: reward.discountAmount || 0,
-                        lineTotal: 0,
-                        companyStockPricingId: reward.companyStockPricingId || '',
-                        companyStockPricingTypeId: reward.companyStockPricingTypeId || '',
-                        companyTaxRateId: reward.companyTaxRateId || '',
+                        unitPrice: details.unitPrice,
+                        discount: details.rewardValue,
+                        lineTotal: details.amountCharged,
+                        companyStockPricingId: details.companyStockPricingId || '',
+                        companyStockPricingTypeId: details.companyStockPricingTypeId || '',
+                        companyTaxRateId: details.companyTaxRateId || '',
                         type: { name: 'Promotion' },
                         selectedPricing: {
-                            id: reward.companyStockPricingId || '',
-                            companyStockPricingTypeId: reward.companyStockPricingTypeId || '',
-                            priceInclusive: reward.unitPrice || 0,
-                            priceExclusive: reward.unitPrice || 0,
+                            id: details.companyStockPricingId || '',
+                            companyStockPricingTypeId: details.companyStockPricingTypeId || '',
+                            priceInclusive: details.unitPrice,
+                            priceExclusive: details.unitPrice,
                             type: { name: 'Promotion' },
                         },
                         evaluationLine: line,
-                        evaluatedFreeQuantity: reward.freeQuantity || 0,
+                        evaluatedFreeQuantity: details.quantity,
+                        evaluatedLineTotal: details.amountCharged,
                         evaluatedTaxAmount: line ? getLineTaxAmount(line) : undefined,
                     } as unknown as AccountSaleDisplayItem;
                 },
             ),
-        [rewardLines, evaluationLineByKey],
+        [rewardLines, evaluationLineByKey, cartItems],
     );
     // --------------------------------------- END SERVER PROMOTION EVALUATION ---------------------------------------
 
@@ -3310,7 +3321,11 @@ const AccountSales = () => {
                 label: 'Pack Des.',
                 className: 'w-[60px] text-center',
                 render: (item: AccountSaleDisplayItem) =>
-                    item.isFreeRewardRow ? `${item.freeQuantity || 0} x` : item.packSize,
+                    item.isFreeRewardRow
+                        ? item.packSize
+                            ? `${item.packSize} pcs/pack`
+                            : `${item.freeQuantity || 0} ${item.freeQuantity === 1 ? 'pack' : 'packs'}`
+                        : item.packSize,
             },
             {
                 key: 'stock',
@@ -3613,7 +3628,9 @@ const AccountSales = () => {
                             ) : null}
                         </>
                     ) : item.isFreeRewardRow ? (
-                        <div className="text-sm font-semibold text-green-700">{currencySymbol} 0.00</div>
+                        <div className="text-sm font-semibold text-green-700">
+                            {currencySymbol} {(item.evaluatedLineTotal ?? 0).toFixed(2)}
+                        </div>
                     ) : (
                         <>
                             {(item.evaluatedTotalDiscount ?? 0) > 0 &&

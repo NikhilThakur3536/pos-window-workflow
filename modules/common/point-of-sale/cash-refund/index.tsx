@@ -20,6 +20,11 @@ import {
     CashRefundCustomerSchema,
     GetCashRefundResponse,
     CashRefundsDetails,
+    buildCashRefundPayloadItems,
+    getCashRefundLineKey,
+    getCashSaleLineNetTotal,
+    getCashSaleLineReturnableQuantity,
+    isCashSaleFreeLine,
 } from '@/api-queries/point-of-sale/cash-refund';
 import CashRefundInvoiceDialog from './invoice/invoice-dialog';
 import { TENDER_TYPES } from '@/lib/constant';
@@ -37,6 +42,38 @@ import BarcodeScanner from '../../hoc/bar-code-scanner';
 import { Checkbox } from '@/components/ui/checkbox';
 import { CashSaleDialog } from '../../hoc/cash-sale-dialog';
 import { CashSalesDetails } from '@/api-queries/point-of-sale/cash-sales';
+
+type CashSaleOrderItem = CashSalesDetails['PosCashSaleOrderItems'][number];
+
+const getSaleLineId = (item: CashSaleOrderItem) => (item as { id?: string })?.id;
+
+// Ticket 358: one refund row per original sale line. Free lines return their physical
+// units (freeQuantity) at zero money; paid lines refund their net (discounted) line total.
+const buildRefundRowFromSaleLine = (item: CashSaleOrderItem, quantity: number): CashRefundCartItem => {
+    const isFree = isCashSaleFreeLine(item);
+    const maxReturnableQuantity = getCashSaleLineReturnableQuantity(item);
+    const paidQuantity = Number(item.quantity) || 0;
+    const netTotal = getCashSaleLineNetTotal(item);
+    return {
+        ...item.CompanyStockDetail,
+
+        quantity,
+        unitPrice: isFree ? 0 : item.unitPrice,
+        lineTotal: isFree || paidQuantity <= 0 ? 0 : (netTotal * quantity) / paidQuantity,
+
+        companyStockPricingId: item.companyStockPricingId,
+        posCashSaleOrderItemId: getSaleLineId(item),
+        selectedPricing: item.selectedPricing,
+        companyTaxRateId: item.taxRateId ?? item.companyTaxRateId ?? null,
+
+        comment: item.comment || '',
+        lineComment: item.lineComment || '',
+
+        isRestocked: true,
+        isFree,
+        maxReturnableQuantity,
+    };
+};
 
 
 export interface PaymentSuccessType {
@@ -98,24 +135,11 @@ export default function CashRefundScreen() {
         return;
     }
 
-    const refundItems: CashRefundCartItem[] =
-        selectedCashSale.PosCashSaleOrderItems.map((item) => ({
-            ...item.CompanyStockDetail,
-
-            quantity: item.quantity,
-            unitPrice: item.unitPrice,
-            lineTotal: item.lineTotal,
-
-            companyStockPricingId: item.companyStockPricingId,
-            posCashSaleOrderItemId: (item as { id?: string })?.id,
-            selectedPricing: item.selectedPricing,
-            companyTaxRateId: item.taxRateId,
-
-            comment: item.comment || '',
-            lineComment: item.lineComment || '',
-
-            isRestocked: true,
-        }));
+    // Paid and free lines of the same product stay as separate rows, each with its own
+    // sale line id. A line with nothing to return is not shown.
+    const refundItems: CashRefundCartItem[] = selectedCashSale.PosCashSaleOrderItems.filter(
+        (item) => getCashSaleLineReturnableQuantity(item) > 0,
+    ).map((item) => buildRefundRowFromSaleLine(item, getCashSaleLineReturnableQuantity(item)));
 
     setCartItems(refundItems);
 }, [selectedCashSale]);
@@ -147,7 +171,8 @@ export default function CashRefundScreen() {
     }, [formProduct]);
 
     const calculateTotals = useCallback(() => {
-        const total = cartItems.reduce((sum, item) => sum + item.lineTotal, 0);
+        // Free rows never add money to the refund.
+        const total = cartItems.reduce((sum, item) => sum + (item.isFree ? 0 : Number(item.lineTotal) || 0), 0);
         return { total };
     }, [cartItems]);
 
@@ -157,7 +182,7 @@ export default function CashRefundScreen() {
     // totals sum to this, which equals the sale's `totalPrice` (pre loyalty).
     const saleGross = useMemo(() => {
         const itemsTotal = (selectedCashSale?.PosCashSaleOrderItems || []).reduce(
-            (sum, item) => sum + (item.lineTotal ?? (item.unitPrice || 0) * (item.quantity || 0)),
+            (sum, item) => sum + getCashSaleLineNetTotal(item),
             0,
         );
         return itemsTotal > 0 ? itemsTotal : Number(selectedCashSale?.totalPrice) || 0;
@@ -169,21 +194,43 @@ export default function CashRefundScreen() {
     // loyalty discount keeps the loyalty value out of the refund while the BE field is
     // not yet deployed; with no loyalty discount this equals the gross, so non-loyalty
     // refunds are unchanged.
+    // The share is taken from the original invoice's net paid amount (finalPayableAmount),
+    // because saleGross is the whole original invoice. refundEligibleAmount (what is still
+    // refundable after earlier refunds) caps the result instead of being scaled.
     const netPaidAmount = useMemo(() => {
-        const beValue = selectedCashSale?.refundEligibleAmount ?? selectedCashSale?.finalPayableAmount;
+        const beValue = selectedCashSale?.finalPayableAmount ?? selectedCashSale?.refundEligibleAmount;
         if (typeof beValue === 'number' && Number.isFinite(beValue)) return beValue;
         if (saleGross <= 0) return undefined;
         const loyaltyDiscount = Number(selectedCashSale?.loyaltyDiscountAmount) || 0;
         return Math.max(0, saleGross - loyaltyDiscount);
     }, [selectedCashSale, saleGross]);
 
+    const refundEligibleCap = useMemo(() => {
+        const eligible = selectedCashSale?.refundEligibleAmount;
+        return typeof eligible === 'number' && Number.isFinite(eligible) ? Math.max(0, eligible) : undefined;
+    }, [selectedCashSale]);
+
     // Refund what the customer actually paid, not the gross line totals. A full-sale
     // refund returns the whole net amount; a partial refund returns the matching share.
+    // Free items carry no value, so returning only free items refunds 0.
     const refundAmount = useMemo(() => {
         if (netPaidAmount === undefined || saleGross <= 0) return total;
         const fraction = Math.min(1, total / saleGross);
-        return Math.round(netPaidAmount * fraction * 100) / 100;
-    }, [netPaidAmount, saleGross, total]);
+        const amount = Math.round(netPaidAmount * fraction * 100) / 100;
+        return refundEligibleCap === undefined ? amount : Math.min(amount, refundEligibleCap);
+    }, [netPaidAmount, saleGross, total, refundEligibleCap]);
+
+    // For a scanned or searched product, return against its paid line first, then its free
+    // line, so the two are never merged.
+    const findSaleLineForProduct = useCallback(
+        (productId: string) => {
+            const lines = (selectedCashSale?.PosCashSaleOrderItems || []).filter(
+                (item) => item.CompanyStockDetail?.id === productId && getCashSaleLineReturnableQuantity(item) > 0,
+            );
+            return lines.find((item) => !isCashSaleFreeLine(item)) || lines[0];
+        },
+        [selectedCashSale],
+    );
 
     const handleSelectProductForForm = useCallback(
         (
@@ -192,15 +239,14 @@ export default function CashRefundScreen() {
             scannedBaseQuantity = 1,
         ) => {
             if (!product || !companyStockPrice) return;
-            const sourceItem = selectedCashSale?.PosCashSaleOrderItems.find(
-                (item) => item.CompanyStockDetail.id === product.id,
-            );
+            const sourceItem = findSaleLineForProduct(product.id);
             if (selectedCashSale && !sourceItem) {
                 toast.error('Refund items must come from the selected cash sale.');
                 return;
             }
+            // Scans resolve to the sale's own unit, so one pack is quantity 1.
             const quantity = Math.max(1, Number(scannedBaseQuantity) || 1);
-            if (sourceItem && quantity > sourceItem.quantity) {
+            if (sourceItem && quantity > getCashSaleLineReturnableQuantity(sourceItem)) {
                 toast.error('Refund quantity cannot exceed the original sale quantity.');
                 return;
             }
@@ -216,7 +262,7 @@ export default function CashRefundScreen() {
             setFormLineComment('');
             setScannedBarcode('');
         },
-        [selectedCashSale],
+        [selectedCashSale, findSaleLineForProduct],
     );
 
     const handleAddProductToCart = useCallback(() => {
@@ -227,14 +273,12 @@ export default function CashRefundScreen() {
 
         const quantityToAdd = Math.max(1, formQuantity);
 
-        const sourceItem = selectedCashSale?.PosCashSaleOrderItems.find(
-            (item) => item.CompanyStockDetail.id === formProduct.id,
-        );
+        const sourceItem = findSaleLineForProduct(formProduct.id);
         if (selectedCashSale && !sourceItem) {
             toast.error('Refund items must come from the selected cash sale.');
             return;
         }
-        if (sourceItem && quantityToAdd > sourceItem.quantity) {
+        if (sourceItem && quantityToAdd > getCashSaleLineReturnableQuantity(sourceItem)) {
             toast.error('Refund quantity cannot exceed the original sale quantity.');
             return;
         }
@@ -243,24 +287,28 @@ export default function CashRefundScreen() {
         //     setIsSerialNumberModalOpen(true);
         // } else {
 
-        const existingItem = cartItems.find((item) => item.id === formProduct.id && !item.selectedSerialNumber);
+        // Returning against the selected sale: update (or restore) the row for that exact
+        // sale line, priced from the invoice's net amounts.
+        if (sourceItem) {
+            const saleLineId = getSaleLineId(sourceItem);
+            const refundRow = buildRefundRowFromSaleLine(sourceItem, quantityToAdd);
+            setCartItems((current) =>
+                current.some((item) => item.posCashSaleOrderItemId === saleLineId)
+                    ? current.map((item) =>
+                          item.posCashSaleOrderItemId === saleLineId
+                              ? { ...item, quantity: quantityToAdd, lineTotal: refundRow.lineTotal }
+                              : item,
+                      )
+                    : [...current, refundRow],
+            );
+            setFormProduct(null);
+            return;
+        }
+
+        const existingItem = cartItems.find(
+            (item) => item.id === formProduct.id && !item.selectedSerialNumber && !item.posCashSaleOrderItemId,
+        );
         if (existingItem) {
-            if (sourceItem) {
-                const sourceTotal = sourceItem.lineTotal || sourceItem.unitPrice * sourceItem.quantity;
-                setCartItems((current) =>
-                    current.map((item) =>
-                        item.posCashSaleOrderItemId === (sourceItem as { id?: string }).id
-                            ? {
-                                  ...item,
-                                  quantity: quantityToAdd,
-                                  lineTotal: sourceTotal * (quantityToAdd / sourceItem.quantity),
-                              }
-                            : item,
-                    ),
-                );
-                setFormProduct(null);
-                return;
-            }
             toast.error(`${existingItem.description} (${existingItem.generalCode}) - already added`);
             return;
         }
@@ -284,7 +332,17 @@ export default function CashRefundScreen() {
 
         setFormProduct(null);
         // }
-    }, [formProduct, formQuantity, lineTotal, formLineComment]);
+    }, [
+        formProduct,
+        formPrice,
+        formQuantity,
+        lineTotal,
+        formComment,
+        formLineComment,
+        cartItems,
+        selectedCashSale,
+        findSaleLineForProduct,
+    ]);
 
     // const handleSelectSerialNumber = useCallback(
     //     (serialNumber: SerialNumber, selectedProductForSerialNumber: Product) => {
@@ -315,18 +373,29 @@ export default function CashRefundScreen() {
         setScannedBarcode(String(barcode));
     };
 
+    // A refund row maps to exactly one sale line by its id. Product matching is only a
+    // fallback for rows without one, and never picks a free line for a paid row.
     const getSourceSaleItem = (item: Pick<CashRefundCartItem, 'id' | 'posCashSaleOrderItemId'>) => {
         const saleItems = selectedCashSale?.PosCashSaleOrderItems || [];
-        return (
-            saleItems.find((saleItem) => (saleItem as { id?: string }).id === item.posCashSaleOrderItemId) ||
-            saleItems.find((saleItem) => saleItem.CompanyStockDetail.id === item.id)
+        if (item.posCashSaleOrderItemId) {
+            return saleItems.find((saleItem) => getSaleLineId(saleItem) === item.posCashSaleOrderItemId);
+        }
+        return saleItems.find(
+            (saleItem) => saleItem.CompanyStockDetail?.id === item.id && !isCashSaleFreeLine(saleItem),
         );
     };
 
+    const getMaxReturnQuantity = (item: CashRefundCartItem) => {
+        if (typeof item.maxReturnableQuantity === 'number') return item.maxReturnableQuantity;
+        const sourceItem = getSourceSaleItem(item);
+        return sourceItem ? getCashSaleLineReturnableQuantity(sourceItem) : undefined;
+    };
+
     const getRefundLineTotal = (item: CashRefundCartItem, quantity: number) => {
+        if (item.isFree) return 0;
         const sourceItem = getSourceSaleItem(item);
         if (sourceItem && sourceItem.quantity > 0) {
-            return (sourceItem.lineTotal * quantity) / sourceItem.quantity;
+            return (getCashSaleLineNetTotal(sourceItem) * quantity) / sourceItem.quantity;
         }
         return (item.unitPrice || 0) * quantity;
     };
@@ -336,17 +405,21 @@ export default function CashRefundScreen() {
         setScannedBarcode('');
     }
 
-    const handleCartQuantitySet = useCallback((itemId: string, newQuantity: number, serialNumber?: string) => {
+    // Rows loaded from the invoice stay visible at 0 (not returned) and are left out of the
+    // payload; manually added rows are removed at 0 as before.
+    const handleCartQuantitySet = useCallback((lineKey: string, newQuantity: number, serialNumber?: string) => {
     setCartItems((prevItems) => {
         return prevItems
             .map((item) => {
                 const isMatch =
-                    item.id === itemId &&
+                    getCashRefundLineKey(item) === lineKey &&
                     (serialNumber ? item.selectedSerialNumber === serialNumber : !item.selectedSerialNumber);
                 if (isMatch) {
-                    if (isNaN(newQuantity) || newQuantity <= 0) return null;
-                    const sourceItem = getSourceSaleItem(item);
-                    if (sourceItem && newQuantity > sourceItem.quantity) {
+                    if (isNaN(newQuantity) || newQuantity <= 0) {
+                        return item.posCashSaleOrderItemId ? { ...item, quantity: 0, lineTotal: 0 } : null;
+                    }
+                    const maxQuantity = getMaxReturnQuantity(item);
+                    if (maxQuantity !== undefined && newQuantity > maxQuantity) {
                         toast.error('Refund quantity cannot exceed the original sale quantity.');
                         return item;
                     }
@@ -359,18 +432,20 @@ export default function CashRefundScreen() {
     });
 }, [selectedCashSale]);
 
-    const handleCartQuantityChange = useCallback((itemId: string, change: number, serialNumber?: string) => {
+    const handleCartQuantityChange = useCallback((lineKey: string, change: number, serialNumber?: string) => {
         setCartItems((prevItems) => {
             return prevItems
                 .map((item) => {
                     const isMatch =
-                        item.id === itemId &&
+                        getCashRefundLineKey(item) === lineKey &&
                         (serialNumber ? item.selectedSerialNumber === serialNumber : !item.selectedSerialNumber);
                     if (isMatch) {
                         const newQuantity = item.quantity + change;
-                        if (newQuantity <= 0) return null;
-                        const sourceItem = getSourceSaleItem(item);
-                        if (sourceItem && newQuantity > sourceItem.quantity) {
+                        if (newQuantity <= 0) {
+                            return item.posCashSaleOrderItemId ? { ...item, quantity: 0, lineTotal: 0 } : null;
+                        }
+                        const maxQuantity = getMaxReturnQuantity(item);
+                        if (maxQuantity !== undefined && newQuantity > maxQuantity) {
                             toast.error('Refund quantity cannot exceed the original sale quantity.');
                             return item;
                         }
@@ -383,10 +458,10 @@ export default function CashRefundScreen() {
         });
     }, [selectedCashSale]);
 
-    const handleRemoveFromCart = useCallback((itemId: string, serialNumber?: string) => {
+    const handleRemoveFromCart = useCallback((lineKey: string, serialNumber?: string) => {
         setCartItems((prevItems) => {
             return prevItems.filter((item) => {
-                const isMatch = item.id === itemId;
+                const isMatch = getCashRefundLineKey(item) === lineKey;
                 // && (serialNumber ? item.selectedSerialNumber === serialNumber : !item.selectedSerialNumber);
                 return !isMatch;
             });
@@ -398,11 +473,15 @@ export default function CashRefundScreen() {
             toast.error('Cart is empty. Please add products before accepting payment.');
             return;
         }
+        if (!cartItems.some((item) => (Number(item.quantity) || 0) > 0)) {
+            toast.error('Enter a return quantity for at least one item.');
+            return;
+        }
         // Lock in the refund UUID when the refund attempt starts so a retry of the
         // same attempt reuses it.
         getRefundId();
         setShowPaymentScreen(true);
-    }, [cartItems.length, getRefundId]);
+    }, [cartItems, getRefundId]);
 
     const handleResetAllSaleState = useCallback(() => {
         setCartItems([]);
@@ -429,6 +508,9 @@ export default function CashRefundScreen() {
             isSplitPayment,
             payments,
         }: PaymentSuccessType) => {
+            // Rows actually being returned (zero-quantity invoice rows are not part of it).
+            const returnedItems = cartItems.filter((item) => (Number(item.quantity) || 0) > 0);
+
             const isCardTender =
                 selectedPaymentMethod?.type === TENDER_TYPES?.CREDIT_CARD ||
                 selectedPaymentMethod?.type === TENDER_TYPES?.DEBIT_CARD;
@@ -473,18 +555,9 @@ export default function CashRefundScreen() {
                           cardExpiryDate,
                       }
                     : {}),
-                items: cartItems.map((item) => ({
-                    companyStockDetailId: item.id,
-                    companyStockPricingId: item.selectedPricing.id,
-                    companyTaxRateId: item.companyTaxRateId,
-                    posCashSaleOrderItemId: item.posCashSaleOrderItemId,
-                    quantity: item.quantity,
-                    unitPrice: item.unitPrice,
-                    lineTotal: item.lineTotal,
-                    comment: item.comment,
-                    lineComment: item.lineComment,
-                    isRestocked: item.isRestocked,
-                })),
+                // Ticket 358: zero-quantity rows are omitted, each row keeps its exact sale
+                // line id, and free rows go at zero money with their real return quantity.
+                items: buildCashRefundPayloadItems(cartItems),
                 ...(customerData ? { customer: customerData } : {}),
                 ...(selectedCashSale ? { posCashSaleOrderId: selectedCashSale?.id } : {}),
                 ...(selectedRep ? { representativeId: selectedRep?.id } : {}),
@@ -505,7 +578,7 @@ export default function CashRefundScreen() {
                         } else {
                             setPrintData({
                                 cashRefund: payload,
-                                cartItems: cartItems.map((item) => {
+                                cartItems: returnedItems.map((item) => {
                                     const {
                                         quantity,
                                         unitPrice,
@@ -547,7 +620,7 @@ export default function CashRefundScreen() {
                                 // same refund rather than creating a duplicate.
                                 id: payload.id,
                                 PosTenderType: selectedPaymentMethod,
-                                PosCashRefundItems: cartItems.map((item) => {
+                                PosCashRefundItems: returnedItems.map((item) => {
                                     const {
                                         quantity,
                                         unitPrice,
@@ -623,7 +696,7 @@ export default function CashRefundScreen() {
                 },
             });
         },
-        [cartItems, customerData, getRefundId],
+        [cartItems, customerData, getRefundId, selectedCashSale, selectedRep, isOnline],
     );
 
     function onCloseInvoice() {
@@ -642,6 +715,11 @@ export default function CashRefundScreen() {
                         <Tooltip>
                             <TooltipTrigger asChild>
                                 <span className="block truncate">
+                                    {item.isFree ? (
+                                        <span className="mr-1 rounded bg-green-100 px-1 text-[10px] font-semibold text-green-700">
+                                            FREE
+                                        </span>
+                                    ) : null}
                                     {item.itemCode}
                                     {/* {item.selectedSerialNumber ? `(${item.selectedSerialNumber})` : ''} */}
                                 </span>
@@ -666,30 +744,35 @@ export default function CashRefundScreen() {
                             variant="outline"
                             size="icon"
                             className="h-6 w-6 bg-transparent"
-                            onClick={() => handleCartQuantityChange(item.id, -1, item.selectedSerialNumber)}
+                            onClick={() => handleCartQuantityChange(getCashRefundLineKey(item), -1, item.selectedSerialNumber)}
                         >
                             <MinusIcon className="h-3 w-3" />
                             <span className="sr-only">Decrease quantity</span>
                         </Button>
                         <Input
     type="number"
-    min={1}
+    min={item.posCashSaleOrderItemId ? 0 : 1}
     value={item.quantity}
     onChange={(e) => {
         const raw = e.target.value;
         // allow the field to be temporarily empty while typing
         if (raw === '') {
-            handleCartQuantitySet(item.id, 0, item.selectedSerialNumber); 
+            handleCartQuantitySet(getCashRefundLineKey(item), 0, item.selectedSerialNumber);
             return;
         }
         const value = parseInt(raw, 10);
-        handleCartQuantitySet(item.id, value, item.selectedSerialNumber);
+        handleCartQuantitySet(getCashRefundLineKey(item), value, item.selectedSerialNumber);
     }}
     onBlur={(e) => {
-        // if left empty or invalid on blur, reset to 1
+        // if left empty or invalid on blur, invoice rows stay at 0 (not returned),
+        // manual rows reset to 1
         const value = parseInt(e.target.value, 10);
         if (isNaN(value) || value <= 0) {
-            handleCartQuantitySet(item.id, 1, item.selectedSerialNumber);
+            handleCartQuantitySet(
+                getCashRefundLineKey(item),
+                item.posCashSaleOrderItemId ? 0 : 1,
+                item.selectedSerialNumber,
+            );
         }
     }}
     className="h-6 w-10 p-0 text-center text-xs"
@@ -699,7 +782,7 @@ export default function CashRefundScreen() {
                             size="icon"
                             className="h-6 w-6 bg-transparent"
                             onClick={(e) => {
-                                handleCartQuantityChange(item.id, 1, item.selectedSerialNumber);
+                                handleCartQuantityChange(getCashRefundLineKey(item), 1, item.selectedSerialNumber);
                             }}
                         >
                             <PlusIcon className="h-3 w-3" />
@@ -727,7 +810,9 @@ export default function CashRefundScreen() {
                 render: (item: CashRefundCartItem) => (
                     <Checkbox
                         checked={item.isRestocked}
-                        onCheckedChange={(val) => handleDamageItems(item.id, Boolean(val), item.selectedSerialNumber)}
+                        onCheckedChange={(val) =>
+                            handleDamageItems(getCashRefundLineKey(item), Boolean(val), item.selectedSerialNumber)
+                        }
                     />
                 ),
             },
@@ -741,7 +826,7 @@ export default function CashRefundScreen() {
                         size="icon"
                         className="h-6 w-6 text-red-500 hover:text-red-700"
                         // onClick={() => handleRemoveFromCart(item.id, item.selectedSerialNumber)}
-                        onClick={() => handleRemoveFromCart(item.id)}
+                        onClick={() => handleRemoveFromCart(getCashRefundLineKey(item))}
                     >
                         <Trash2Icon className="h-4 w-4" />
                         <span className="sr-only">Remove item</span>
@@ -749,19 +834,19 @@ export default function CashRefundScreen() {
                 ),
             },
         ],
-        [handleCartQuantityChange, handleRemoveFromCart],
+        [handleCartQuantityChange, handleCartQuantitySet, handleRemoveFromCart, currencySymbol],
     );
 
     const handleCustomerInfo = (data: CashRefundCustomerSchema) => {
         setCustomerData(data);
     };
 
-    const handleDamageItems = useCallback((itemId: string, isRestocked: boolean, serialNumber?: string) => {
+    const handleDamageItems = useCallback((lineKey: string, isRestocked: boolean, serialNumber?: string) => {
         setCartItems((prevItems) => {
             return prevItems
                 .map((item) => {
                     const isMatch =
-                        item.id === itemId &&
+                        getCashRefundLineKey(item) === lineKey &&
                         (serialNumber ? item.selectedSerialNumber === serialNumber : !item.selectedSerialNumber);
                     if (isMatch) {
                         return { ...item, isRestocked };

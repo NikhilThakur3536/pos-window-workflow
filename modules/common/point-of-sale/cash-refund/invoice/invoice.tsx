@@ -39,6 +39,10 @@ const CashSaleInvoice = ({ printData, isDuplicate = false }: CashSaleInvoiceType
         //@ts-ignore
         cashRefund?.PosTenderType?.description ||
         'N/A';
+    // Ticket 358: a returned free item is sent at zero money; never print its shelf price.
+    const isFreeRefundRow = (item: { isFree?: boolean; unitPrice?: number; lineTotal?: number }) =>
+        !!item?.isFree || (Number(item?.unitPrice) === 0 && Number(item?.lineTotal) === 0);
+
     const formatCurrency = (amount: number) => {
         return `${currencySymbol} ${amount ? amount.toFixed(2) : Number(0).toFixed(2)}`;
     };
@@ -198,7 +202,9 @@ const CashSaleInvoice = ({ printData, isDuplicate = false }: CashSaleInvoiceType
                                             className="p-0.5 text-right align-top break-words whitespace-normal"
                                             style={{ fontSize: FS.tiny, fontWeight: FW.normal }}
                                         >
-                                            {item?.selectedPricing?.priceExclusive
+                                            {isFreeRefundRow(item)
+                                                ? Number(0).toFixed(2)
+                                                : item?.selectedPricing?.priceExclusive
                                                 ? item.selectedPricing.priceExclusive.toFixed(2)
                                                 : (
                                                       Number(item.unitPrice ?? 0) /
@@ -223,7 +229,9 @@ const CashSaleInvoice = ({ printData, isDuplicate = false }: CashSaleInvoiceType
                                             className="p-0.5 text-right align-top break-words whitespace-normal"
                                             style={{ fontSize: FS.tiny, fontWeight: FW.normal }}
                                         >
-                                            {(item?.selectedPricing?.priceInclusive ?? item.unitPrice).toFixed(2)}
+                                            {isFreeRefundRow(item)
+                                                ? `FREE ${Number(0).toFixed(2)}`
+                                                : (item?.selectedPricing?.priceInclusive ?? item.unitPrice).toFixed(2)}
                                             <br />x{item.quantity}
                                         </TableCell>
                                     </TableRow>

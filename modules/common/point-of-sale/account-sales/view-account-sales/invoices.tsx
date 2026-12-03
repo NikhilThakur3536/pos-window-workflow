@@ -11,7 +11,6 @@ import {
     FilterProps,
     useGetAccountSalesOffline,
     getAccountSales,
-    getDisplayQuantity,
 } from '@/api-queries/point-of-sale/account-sales/account-sales';
 import {
     DropdownMenu,
@@ -206,13 +205,8 @@ const ViewAccountSalesInvoice = () => {
             accessorKey: 'totalQuantity',
             header: 'Total Products',
             cell: ({ row }) => {
-                // Count the physical units: paid + free. Free reward lines carry quantity 0
-                // with their units in freeQuantity, so summing quantity alone hides them.
-                const totalQuantity =
-                    row.original.DebtorInvoicingOrderItems?.reduce(
-                        (acc, item) => acc + getDisplayQuantity(item),
-                        0,
-                    ) || 0;
+                // Total Products is the number of item lines on the invoice, not the summed units.
+                const totalQuantity = row.original.DebtorInvoicingOrderItems?.length ?? 0;
                 return <div>{totalQuantity}</div>;
             },
         },

@@ -170,8 +170,7 @@ const ViewAccountSalesQuotations = () => {
             accessorKey: 'totalQuantity',
             header: 'Total Products',
             cell: ({ row }) => {
-                const totalQuantity =
-                    row.original.priceQuotationItems?.reduce((acc, item) => acc + (item.quantity || 0), 0) || 0;
+                const totalQuantity = row.original.priceQuotationItems?.length ?? 0;
                 return <div>{totalQuantity}</div>;
             },
         },

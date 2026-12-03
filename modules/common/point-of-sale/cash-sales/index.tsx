@@ -71,6 +71,8 @@ import {
     collectPromotionRewardItems,
     mergePromotionRewardItems,
     toEvaluateRewardItem,
+    getEvaluatedFreeLineDetails,
+    getRewardIndexFromLineKey,
     getLineUnitPrice,
     getLineSubtotal,
     getLinePromotionDiscount,
@@ -882,6 +884,8 @@ export default function POSScreen() {
         // Engine's discounted unit price, shown in green with the list price struck through.
         promotionalPrice?: number;
         freeQuantity: number;
+        // Pieces per pack of the free product (display only; freeQuantity is in packs).
+        freePackSize?: number;
         // Name of the free item (when it differs from the qualifying row) and the offer that
         // granted it. Set on the evaluated free rows and shown in the Free column.
         freeDescription: string;
@@ -975,42 +979,30 @@ export default function POSScreen() {
             }),
         );
 
-        // Item code / description for a free line whose product is not otherwise in the cart.
-        const rewardInfoByProduct = new Map<string, { itemCode?: string; description?: string }>();
-        for (const offer of freshCartEvaluation?.freeItemOffers ?? []) {
-            for (const reward of offer.rewardItems ?? []) {
-                if (reward.companyStockDetailId && !rewardInfoByProduct.has(reward.companyStockDetailId)) {
-                    rewardInfoByProduct.set(reward.companyStockDetailId, {
-                        itemCode: (reward as { itemCode?: string }).itemCode,
-                        description: (reward as { description?: string }).description,
-                    });
-                }
-            }
-        }
+        // Free rows are identified by lineKey: `line-free-N` is the Nth reward line that was
+        // sent, which keeps the configured reward's code, description, pricing and tax even
+        // when the engine's line omits them. Never matched by product id, because a paid line
+        // and a free line can be the same product.
         const freeRows: CartDisplayRow[] = evaluatedFreeLines.map((line) => {
-            const display = line as unknown as EvaluatedLineDisplay;
-            const productId = display.companyStockDetailId ?? '';
+            const reward = cartRewardLines[getRewardIndexFromLineKey(line.lineKey)];
+            const details = getEvaluatedFreeLineDetails(line, reward);
+            const productId = details.companyStockDetailId;
+            // Same product already on a paid row: only used for its product master data
+            // (stock, pack size). The free row's own code / description / IDs win.
             const base = cartItems.find((item) => item.id === productId);
-            const info = rewardInfoByProduct.get(productId);
-            // Applied free units: the engine's rewarded quantity for this line, not the echoed
-            // request quantity (which can be the offer's "could still add" count or a pack size).
-            const allocation =
-                line.allocations?.find((candidate) => candidate.lineKey === line.lineKey) ?? line.allocations?.[0];
-            const quantity =
-                [allocation?.rewardedQuantity, line.freeQuantity, display.quantity]
-                    .map((value) => Number(value ?? 0))
-                    .find((value) => value > 0) ?? 0;
-            // List price of the free unit (evaluate's `unitPrice`), shown struck through next to 0.00.
-            const rawUnitPrice = (line as unknown as { unitPrice?: number }).unitPrice;
-            const unitPrice = typeof rawUnitPrice === 'number' ? rawUnitPrice : getLineUnitPrice(line);
-            const allocationDiscount = Number(allocation?.discountAmount ?? 0);
-            const freeDiscount = allocationDiscount > 0 ? allocationDiscount : getLinePromotionDiscount(line);
+            const packSize = details.packSize ?? (Number(base?.packSize) > 0 ? Number(base?.packSize) : undefined);
+            const quantity = details.quantity;
+            const unitPrice = details.unitPrice;
             const row = {
                 ...(base ?? {}),
                 id: productId,
-                itemCode: base?.itemCode ?? info?.itemCode,
-                description: base?.description ?? info?.description ?? 'Free item',
+                itemCode: details.itemCode || base?.itemCode,
+                description: details.description || base?.description || details.itemCode,
+                ...(details.companyStockPricingId ? { companyStockPricingId: details.companyStockPricingId } : {}),
+                ...(details.companyTaxRateId !== undefined ? { companyTaxRateId: details.companyTaxRateId } : {}),
+                ...(packSize ? { packSize } : {}),
                 quantity,
+                freeQuantity: quantity,
                 unitPrice,
                 lineKey: line.lineKey,
                 isFree: true,
@@ -1025,15 +1017,16 @@ export default function POSScreen() {
             views.set(row, {
                 unitPrice,
                 lineSubtotal: unitPrice * quantity,
-                promotionDiscount: freeDiscount,
+                promotionDiscount: details.rewardValue,
                 promotionName: lineName(line),
                 promotionalPrice: typeof line.finalUnitPrice === 'number' ? line.finalUnitPrice : 0,
                 freeQuantity: quantity,
+                freePackSize: packSize,
                 freeDescription: row.description || '',
                 freePromotionName: lineName(line),
                 manualDiscount: 0,
                 discountPercentage: 0,
-                lineTotal: getLineTotalAfterDiscounts(line),
+                lineTotal: details.amountCharged,
             });
             return row;
         });
@@ -1044,7 +1037,7 @@ export default function POSScreen() {
             // visible lines add up to checkoutTotals.subtotal / total.
             cartDisplayRows: freeRows.length ? [...cartItems, ...freeRows] : cartItems,
         };
-    }, [cartItems, freshCartEvaluation]);
+    }, [cartItems, cartRewardLines, freshCartEvaluation]);
 
     // Applied promotions (backend `applications`) for the cart summary.
     const appliedPromotionSummary = useMemo(
@@ -3154,6 +3147,11 @@ export default function POSScreen() {
                               return (
                                   <div className="text-green-700" title={title || undefined}>
                                       {freeQuantity}
+                                      {view?.freePackSize && view.freePackSize > 1 ? (
+                                          <div className="text-[9px] font-normal">
+                                              {freeQuantity === 1 ? 'pack' : 'packs'} · {view.freePackSize} pcs each
+                                          </div>
+                                      ) : null}
                                       {promotionName ? (
                                           <div className="truncate text-[9px] font-normal">{promotionName}</div>
                                       ) : null}
