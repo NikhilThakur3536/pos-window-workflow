@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -8,15 +8,30 @@ import { useForm } from 'react-hook-form';
 import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { z } from 'zod';
 import { toast } from 'sonner';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
     useApproveStockDisposition,
     useCancelStockDisposition,
     useWriteOffStockDisposition,
     useReturnStockDispositionToSupplier,
     StockDisposition,
+    getStockDispositionById,
+    invalidateNST,
+    NST_APPROVE_ACTION_CODE,
+    NST_SELLABLE_APPROVAL_STATUS,
 } from '@/api-queries/nst';
 import ApprovalDialog from '@/components/approval/ApprovalDialog';
-import { isApprovalRequiredError, type ApprovalAction } from '@/hooks/use-approval-required';
+import {
+    isApprovalRequiredError,
+    type ApprovalAction,
+    type ApprovalRequiredInfo,
+} from '@/hooks/use-approval-required';
+
+// 409 from stockDisposition/approve: someone else approved it first. The list is stale,
+// so refresh it and stop — never raise another approval request for it.
+const isAlreadyApprovedError = (error: unknown): boolean =>
+    // @ts-ignore
+    error?.response?.status === 409;
 
 export type NSTActionType = 'APPROVE' | 'CANCEL' | 'WRITE_OFF' | 'RETURN';
 
@@ -40,6 +55,11 @@ const NSTActionsDialog = ({ open, onClose, disposition, action }: NSTActionsDial
     const [approvalOpen, setApprovalOpen] = useState(false);
     const [pendingApprovalId, setPendingApprovalId] = useState<string | null>(null);
     const [approvals, setApprovals] = useState<ApprovalAction[] | undefined>(undefined);
+    // Routing details from the 428 (approver group, allowed methods, expiry) for the dialog.
+    const [approvalInfo, setApprovalInfo] = useState<ApprovalRequiredInfo | null>(null);
+    // The exact body of the first approve attempt, resent unchanged after supervisor approval.
+    const approveBodyRef = useRef<{ id: string; reason?: string } | null>(null);
+    const queryClient = useQueryClient();
 
     const approveMut = useApproveStockDisposition();
     const cancelMut = useCancelStockDisposition();
@@ -57,16 +77,49 @@ const NSTActionsDialog = ({ open, onClose, disposition, action }: NSTActionsDial
             setApprovalOpen(false);
             setPendingApprovalId(null);
             setApprovals(undefined);
+            setApprovalInfo(null);
+            approveBodyRef.current = null;
         }
     }, [open, disposition]);
 
     const isApprove = action === 'APPROVE';
 
+    // POST stockDisposition/approve takes { id, reason }.
     const buildApprovePayload = () => ({
         id: disposition?.id || '',
-        ...(disposition?.companyDebtorId ? { companyDebtorId: disposition.companyDebtorId } : {}),
         reason: form.getValues('reason'),
     });
+
+    // Close both popups and refresh the allocation list.
+    const closeAndRefresh = () => {
+        setApprovalOpen(false);
+        invalidateNST(queryClient);
+        onClose();
+    };
+
+    // While the supervisor popup is waiting, watch the allocation itself. If it gets
+    // approved elsewhere, the waiting popup is stale: refresh and close it.
+    const watchQuery = useQuery({
+        queryKey: ['nst-approval-watch', disposition?.id],
+        queryFn: () =>
+            getStockDispositionById({
+                id: disposition?.id || '',
+                ...(disposition?.companyDebtorId ? { companyDebtorId: disposition.companyDebtorId } : {}),
+            }),
+        enabled: isApprove && open && approvalOpen && !!disposition?.id,
+        refetchInterval: 4000,
+        refetchIntervalInBackground: false,
+        retry: false,
+        gcTime: 0,
+    });
+    const watchedApprovalStatus = watchQuery.data?.data?.approvalStatus;
+
+    useEffect(() => {
+        if (!isApprove || !open || !approvalOpen) return;
+        if (watchedApprovalStatus !== NST_SELLABLE_APPROVAL_STATUS) return;
+        toast.info('This stock allocation has already been approved.');
+        closeAndRefresh();
+    }, [watchedApprovalStatus, approvalOpen, open, isApprove]);
 
     const handleApproveResult = (data: { success: boolean; message?: string }) => {
         if (data?.success) {
@@ -82,22 +135,30 @@ const NSTActionsDialog = ({ open, onClose, disposition, action }: NSTActionsDial
     // the action code the 428 reported.
     const runApprove = (approvalToken: string, tokens?: Record<string, string>) => {
         if (!disposition) return;
+        // Same API and same body as the first attempt, with the token as X-Approval-Token.
+        const token = tokens?.[NST_APPROVE_ACTION_CODE] || approvalToken;
         approveMut.mutate(
-            {
-                ...buildApprovePayload(),
-                ...(tokens && Object.keys(tokens).length ? { approvalTokens: tokens } : { approvalToken }),
-            },
+            { ...(approveBodyRef.current || buildApprovePayload()), approvalToken: token },
             { onSuccess: handleApproveResult, onError: handleApproveError },
         );
     };
 
     const handleApproveError = (error: unknown) => {
+        if (isAlreadyApprovedError(error)) {
+            toast.info(
+                // @ts-ignore
+                error?.response?.data?.message || 'This stock allocation is already approved. Refresh the list.',
+            );
+            closeAndRefresh();
+            return;
+        }
         const info = isApprovalRequiredError(error);
         if (info) {
             // The first attempt may already have been gated; remember the request so
             // the retry targets the approval the backend actually asked for.
             setPendingApprovalId(info.approvalRequestId || disposition?.approvalId || disposition?.id || null);
             setApprovals(info.approvals);
+            setApprovalInfo(info);
             setApprovalOpen(true);
         } else {
             // @ts-ignore
@@ -108,8 +169,10 @@ const NSTActionsDialog = ({ open, onClose, disposition, action }: NSTActionsDial
     // Called when the user confirms. The backend decides whether approval is needed;
     // only a 428 opens the supervisor dialog.
     const startApprove = () => {
-        if (!disposition) return;
-        approveMut.mutate(buildApprovePayload(), {
+        if (!disposition || approveMut.isPending) return;
+        const body = buildApprovePayload();
+        approveBodyRef.current = body;
+        approveMut.mutate(body, {
             onSuccess: handleApproveResult,
             onError: handleApproveError,
         });
@@ -230,6 +293,10 @@ const NSTActionsDialog = ({ open, onClose, disposition, action }: NSTActionsDial
                 onClose={() => setApprovalOpen(false)}
                 approvalRequestId={pendingApprovalId || undefined}
                 approvals={approvals}
+                allowedMethods={approvalInfo?.allowedMethods}
+                approverGroupName={approvalInfo?.approverGroupName}
+                scopeLabel={approvalInfo?.scopeLabel}
+                expiresAt={approvalInfo?.expiresAt}
                 actionLabel={actionLabel}
                 onApproved={runApprove}
             />
