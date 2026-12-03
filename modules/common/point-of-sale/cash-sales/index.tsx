@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ListOnlyTable } from '@/components/list-only-table';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { MinusIcon, PackagePlus, PlusIcon, Trash2Icon } from 'lucide-react';
+import { Loader2, MinusIcon, PackagePlus, PlusIcon, Trash2Icon } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { toast } from 'sonner';
 import { Label } from '@/components/ui/label';
@@ -50,7 +50,7 @@ import { getDBData, setDBData } from '@/offline/db';
 import { apiUrls } from '@/api-queries';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { CheckoutTotalsSummary } from '@/components/custom-components/checkout-totals-summary';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { UserDetails } from '@/api-queries/user';
 import SupervisorLogin from '../../hoc/supervisor-login';
 import BarcodeScanner from '../../hoc/bar-code-scanner';
@@ -114,7 +114,14 @@ import NegativeStockOverrideDialog from './negative-stock-override-dialog';
 import { useGetSecurityActions } from '@/api-queries/security';
 import { useResolvePricingMatrix } from '@/api-queries/pricing-policy';
 import { type PackageScan } from '@/api-queries/company-stock-barcodes';
-import { useActiveTillSession, getTillBalanceStatus, isTillSessionActive } from '@/api-queries/till-session';
+import {
+    useActiveTillSession,
+    getTillBalanceStatus,
+    isTillSessionActive,
+    useGetCurrentUserSession,
+} from '@/api-queries/till-session';
+import { getCurrentShift, type CurrentShiftResponse, type ShiftDetails } from '@/api-queries/till-management/shifts';
+import { getApiErrorMessage } from '@/utils/terminal-errors';
 import { useTillSessionState } from '@/stores/till-session.store';
 import OpenTillDialog from './open-till-dialog';
 import TillDrawerStatus from './till-drawer-status';
@@ -239,6 +246,19 @@ const lineMatches = (item: CashSaleCartItem, itemId: string, serialNumber?: stri
     );
 };
 
+// Ticket 356: an open shift on this till may belong to a different login (for example the
+// same cashier signed in on the EXE). Ownership is decided by the login session, not the user.
+const TILL_IN_USE_MESSAGE =
+    'This till is already in use by another login. Complete its cash-up and handover before using it here.';
+
+type TillGateStatus = 'offline' | 'checking' | 'own' | 'in-use' | 'closed' | 'error';
+
+function extractCurrentShift(payload: CurrentShiftResponse['data']): ShiftDetails | null {
+    if (!payload) return null;
+    if ('id' in payload) return payload as ShiftDetails;
+    return payload.shift || payload.currentShift || null;
+}
+
 export default function POSScreen() {
     const queryClient = useQueryClient();
     const [isLoading, setIsLoading] = useState(false);
@@ -252,17 +272,6 @@ export default function POSScreen() {
     // Active till session: online checkouts must be recorded against an opened till session.
     const activeTillSessionQuery = useActiveTillSession(isOnline);
     const activeTillSession = activeTillSessionQuery.data?.data;
-
-    useEffect(() => {
-        if (!isOnline) return;
-        // A session is open when the backend reports status ACTIVE (from
-        // /session/active and /session/open) or OPEN.
-        if (isTillSessionActive(activeTillSession) && activeTillSession.companyId === selectedCompanyId) {
-            useTillSessionState.getState().setTillSession(activeTillSession);
-        } else if (activeTillSessionQuery.isFetched) {
-            useTillSessionState.getState().clearTillSession();
-        }
-    }, [activeTillSession, activeTillSessionQuery.isFetched, isOnline, selectedCompanyId]);
 
     const [showOpenTillDialog, setShowOpenTillDialog] = useState(false);
 
@@ -285,30 +294,89 @@ export default function POSScreen() {
           ? activeTillSession
           : null;
 
-    // Prompt on POS load: once the session state is known and there is no open
-    // session, the Open Till dialog is raised immediately rather than waiting for
-    // the first checkout attempt. A dismissed prompt is not re-raised in a loop -
-    // the checkout gate still re-opens it if the cashier tries to take payment.
-    const autoPromptedRef = useRef(false);
-    useEffect(() => {
-        if (!isOnline) return;
-        const sessionKnown = activeTillSessionQuery.isFetched && !activeTillSessionQuery.isError;
-        if (hasOpenSessionForUi) {
-            autoPromptedRef.current = false;
-            return;
+    // Ticket 356: on entering Cash Sale, check the existing till session and shift before
+    // anything asks for an opening float. The Open Till dialog is no longer raised on load;
+    // it opens only when the cashier chooses Open Till (or tries to check out on a closed till).
+    const currentShiftQuery = useQuery({
+        queryKey: ['shift', 'current'],
+        queryFn: getCurrentShift,
+        enabled: isOnline,
+        refetchOnWindowFocus: true,
+    });
+    // The login session id saved at sign-in; the current-session API is only asked when it is missing.
+    const currentSessionQuery = useGetCurrentUserSession(isOnline && !!authUser?.token && !authUser?.sessionId);
+    const currentLoginSessionId =
+        authUser?.sessionId || currentSessionQuery.data?.data?.sessionId || currentSessionQuery.data?.data?.id;
+    const currentShift = extractCurrentShift(currentShiftQuery.data?.data);
+
+    const tillGate = useMemo((): { status: TillGateStatus; message?: string } => {
+        if (!isOnline) return { status: 'offline' };
+        if (
+            activeTillSessionQuery.isLoading ||
+            currentShiftQuery.isLoading ||
+            (!authUser?.sessionId && currentSessionQuery.isLoading)
+        ) {
+            return { status: 'checking' };
         }
-        if (!sessionKnown || !hasActiveTillAssignment) return;
-        if (!autoPromptedRef.current) {
-            autoPromptedRef.current = true;
-            setShowOpenTillDialog(true);
+        const failedQuery = [activeTillSessionQuery, currentShiftQuery].find((q) => q.isError);
+        if (failedQuery) {
+            return {
+                status: 'error',
+                message: getApiErrorMessage(failedQuery.error, 'Could not check the till status.'),
+            };
         }
+        if (currentShiftQuery.data?.success === false) {
+            return { status: 'error', message: currentShiftQuery.data.message || 'Could not check the till status.' };
+        }
+        if (currentShift && currentShift.status === 'OPEN') {
+            // Compare login sessions: the same staff member on EXE and WEB has different sessions.
+            if (!currentLoginSessionId || !currentShift.userSessionId) {
+                return { status: 'error', message: 'Could not confirm which login owns the open shift on this till.' };
+            }
+            return currentShift.userSessionId === currentLoginSessionId
+                ? { status: 'own' }
+                : { status: 'in-use', message: TILL_IN_USE_MESSAGE };
+        }
+        if (isTillSessionActive(activeTillSession) && activeTillSession.companyId === selectedCompanyId) {
+            return { status: 'own' };
+        }
+        return { status: 'closed' };
     }, [
         isOnline,
-        activeTillSessionQuery.isFetched,
+        activeTillSessionQuery.isLoading,
         activeTillSessionQuery.isError,
-        hasOpenSessionForUi,
-        hasActiveTillAssignment,
+        activeTillSessionQuery.error,
+        currentShiftQuery.isLoading,
+        currentShiftQuery.isError,
+        currentShiftQuery.error,
+        currentShiftQuery.data,
+        currentSessionQuery.isLoading,
+        authUser?.sessionId,
+        currentLoginSessionId,
+        currentShift,
+        activeTillSession,
+        selectedCompanyId,
     ]);
+
+    const retryTillStatus = () => {
+        void activeTillSessionQuery.refetch();
+        void currentShiftQuery.refetch();
+        if (!authUser?.sessionId) void currentSessionQuery.refetch();
+    };
+
+    useEffect(() => {
+        if (!isOnline) return;
+        // A session is open when the backend reports status ACTIVE (from
+        // /session/active and /session/open) or OPEN. A shift owned by another login
+        // is never cached as this login's session.
+        if (tillGate.status === 'in-use') {
+            useTillSessionState.getState().clearTillSession();
+        } else if (isTillSessionActive(activeTillSession) && activeTillSession.companyId === selectedCompanyId) {
+            useTillSessionState.getState().setTillSession(activeTillSession);
+        } else if (activeTillSessionQuery.isFetched) {
+            useTillSessionState.getState().clearTillSession();
+        }
+    }, [activeTillSession, activeTillSessionQuery.isFetched, isOnline, selectedCompanyId, tillGate.status]);
 
     // A normal sale never touches the NST API. The allocation is loaded only when the
     // cashier picks the near-expiry option on a line, and re-checked before checkout.
@@ -2053,16 +2121,33 @@ export default function POSScreen() {
         // connectivity. The stored (localStorage-persisted) session is checked
         // first so an already-open session never re-prompts the Open Till dialog;
         // a fetched-but-closed session from the server falls through to the prompt.
-        const storeSession = useTillSessionState.getState().tillSession;
-        const sessionKnown = activeTillSessionQuery.isFetched && !activeTillSessionQuery.isError;
-        const hasOpenTillSession =
-            (isTillSessionActive(storeSession) && storeSession.companyId === selectedCompanyId) ||
-            (sessionKnown &&
-                isTillSessionActive(activeTillSession) &&
-                activeTillSession.companyId === selectedCompanyId);
-        if (!hasOpenTillSession) {
-            setShowOpenTillDialog(true);
-            return;
+        if (isOnline) {
+            // Ticket 356: online, the server's till/shift status decides. A shift owned by
+            // another login (e.g. the EXE) or an unconfirmed status never asks for a float.
+            if (tillGate.status === 'checking') {
+                toast.info('Checking till status. Please wait.');
+                return;
+            }
+            if (tillGate.status === 'in-use' || tillGate.status === 'error') {
+                toast.error(tillGate.message || 'Could not check the till status.');
+                return;
+            }
+            if (tillGate.status === 'closed') {
+                setShowOpenTillDialog(true);
+                return;
+            }
+        } else {
+            const storeSession = useTillSessionState.getState().tillSession;
+            const sessionKnown = activeTillSessionQuery.isFetched && !activeTillSessionQuery.isError;
+            const hasOpenTillSession =
+                (isTillSessionActive(storeSession) && storeSession.companyId === selectedCompanyId) ||
+                (sessionKnown &&
+                    isTillSessionActive(activeTillSession) &&
+                    activeTillSession.companyId === selectedCompanyId);
+            if (!hasOpenTillSession) {
+                setShowOpenTillDialog(true);
+                return;
+            }
         }
 
         // Cash Sale payments are always collected on the till; they are never
@@ -2075,6 +2160,9 @@ export default function POSScreen() {
         activeTillSession,
         selectedCompanyId,
         checkPricingOverride,
+        isOnline,
+        tillGate.status,
+        tillGate.message,
     ]);
 
     const handleResetAllSaleState = useCallback(() => {
@@ -3878,11 +3966,55 @@ export default function POSScreen() {
                                 />
                             </div>
 
+                            {tillGate.status === 'checking' ? (
+                                <div className="text-muted-foreground mt-4 flex items-center gap-2 text-sm">
+                                    <Loader2 className="h-4 w-4 animate-spin" /> Checking till status...
+                                </div>
+                            ) : tillGate.status === 'in-use' ? (
+                                <div className="mt-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+                                    <div className="font-medium">Till already in use</div>
+                                    <div className="mt-1">{tillGate.message}</div>
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        className="mt-2"
+                                        onClick={retryTillStatus}
+                                        disabled={currentShiftQuery.isFetching}
+                                    >
+                                        {currentShiftQuery.isFetching ? 'Refreshing...' : 'Refresh till status'}
+                                    </Button>
+                                </div>
+                            ) : tillGate.status === 'error' ? (
+                                <div className="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                                    <div className="font-medium">Till status could not be checked</div>
+                                    <div className="mt-1">{tillGate.message}</div>
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        className="mt-2"
+                                        onClick={retryTillStatus}
+                                        disabled={currentShiftQuery.isFetching || activeTillSessionQuery.isFetching}
+                                    >
+                                        Retry
+                                    </Button>
+                                </div>
+                            ) : tillGate.status === 'closed' && hasActiveTillAssignment ? (
+                                <div className="mt-4 flex items-center justify-between gap-2 rounded-md border p-3 text-sm">
+                                    <span>No till is open for this login.</span>
+                                    <Button type="button" size="sm" onClick={() => setShowOpenTillDialog(true)}>
+                                        Open Till
+                                    </Button>
+                                </div>
+                            ) : null}
+
                             <div className="mt-4 flex gap-2">
                                 <Button
                                     className="flex-1 bg-green-600 text-white hover:bg-green-700"
                                     size="lg"
                                     onClick={handleAcceptPayment}
+                                    disabled={['checking', 'in-use', 'error'].includes(tillGate.status)}
                                 >
                                     Accept
                                 </Button>
@@ -3909,6 +4041,7 @@ export default function POSScreen() {
                     open={showOpenTillDialog}
                     onOpenChange={setShowOpenTillDialog}
                     onOpened={() => {
+                        void queryClient.invalidateQueries({ queryKey: ['shift', 'current'] });
                         // The dialog is also raised proactively on POS load, so only
                         // continue a pending checkout when one is actually in progress.
                         if (cartItems.length === 0) return;
@@ -3921,7 +4054,7 @@ export default function POSScreen() {
                     tillName={openSessionForDrawer?.till?.name}
                     userId={authUser?.id}
                     companyDebtorId={isCompanyDebtor ? authUser?.companyDebtorId : undefined}
-                    enabled={isOnline && !!openSessionForDrawer}
+                    enabled={isOnline && !!openSessionForDrawer && tillGate.status === 'own'}
                 />
             </div>
 
