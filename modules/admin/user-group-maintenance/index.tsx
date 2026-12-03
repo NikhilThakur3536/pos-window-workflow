@@ -52,7 +52,8 @@ const UserGroupMaintenance = () => {
     };
 
     useEffect(() => {
-        if (!userGroupPermissions) return;
+        // null means an administrator with every permission; only wait while loading.
+        if (userGroupPermissions === undefined) return;
 
         if (checkPermission('groups')) {
             setActiveTab('groups');

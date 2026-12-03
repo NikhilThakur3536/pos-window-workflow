@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { getCompanyContextFn } from '@/api-queries/child-company-context';
+import { resolveCompanyRoleFromContext } from '@/lib/company-context';
 import { COMPANY_CONTEXT_KEY, COMPANY_ROLE_CACHE_KEY } from '@/lib/constant';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { useSelectedCompanyId } from './use-selected-company';
@@ -59,8 +60,11 @@ export const useResolveCompanyRole = () => {
 
         // No switch yet: the login role belongs to the login company and is valid.
         if (!hasSwitchedCompany && selectedCompanyId === homeCompanyId) {
-            const groupId = useAuthUser.getState().user?.companyUserGroups?.[0]?.groupId ?? null;
-            setCompanyRole({ companyId: selectedCompanyId, groupId, denied: !groupId });
+            const state = useAuthUser.getState();
+            const groupId = state.user?.companyUserGroups?.[0]?.groupId ?? null;
+            // Keep the administrator flag company-context already resolved for this company.
+            const administrator = state.resolvedCompanyId === selectedCompanyId && state.isCompanyAdministrator;
+            setCompanyRole({ companyId: selectedCompanyId, groupId, denied: !groupId && !administrator, administrator });
             return;
         }
 
@@ -75,17 +79,13 @@ export const useResolveCompanyRole = () => {
                 // `setCompany` already updated the store, so the axios interceptor
                 // sends the new company's Company-Id on this call.
                 const response = await getCompanyContextFn({ companyId: selectedCompanyId });
-                if (cancelled) return;
+                // Ignore a late answer for a company that is no longer selected.
+                if (cancelled || useAuthUser.getState().company?.id !== selectedCompanyId) return;
 
                 if (response?.data) {
                     localStorage.setItem(COMPANY_CONTEXT_KEY, JSON.stringify(response.data));
                 }
-                const groups = response?.data?.companyUserGroups ?? [];
-                const groupId =
-                    groups.find((group) => !!group?.groupId)?.groupId ??
-                    response?.data?.permissionGroup?.id ??
-                    response?.data?.childPermissionGroupId ??
-                    null;
+                const { groupId, administrator, denied } = resolveCompanyRoleFromContext(response?.data);
                 if (groupId && userId) cacheCompanyRole(userId, selectedCompanyId, groupId);
                 // The same context response is the source of truth for terminal / till
                 // state after a switch or refresh, not the original login session.
@@ -96,9 +96,15 @@ export const useResolveCompanyRole = () => {
                     installationId: response?.data?.installationId,
                     rosterAssignmentId: response?.data?.rosterAssignmentId,
                 });
-                setCompanyRole({ companyId: selectedCompanyId, groupId, denied: !groupId });
-            } catch {
-                if (cancelled) return;
+                setCompanyRole({ companyId: selectedCompanyId, groupId, denied, administrator });
+            } catch (error) {
+                if (cancelled || useAuthUser.getState().company?.id !== selectedCompanyId) return;
+                // A genuine 403 from the backend is respected: no cached role is reused.
+                // @ts-ignore
+                if (error?.response?.status === 403) {
+                    setCompanyRole({ companyId: selectedCompanyId, groupId: null, denied: true });
+                    return;
+                }
                 // On a transient failure, reuse a role previously resolved from
                 // company-context for THIS user + company (never the login role).
                 const cachedGroupId = userId ? readCachedCompanyRole(userId, selectedCompanyId) : null;

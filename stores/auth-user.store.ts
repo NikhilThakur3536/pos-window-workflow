@@ -27,6 +27,8 @@ type CurrencyDetails = UserStore['currency'];
 interface CompanyRoleState {
     homeCompanyId: string | null;
     activeCompanyUserGroupId: string | null;
+    /** company-context returned administrator + canAccessCompany for resolvedCompanyId. */
+    isCompanyAdministrator: boolean;
     resolvedCompanyId: string | null;
     companyAccessDenied: boolean;
     hasSwitchedCompany: boolean;
@@ -50,7 +52,12 @@ interface AuthUser extends CompanyRoleState {
     updateSession: (session: Partial<UserStore>) => void;
     setCompany: (company: Company) => void;
     applyCompanyTerminalContext: (context: CompanyTerminalContext) => void;
-    setCompanyRole: (role: { companyId: string; groupId: string | null; denied: boolean }) => void;
+    setCompanyRole: (role: {
+        companyId: string;
+        groupId: string | null;
+        denied: boolean;
+        administrator?: boolean;
+    }) => void;
     logout: () => void;
 }
 
@@ -64,6 +71,7 @@ export const useAuthUser = create<AuthUser>()(
             sessionExpiresAt: null,
             homeCompanyId: null,
             activeCompanyUserGroupId: null,
+            isCompanyAdministrator: false,
             resolvedCompanyId: null,
             companyAccessDenied: false,
             hasSwitchedCompany: false,
@@ -78,6 +86,7 @@ export const useAuthUser = create<AuthUser>()(
                     // until a company switch forces a fresh company-context lookup.
                     homeCompanyId: user.companyId || user.company?.id || null,
                     activeCompanyUserGroupId: user.companyUserGroups?.[0]?.groupId ?? null,
+                    isCompanyAdministrator: false,
                     resolvedCompanyId: user.companyId || user.company?.id || null,
                     companyAccessDenied: false,
                     hasSwitchedCompany: false,
@@ -129,9 +138,10 @@ export const useAuthUser = create<AuthUser>()(
                         },
                     };
                 }),
-            setCompanyRole: ({ companyId, groupId, denied }) =>
+            setCompanyRole: ({ companyId, groupId, denied, administrator = false }) =>
                 set({
                     activeCompanyUserGroupId: groupId,
+                    isCompanyAdministrator: administrator,
                     resolvedCompanyId: companyId,
                     companyAccessDenied: denied,
                 }),
@@ -144,6 +154,7 @@ export const useAuthUser = create<AuthUser>()(
                     sessionExpiresAt: null,
                     homeCompanyId: null,
                     activeCompanyUserGroupId: null,
+                    isCompanyAdministrator: false,
                     resolvedCompanyId: null,
                     companyAccessDenied: false,
                     hasSwitchedCompany: false,

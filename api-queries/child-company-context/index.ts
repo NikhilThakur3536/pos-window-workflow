@@ -37,6 +37,10 @@ export interface CompanyContext {
     // Roles the user holds in the company selected by the Company-Id header.
     // This is the authoritative source for the group id after a company switch.
     companyUserGroups?: CompanyContextUserGroup[];
+    // When both are true the user is an administrator of the selected company and sees
+    // every menu, even with an empty companyUserGroups array.
+    administrator?: boolean;
+    canAccessCompany?: boolean;
     [key: string]: any;
 }
 

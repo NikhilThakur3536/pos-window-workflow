@@ -14,6 +14,39 @@ export interface ApplyCompanyContextOptions {
     cacheRole?: boolean;
 }
 
+/**
+ * Role for the selected company from a company-context response. administrator +
+ * canAccessCompany grants every menu even when companyUserGroups is empty; ordinary
+ * users keep their assigned group. The previous company's group id is never used.
+ */
+export function resolveCompanyRoleFromContext(
+    context: CompanyContext | null | undefined,
+    fallbackGroupId: string | null = null,
+): { groupId: string | null; administrator: boolean; denied: boolean } {
+    const groups = context?.companyUserGroups ?? [];
+    const groupId =
+        groups.find((group) => !!group?.groupId)?.groupId ??
+        context?.permissionGroup?.id ??
+        context?.childPermissionGroupId ??
+        fallbackGroupId ??
+        null;
+    const administrator = context?.administrator === true && context?.canAccessCompany === true;
+    const denied = context?.canAccessCompany === false || (!groupId && !administrator);
+    return { groupId, administrator, denied };
+}
+
+/** Thrown when a newer company switch started before this company-context call answered. */
+export class StaleCompanyContextError extends Error {
+    constructor() {
+        super('A newer company selection replaced this one.');
+        this.name = 'StaleCompanyContextError';
+    }
+}
+
+// Increments on every applyCompanyContext call so a late answer for a previously
+// selected company is ignored instead of overwriting the newer selection.
+let latestContextRequest = 0;
+
 export interface AppliedCompanyContext {
     context: CompanyContext;
     groupId: string | null;
@@ -29,7 +62,9 @@ export async function applyCompanyContext(
     company: Company,
     options: ApplyCompanyContextOptions = {},
 ): Promise<AppliedCompanyContext> {
+    const requestId = ++latestContextRequest;
     const response = await getCompanyContextFn({ companyId: company.id, token: options.token });
+    if (requestId !== latestContextRequest) throw new StaleCompanyContextError();
     if (response?.success === false) {
         const code = (response as { code?: string }).code;
         throw new Error(response.message || code || 'Company access was denied.');
@@ -41,13 +76,8 @@ export async function applyCompanyContext(
     }
 
     const auth = useAuthUser.getState();
-    const groups = context.companyUserGroups ?? [];
-    const groupId =
-        groups.find((group) => !!group?.groupId)?.groupId ??
-        context.permissionGroup?.id ??
-        context.childPermissionGroupId ??
-        options.fallbackGroupId ??
-        null;
+    const { groupId, administrator, denied } = resolveCompanyRoleFromContext(context, options.fallbackGroupId);
+    // Empty eligibleTills only means no assigned counter; it never blocks back-office menus.
     const eligibleTills = context.eligibleTills ?? [];
 
     auth.setCompany(company);
@@ -58,7 +88,7 @@ export async function applyCompanyContext(
         installationId: context.installationId,
         rosterAssignmentId: context.rosterAssignmentId,
     });
-    auth.setCompanyRole({ companyId: company.id, groupId, denied: !groupId });
+    auth.setCompanyRole({ companyId: company.id, groupId, denied, administrator });
 
     // An open till session from the previous company can never be reused.
     useTillSessionState.getState().clearTillSession();

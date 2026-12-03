@@ -13,7 +13,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
 import { clearLocalAuthSession, logoutUser } from '@/lib/auth-session';
-import { applyCompanyContext } from '@/lib/company-context';
+import { applyCompanyContext, StaleCompanyContextError } from '@/lib/company-context';
 import { COMPANY_CONTEXT_KEY } from '@/lib/constant';
 import { NO_TILL_ASSIGNED_MESSAGE, getApiErrorMessage } from '@/utils/terminal-errors';
 import { isTerminalRegistered, useTerminalConfigsState } from '@/stores/terminal.store';
@@ -37,6 +37,7 @@ const UserActions = () => {
             if (typeof window === 'undefined') return false;
             const raw = window.localStorage.getItem(COMPANY_CONTEXT_KEY);
             const context = raw ? JSON.parse(raw) : null;
+            if (context?.administrator === true && context?.canAccessCompany === true) return true;
             const name = context?.permissionGroup?.name || context?.permissionGroup?.groupCode;
             return typeof name === 'string' && name.toLowerCase() === 'admin';
         } catch {
@@ -100,6 +101,8 @@ const UserActions = () => {
             const { eligibleTills } = await applyCompanyContext(nextCompany);
             if (!eligibleTills.length) toast.error(NO_TILL_ASSIGNED_MESSAGE);
         } catch (error) {
+            // A newer company selection superseded this one; let that one finish.
+            if (error instanceof StaleCompanyContextError) return;
             // Backend wording is authoritative for 403/409 context errors.
             toast.error(getApiErrorMessage(error, 'Company switch failed.'));
             return;

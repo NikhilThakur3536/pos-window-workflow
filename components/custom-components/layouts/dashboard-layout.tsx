@@ -40,13 +40,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     // Supervisor Desk badge (3241): only users with desk access may call the inbox
     // summary, and it refreshes quietly so the pending count stays live.
     const canSeeSupervisorDesk =
-        !!userGroupPermissions?.length &&
+        userGroupPermissions === null ||
+        (!!userGroupPermissions?.length &&
         (hasPermission(userGroupPermissions, SYSTEM_MODULES.UTILITIES.SUPERVISOR_DESK.code, [
             SYSTEM_PERMISSIONS.READ,
         ]) ||
             hasPermission(userGroupPermissions, SYSTEM_MODULES.UTILITIES.SUPERVISOR_DESK.PENDING_REQUESTS.code, [
                 SYSTEM_PERMISSIONS.READ,
-            ]));
+            ])));
     const inboxSummaryQuery = useGetInboxSummary(
         {},
         { enabled: isAuthenticated && canSeeSupervisorDesk, refetchInterval: 30000 },
@@ -56,7 +57,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     const [MENU_DATA, setMenuData] = useState<ReturnType<typeof getMenuData> | null>(null);
 
     useEffect(() => {
-        if (authUserType && userGroupPermissions) {
+        // null = administrator with every menu; undefined = permissions still loading.
+        if (authUserType && userGroupPermissions !== undefined) {
             setMenuData(getMenuData(authUserType, userGroupPermissions));
         }
     }, [authUserType, userGroupPermissions]);

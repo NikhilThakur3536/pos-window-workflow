@@ -106,7 +106,7 @@ const getStoredCompanyContext = (): { isChildCompany?: boolean; [key: string]: a
 
 export const getMenuData = (
     authUserType: UserTypesType | undefined,
-    userGroupPermissions: UserGroupPermissionDetails[],
+    userGroupPermissions: UserGroupPermissionDetails[] | null,
 ): {
     topMenuItems: TopMenuItem[];
     actionsByTabId: Record<string, SubmenuAction[]>;
