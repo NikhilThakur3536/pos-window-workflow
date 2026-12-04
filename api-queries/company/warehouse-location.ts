@@ -195,6 +195,7 @@ export interface AssignmentInventoryInput {
     warehouseLocationId: string;
     includeUnassigned?: boolean;
     companyStockDetailId?: string;
+    search?: string;
     limit?: number;
     offset?: number;
 }

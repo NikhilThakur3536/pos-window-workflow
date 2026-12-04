@@ -9,7 +9,7 @@ const DebtorInvoicingOrderSetupPage: NextPageWithLayout = () => {
             module={SYSTEM_MODULES.POINT_OF_SALE.DEBTOR_INVOICING_ORDER_SETUP.code}
             permission={[SYSTEM_PERMISSIONS.READ, SYSTEM_PERMISSIONS.UPDATE]}
         >
-            <DebtorInvoicingOrders initialTab="setup" />
+            <DebtorInvoicingOrders />
         </PermissionGuard>
     );
 };

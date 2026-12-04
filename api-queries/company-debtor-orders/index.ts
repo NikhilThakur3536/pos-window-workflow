@@ -718,8 +718,8 @@ export interface CheckingTemplateData {
 }
 
 export interface GetCheckingTemplateInput {
-    // Order UUID. The backend keys the template by `id`, not `saleOrderId`.
-    id: string;
+    // Selected Company Debtor Order id. The backend expects `saleOrderId`.
+    saleOrderId: string;
     companyDebtorId?: string;
     direction: CheckDirection;
 }

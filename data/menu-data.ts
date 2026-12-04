@@ -1365,15 +1365,6 @@ export const getMenuData = (
                                 ]
                               : []),
 
-                          ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.DEBTOR_INVOICING_ORDERS.code)
-                              ? [
-                                    {
-                                        label: 'Debtor Invoicing Orders',
-                                        href: '/point-of-sale/debtor-invoicing-orders',
-                                        icon: FileText,
-                                    },
-                                ]
-                              : []),
                           ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.DEBTOR_INVOICING_ORDER_SETUP.code)
                               ? [
                                     {
@@ -2783,15 +2774,6 @@ export const getMenuData = (
 
                           ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.CREDIT_NOTES.code)
                               ? [{ label: 'Credit Note', href: '/processing/credit-note', icon: FileUp }]
-                              : []),
-                          ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.DEBTOR_INVOICING_ORDERS.code)
-                              ? [
-                                    {
-                                        label: 'Debtor Invoicing Orders',
-                                        href: '/point-of-sale/debtor-invoicing-orders',
-                                        icon: FileText,
-                                    },
-                                ]
                               : []),
                           ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.DEBTOR_INVOICING_ORDER_SETUP.code)
                               ? [

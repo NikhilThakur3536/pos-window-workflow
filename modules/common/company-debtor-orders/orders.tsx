@@ -1686,7 +1686,7 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
         }
         setIsPending(true);
         checkingTemplate
-            .mutateAsync({ id: saleOrderId, direction, ...(companyDebtorId ? { companyDebtorId } : {}) })
+            .mutateAsync({ saleOrderId, direction, ...(companyDebtorId ? { companyDebtorId } : {}) })
             .then(async (resData) => {
                 if (!resData?.success) {
                     throw new Error(resData?.message || 'Could not generate template');
@@ -1715,17 +1715,13 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
                     setOpenCheckSessionId(existingSessionId);
                     rememberOpenedCheckSession(existingSessionId);
 
-                    // Re-entry: the session was already approved/posted earlier, so there is
-                    // nothing left to submit. Re-posting would be rejected, so just attach it
-                    // read-only and let the flow continue. Only POSTED is final.
-                    if (existing.data.status === 'APPROVED' || existing.data.status === 'POSTED') {
+                    // Re-entry: only a POSTED session is complete and may be attached for
+                    // dispatch. An APPROVED session still has to be posted, so fall through
+                    // to the auto-post path below instead of treating approval as completion.
+                    if (existing.data.status === 'POSTED') {
                         setPostedSession(existing.data);
                         setCheckingSessionId(existingSessionId);
-                        toast.success(
-                            existing.data.status === 'POSTED'
-                                ? 'Check already posted — session attached'
-                                : 'Check already approved — session attached',
-                        );
+                        toast.success('Check already posted — session attached');
                         return;
                     }
 
@@ -1835,9 +1831,10 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
                     setPostedSession(finalSession);
                     toast.success('Check posted and session attached');
                 } else {
-                    setCheckingSessionId(sessionId);
-                    setPostedSession(finalSession || res.data || null);
-                    toast.success('Checking posted and session attached automatically');
+                    // Generating or approving a check is not enough: only a POSTED
+                    // session may unlock Confirm Dispatch.
+                    setPostedSession(null);
+                    toast.error('Check was not posted. Complete and post the check before continuing.');
                 }
             })
             .catch((error) => {

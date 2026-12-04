@@ -272,7 +272,7 @@ const OpenInvoiceCheckDialog = ({ open, onClose, onExistingSession }: OpenInvoic
         if (sourceDocumentType === 'SALE_ORDER') {
             checkingTemplateMutation.mutate(
                 {
-                    id: documentId,
+                    saleOrderId: documentId,
                     ...(effectiveCompanyDebtorId ? { companyDebtorId: effectiveCompanyDebtorId } : {}),
                     direction: loadDirection === 'INCOMING' ? 'INCOMING' : 'OUTGOING',
                 },

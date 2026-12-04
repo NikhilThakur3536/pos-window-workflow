@@ -216,7 +216,7 @@ const WarehouseLocations = () => {
                                                 title="Warehouse"
                                                 onlyTitle="Select warehouse"
                                                 selectedValue={warehouseId}
-                                                options={warehouses.map((w) => ({ value: w.id, label: `${w.warehouse} (${w.groupCode})` }))}
+                                                options={warehouses.map((w) => ({ value: w.id, label: w.warehouse }))}
                                                 onSelect={(v) => {
                                                     setWarehouseId(String(v || ''));
                                                     resetForScopeChange();
@@ -473,6 +473,7 @@ const UNASSIGN_VALUE = '__unassign__';
 const InventoryAssignmentDialog = ({ scope, location, onClose }: InventoryAssignmentDialogProps) => {
     const assignMut = useAssignInventoryToLocation();
     const [includeUnassigned, setIncludeUnassigned] = useState(true);
+    const [productSearch, setProductSearch] = useState('');
     const [page, setPage] = useState(0);
     // Unsaved choices across pages: inventoryId -> target location id (null = unassign).
     const [draft, setDraft] = useState<Record<string, string | null>>({});
@@ -494,10 +495,12 @@ const InventoryAssignmentDialog = ({ scope, location, onClose }: InventoryAssign
         return out;
     }, [treeQuery.data]);
 
+    const productSearchValue = productSearch.trim();
     const invQuery = useGetAssignmentInventory(
         {
             warehouseLocationId: location.id,
             includeUnassigned,
+            ...(productSearchValue ? { search: productSearchValue } : {}),
             limit: ASSIGN_PAGE_SIZE,
             offset: page * ASSIGN_PAGE_SIZE,
         },
@@ -576,6 +579,17 @@ const InventoryAssignmentDialog = ({ scope, location, onClose }: InventoryAssign
                         />
                         Include unassigned stock
                     </label>
+                    <Input
+                        type="search"
+                        aria-label="Search product"
+                        placeholder="Search product / item code / batch..."
+                        value={productSearch}
+                        onChange={(e) => {
+                            setProductSearch(e.target.value);
+                            setPage(0);
+                        }}
+                        className="h-8 w-full max-w-sm text-xs"
+                    />
                     {invQuery.isLoading ? (
                         <div className="p-6 text-center text-sm text-muted-foreground">Loading inventory…</div>
                     ) : !rows.length ? (
