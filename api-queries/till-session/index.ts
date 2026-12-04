@@ -119,6 +119,8 @@ export const useOpenTillSession = () => {
             openTillSession(data, terminalId),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.userTills.session.active)] });
+            // Opening a till also opens a shift; refresh it so every screen sees the new shift.
+            queryClient.invalidateQueries({ queryKey: ['shift', 'current'] });
         },
     });
 };

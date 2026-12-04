@@ -2165,6 +2165,17 @@ export default function POSScreen() {
         tillGate.message,
     ]);
 
+    // Set when the Open Till dialog succeeds during a checkout; the checkout continues
+    // once the re-fetched till/shift status reports this login's till as open.
+    const resumeCheckoutAfterOpenRef = useRef(false);
+    useEffect(() => {
+        if (!resumeCheckoutAfterOpenRef.current) return;
+        if (currentShiftQuery.isFetching || activeTillSessionQuery.isFetching) return;
+        if (tillGate.status === 'checking') return;
+        resumeCheckoutAfterOpenRef.current = false;
+        if (tillGate.status === 'own') void handleAcceptPayment();
+    }, [tillGate.status, currentShiftQuery.isFetching, activeTillSessionQuery.isFetching, handleAcceptPayment]);
+
     const handleResetAllSaleState = useCallback(() => {
         setCartItems([]);
         nstBlocksPromotionsRef.current = false;
@@ -4042,10 +4053,12 @@ export default function POSScreen() {
                     onOpenChange={setShowOpenTillDialog}
                     onOpened={() => {
                         void queryClient.invalidateQueries({ queryKey: ['shift', 'current'] });
-                        // The dialog is also raised proactively on POS load, so only
-                        // continue a pending checkout when one is actually in progress.
+                        // Only continue a pending checkout when one is actually in progress.
+                        // It resumes once the refreshed till status confirms the till is open;
+                        // calling handleAcceptPayment here would use the stale "closed" status
+                        // and re-open this dialog.
                         if (cartItems.length === 0) return;
-                        handleAcceptPayment();
+                        resumeCheckoutAfterOpenRef.current = true;
                     }}
                 />
 
