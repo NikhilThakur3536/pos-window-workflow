@@ -231,8 +231,15 @@ const Orders = () => {
     const rows: CompanyDebtorOrder[] = query?.data?.data?.rows || [];
     const totalRowCount = query?.data?.data?.count || 0;
 
-    const { data: debtorsRes } = useDebtorList({ limit: 1000, offset: 0 });
+    const { data: debtorsRes } = useDebtorList({ companyDebtorType: 'COMPANY_OWNED', limit: 10, offset: 0 });
     const stores: CompanyCreditor[] = debtorsRes?.data?.rows || [];
+    // The New Order dialog only offers company-owned stores.
+    const { data: createDialogStoresRes } = useDebtorList({
+        companyDebtorType: 'COMPANY_OWNED',
+        limit: 10,
+        offset: 0,
+    });
+    const createDialogStores: CompanyCreditor[] = createDialogStoresRes?.data?.rows || [];
 
     const debtorNameById = useMemo(() => {
         const map: Record<string, string> = {};
@@ -598,7 +605,7 @@ const Orders = () => {
                 <CreateOrderDialog
                     open={createOpen}
                     onClose={() => setCreateOpen(false)}
-                    stores={stores}
+                    stores={createDialogStores}
                     defaultStoreId={myDebtorId}
                     isStoreUser={isStoreUser}
                 />
@@ -1207,7 +1214,7 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
     });
     const users = usersRes?.data || [];
 
-    const { data: dialogStoresRes } = useDebtorList({ companyDebtorType: 'COMPANY_OWNED', limit: 1000, offset: 0 });
+    const { data: dialogStoresRes } = useDebtorList({ companyDebtorType: 'COMPANY_OWNED', limit: 10, offset: 0 });
     const dialogStores = dialogStoresRes?.data?.rows || [];
 
     const { data: dialogWarehousesRes } = useGetWarehouses({ limit: 1000, offset: 0 });

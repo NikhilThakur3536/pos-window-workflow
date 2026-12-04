@@ -127,7 +127,7 @@ const Configuration = () => {
     ];
 
     // Store selector for editing
-    const { data: debtorsRes } = useDebtorList({ limit: 1000, offset: 0, ...(appliedFilters.search ? { search: appliedFilters.search } : {}) });
+    const { data: debtorsRes } = useDebtorList({ companyDebtorType: 'COMPANY_OWNED', limit: 10, offset: 0, ...(appliedFilters.search ? { search: appliedFilters.search } : {}) });
     const stores = (debtorsRes?.data?.rows as any[]) || [];
 
     const [selectedStoreId, setSelectedStoreId] = useState<string>('');

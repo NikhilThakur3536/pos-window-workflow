@@ -38,7 +38,7 @@ const StockBatchAllocation = () => {
     const rows: CompanyDebtorOrder[] = query?.data?.data?.rows || [];
     const totalRowCount = query?.data?.data?.count || 0;
 
-    const { data: debtorsRes } = useDebtorList({ limit: 1000, offset: 0 });
+    const { data: debtorsRes } = useDebtorList({ companyDebtorType: 'COMPANY_OWNED', limit: 10, offset: 0 });
     const stores = (debtorsRes?.data?.rows as any[]) || [];
 
     const storeName = useMemo(() => {
