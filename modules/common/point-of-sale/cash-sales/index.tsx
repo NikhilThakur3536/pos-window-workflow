@@ -54,7 +54,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { UserDetails } from '@/api-queries/user';
 import SupervisorLogin from '../../hoc/supervisor-login';
 import BarcodeScanner from '../../hoc/bar-code-scanner';
-import { getLoyaltyDiscount, LoyaltyPointRedemptionDetails } from '@/api-queries/loyalty';
+import { getLoyaltyDiscount, isUncertainSaleFailure, LoyaltyPointRedemptionDetails } from '@/api-queries/loyalty';
 import { handleLoyaltySaleSummary } from '@/modules/common/loyalty/components/loyalty-summary-toast';
 import { B2CCustomerDetails } from '@/api-queries/b2c-customers';
 import LoyaltyCustomerSelection from '../../hoc/loyalty-customer-selection';
@@ -499,6 +499,8 @@ export default function POSScreen() {
     // single sale can need more than one (e.g. a discount override and a negative
     // stock override), so they accumulate rather than overwrite.
     const securityRequestReferenceRef = useRef<string | null>(null);
+    // Issue 368: stable id of the pending loyalty sale, reused on every retry of that sale.
+    const loyaltySaleIdRef = useRef<string | null>(null);
     // Holds the exact arguments of the submission that returned 428, plus every
     // approval token granted so far. Retrying reuses `args` verbatim so items,
     // quantities, terminal, store and securityRequestReference stay identical.
@@ -2187,6 +2189,7 @@ export default function POSScreen() {
         setCustomerData(null);
         setLoyaltyCustomer(null);
         setLoyaltyRedemption(null);
+        loyaltySaleIdRef.current = null;
         setPaymentDocumentDiscount(0);
         setSupervisorDetails(null);
         setAppliedPromotion(null);
@@ -2500,7 +2503,8 @@ export default function POSScreen() {
                 ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
                 // Loyalty earning is automatic from the selected holder. Send only the
                 // customer id; the backend finds that holder's one active card and
-                // membership and posts the earned points. The card number is never sent.
+                // membership and posts the earned points. A sale that used the Loyalty
+                // popup also sends its card number (see redeemPoints below).
                 ...(loyaltyCustomer?.id || loyaltyPointRes?.customerId
                     ? { customerId: loyaltyCustomer?.id || loyaltyPointRes?.customerId }
                     : {}),
@@ -2522,6 +2526,12 @@ export default function POSScreen() {
                       }),
                 ...(loyaltyPointRes
                     ? {
+                          // Issue 368: the card number and a stable sale id travel with a
+                          // loyalty sale so the backend debits the prepared allowance once.
+                          id: (loyaltySaleIdRef.current ??= generateUUIDForData()),
+                          ...(loyaltyPointRes.loyaltyCardNumber
+                              ? { loyaltyCardNumber: loyaltyPointRes.loyaltyCardNumber }
+                              : {}),
                           redeemPoints: Number(
                               loyaltyPointRes?.redeemPointsApplied ?? loyaltyPointRes?.redeemPoints ?? 0,
                           ),
@@ -2871,6 +2881,7 @@ export default function POSScreen() {
                     } else {
                         // The sale was not created; allow the payment screen to evaluate again.
                         setIsSaleSubmitted(false);
+                        loyaltySaleIdRef.current = null;
                         toast.error('Cash sales creation failed');
                     }
                 },
@@ -2878,6 +2889,10 @@ export default function POSScreen() {
                     // The sale was not created (428 approval, discounted-stock rejection or
                     // any other failure); allow the payment screen to evaluate again.
                     setIsSaleSubmitted(false);
+                    // Keep the sale id when the outcome is uncertain (timeout, lost response,
+                    // server error, approval) so the retry is the same sale; drop it after a
+                    // definitive rejection so an edited basket is a new request.
+                    if (!isUncertainSaleFailure(error)) loyaltySaleIdRef.current = null;
 
                     const dispositionHandled = handleDispositionSaleError(error);
                     if (dispositionHandled) return;

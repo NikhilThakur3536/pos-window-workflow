@@ -5,6 +5,8 @@ import { LoyaltyCardDetails } from './loyalty-cards';
 
 export type LoyaltyRedemptionPayload = {
     debtorId?: string;
+    /** Account-sale holder as named by the checkout-loyalty contract. */
+    companyDebtorId?: string;
     customerId?: string;
     loyaltyCardNumber: string;
     totalAmount: number;
@@ -36,8 +38,14 @@ export interface LoyaltyPointRedemptionDetails {
     finalPayableAmount: number;
     /** Preview balance only; never sent back to the server. */
     balanceAfterSale?: number;
-    /** False when the connected backend does not permit redemption (e.g. LOCAL). */
+    /** False when the connected backend does not permit redemption right now. */
     redemptionAvailable?: boolean;
+    /** Why redemption is unavailable, e.g. OFFLINE_ALLOWANCE_PREPARATION_REQUIRED. */
+    redemptionReasonCode?: string | null;
+    /** Remaining prepared offline allowance on this terminal (local backend). */
+    offlineAllowanceRemaining?: number;
+    offlineGrantIds?: string[];
+    redemptionPreparationRequired?: boolean;
     membership: MembershipDetails;
 }
 
@@ -117,6 +125,17 @@ export const useGetCashSaleLoyalty = () => {
     return useMutation({
         mutationFn: getCashSaleLoyalty,
     });
+};
+
+/**
+ * Issue 368: a sale that uses a loyalty card is submitted with a stable sale `id`, created
+ * once before the first submit and reused for double-clicks, timeouts, lost responses and
+ * approval retries, so the backend can never debit points or earn twice. The id is dropped
+ * only after a definitive answer (success, or a clear rejection of the request).
+ */
+export const isUncertainSaleFailure = (error: unknown): boolean => {
+    const status = (error as { response?: { status?: number } })?.response?.status;
+    return status === undefined || status >= 500 || status === 428;
 };
 
 /** Discount value of a preview, tolerating the legacy redeemableValue field. */

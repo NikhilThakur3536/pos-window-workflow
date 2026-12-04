@@ -985,6 +985,9 @@ export const useGetApprovalRoutingList = (props: ApprovalRoutingListInput) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.security), 'approval-routing-list', props],
         queryFn: async () => await getApprovalRoutingList(props),
+        // Issue 366: the mapping can change through cloud-to-local sync, so reopening the
+        // screen always reads it again from the backend instead of a cached list.
+        refetchOnMount: 'always',
     });
 };
 

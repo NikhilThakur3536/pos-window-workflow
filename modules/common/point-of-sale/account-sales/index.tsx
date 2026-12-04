@@ -1593,7 +1593,7 @@ import moment from 'moment-timezone';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import SupervisorLogin from '../../hoc/supervisor-login';
 import BarcodeScanner from '../../hoc/bar-code-scanner';
-import { getLoyaltyDiscount } from '@/api-queries/loyalty';
+import { getLoyaltyDiscount, isUncertainSaleFailure } from '@/api-queries/loyalty';
 import { handleLoyaltySaleSummary } from '@/modules/common/loyalty/components/loyalty-summary-toast';
 import LoyaltyPointsRedemption from '../../hoc/loyalty-points-redemption';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -1925,6 +1925,8 @@ const AccountSales = () => {
     const [supervisorDetails, setSupervisorDetails] = useState<UserDetails | null>(null);
 
     const [loyaltyPointRes, setLoyaltyPointRes] = useState<LoyaltyPointRedemptionDetails | null>(null);
+    // Issue 368: stable id of the pending loyalty invoice, reused on every retry of that sale.
+    const loyaltySaleIdRef = useRef<string | null>(null);
     const [isLoyaltyRedemptionOpen, setIsLoyaltyRedemptionOpen] = useState(false);
 
     const [printData, setPrintData] = useState<AnyInvoiceType | null>(null);
@@ -3734,6 +3736,7 @@ const AccountSales = () => {
         setASInvoiceCount(asInvoiceCount + 1);
         setSupervisorDetails(null);
         setLoyaltyPointRes(null);
+        loyaltySaleIdRef.current = null;
         setAppliedPromotion(null);
         setAppliedPromotionDiscount(0);
         setPaymentSplits([]);
@@ -3957,9 +3960,14 @@ const AccountSales = () => {
                 // Loyalty earning is automatic from the selected holder. The debtor
                 // (companyDebtorId) is already on the payload; the backend finds that
                 // holder's one active card and membership and posts the earned points.
-                // The loyalty card number is never sent.
+                // A sale that used the Loyalty popup also sends the card number and a stable
+                // sale id so the backend debits the prepared allowance exactly once (368).
                 ...(loyaltyPointRes
                     ? {
+                          id: (loyaltySaleIdRef.current ??= generateUUIDForData()),
+                          ...(loyaltyPointRes.loyaltyCardNumber
+                              ? { loyaltyCardNumber: loyaltyPointRes.loyaltyCardNumber }
+                              : {}),
                           loyaltyDiscountAmount: getLoyaltyDiscount(loyaltyPointRes),
                           redeemPoints: Number(
                               loyaltyPointRes?.redeemPointsApplied ?? loyaltyPointRes?.redeemPoints ?? 0,
@@ -4141,11 +4149,14 @@ const AccountSales = () => {
                     }
                     resetFormAndStatesAfterSubmission(form);
                 } else {
+                    loyaltySaleIdRef.current = null;
                     toast.error('Account Sales creation failed');
                 }
             };
 
             const onErrorHandler = (error: any) => {
+                // Same sale id on an uncertain outcome; a new one after a definitive rejection.
+                if (!isUncertainSaleFailure(error)) loyaltySaleIdRef.current = null;
                 // Discounted-stock rejections (price changed / not stackable with a
                 // promotion / unavailable) are recovered in-basket instead of toasted raw.
                 if (handleDispositionSaleError(error)) return;
