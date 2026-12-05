@@ -112,7 +112,6 @@ const CashOfficeConfigurations = () => {
 
     const safesRes = useGetSafes({ limit: 1000, offset: 0 });
     const safes: SafeDetails[] = safesRes?.data?.data?.rows || [];
-    const activeSafes = safes.filter((s) => s.status === 'ACTIVE');
     const safeLabelById = useMemo(() => {
         const map: Record<string, string> = {};
         safes.forEach((s) => {
@@ -123,7 +122,37 @@ const CashOfficeConfigurations = () => {
 
     const [formOpen, setFormOpen] = useState(false);
     const [editing, setEditing] = useState<CashOfficeConfiguration | null>(null);
+
+    // Safe dropdown (issue 385): only safes not already assigned to another Cash Office.
+    // When editing, the office id keeps its current safe in the list. The table above
+    // still uses the full list for labels.
+    const selectableSafesRes = useGetSafes(
+        {
+            excludeAssignedCashOffices: true,
+            ...(editing?.id ? { cashOfficeId: editing.id } : {}),
+            limit: 1000,
+            offset: 0,
+        },
+        { enabled: formOpen },
+    );
+    const selectableSafes: SafeDetails[] = selectableSafesRes?.data?.data?.rows || [];
     const [form, setForm] = useState<ConfigForm>(emptyForm);
+
+    // Store dropdown in the New/Edit Cash Office dialog: company-owned stores only, 10 at a
+    // time. The table keeps the full list above for its store names.
+    const formDebtorsRes = useDebtorList(
+        { companyDebtorType: 'COMPANY_OWNED', limit: 10, offset: 0 },
+        { enabled: formOpen && form.scope === 'DEBTOR' },
+    );
+    const formDebtors = (formDebtorsRes?.data?.data?.rows || []) as { id: string; name?: string; accountNumber?: string }[];
+    // Keep the already-selected store (edit / own store) as an option even when it is not in
+    // the first 10, so the field does not show blank.
+    const formDebtorOptions = [
+        ...formDebtors.map((d) => ({ label: `${d.name || ''} (${d.accountNumber || ''})`, value: d.id })),
+        ...(form.companyDebtorId && !formDebtors.some((d) => d.id === form.companyDebtorId)
+            ? [{ label: debtorNameById[form.companyDebtorId] || 'Selected store', value: form.companyDebtorId }]
+            : []),
+    ];
 
     const createMut = useCreateCashOfficeConfiguration();
     const updateMut = useUpdateCashOfficeConfiguration();
@@ -418,10 +447,7 @@ const CashOfficeConfigurations = () => {
                                         selectedValue={form.companyDebtorId}
                                         options={[
                                             { label: 'Select store', value: '' },
-                                            ...(debtors as { id: string; name?: string; accountNumber?: string }[]).map((d) => ({
-                                                label: `${d.name || ''} (${d.accountNumber || ''})`,
-                                                value: d.id,
-                                            })),
+                                            ...formDebtorOptions,
                                         ]}
                                         onSelect={(val) => setForm({ ...form, companyDebtorId: String(val || '') })}
                                     />
@@ -453,18 +479,18 @@ const CashOfficeConfigurations = () => {
                                     selectedValue={form.safeId}
                                     options={[
                                         { label: 'Select safe', value: '' },
-                                        ...(activeSafes.length
-                                            ? activeSafes.map((s) => ({
-                                                  label: s.code ? `${s.code} - ${s.name}` : s.name,
-                                                  value: s.id,
-                                              }))
-                                            : safes.map((s) => ({ label: `${s.code} - ${s.name}`, value: s.id }))),
+                                        ...selectableSafes.map((s) => ({
+                                            label: s.code ? `${s.code} - ${s.name}` : s.name,
+                                            value: s.id,
+                                        })),
                                     ]}
                                     onSelect={(val) => setForm({ ...form, safeId: String(val || '') })}
                                 />
-                                {!safesRes.isLoading && safes.length === 0 && (
+                                {!selectableSafesRes.isLoading && selectableSafes.length === 0 && (
                                     <p className="mt-1 text-xs text-muted-foreground">
-                                        No safes found. Create safes under Company &gt; Safes.
+                                        {safes.length === 0
+                                            ? 'No safes found. Create safes under Company > Safes.'
+                                            : 'No unassigned safes available. Every active safe is already linked to another Cash Office.'}
                                     </p>
                                 )}
                             </div>

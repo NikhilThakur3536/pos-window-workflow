@@ -15,6 +15,11 @@ export type FilterProps = {
     offset?: number;
     search?: string;
     status?: string;
+    // Issue 385: only active safes not assigned to another non-deleted Cash Office.
+    // Without it the list is unchanged.
+    excludeAssignedCashOffices?: boolean;
+    // With excludeAssignedCashOffices while editing: keeps this office's current safe selectable.
+    cashOfficeId?: string;
 };
 
 export interface SafeDetails {
@@ -50,10 +55,11 @@ export async function getSafes(props: FilterProps): Promise<GetSafeResponse> {
     ).data;
 }
 
-export const useGetSafes = (props: FilterProps) => {
+export const useGetSafes = (props: FilterProps, options?: { enabled?: boolean }) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.safes), props],
         queryFn: async () => await getSafes(props),
+        ...(options?.enabled !== undefined ? { enabled: options.enabled } : {}),
     });
 };
 
