@@ -667,6 +667,8 @@ export const useReopenCashOfficeSession = () => {
 // --------------------------------------- HANDOVERS (3202-3203) ---------------------------------------
 
 export interface RequestHandoverInput {
+    // Cash office the till is handed over to; its open session is cashOfficeSessionId.
+    cashOfficeId?: string;
     cashOfficeSessionId: string;
     tillId?: string;
     shiftId?: string;

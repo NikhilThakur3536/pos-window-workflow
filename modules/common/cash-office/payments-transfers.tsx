@@ -557,7 +557,13 @@ const PaymentsTransfersModule = () => {
                         <Button
                             className="bg-blue-600 hover:bg-blue-700"
                             disabled={!paySessionOpen}
-                            title={paySessionOpen ? undefined : 'Open a Cash Office session first.'}
+                            title={
+                                !payFiltersHook.appliedFilters.cashOfficeId
+                                    ? 'Select a Cash Office first to add a new payment.'
+                                    : paySessionOpen
+                                      ? undefined
+                                      : 'Open a Cash Office session first.'
+                            }
                             onClick={() => setCreateOpen(true)}
                         >
                             <Plus className="mr-1 h-4 w-4" /> New Payment
@@ -566,7 +572,13 @@ const PaymentsTransfersModule = () => {
                         <Button
                             className="bg-blue-600 hover:bg-blue-700"
                             disabled={!trfSessionOpen}
-                            title={trfSessionOpen ? undefined : 'Open a Cash Office session first.'}
+                            title={
+                                !trfFiltersHook.appliedFilters.cashOfficeId
+                                    ? 'Select a Cash Office first to add a new transfer.'
+                                    : trfSessionOpen
+                                      ? undefined
+                                      : 'Open a Cash Office session first.'
+                            }
                             onClick={() => setTransferOpen(true)}
                         >
                             <Plus className="mr-1 h-4 w-4" /> New Transfer
@@ -575,6 +587,20 @@ const PaymentsTransfersModule = () => {
                         <div />
                     )}
                 </div>
+
+                {tab === 'PAYMENTS' && !payFiltersHook.appliedFilters.cashOfficeId ? (
+                    <div className="flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                        <AlertCircle className="h-4 w-4" />
+                        Select a Cash Office first to add a new payment.
+                    </div>
+                ) : null}
+
+                {tab === 'TRANSFERS' && !trfFiltersHook.appliedFilters.cashOfficeId ? (
+                    <div className="flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                        <AlertCircle className="h-4 w-4" />
+                        Select a Cash Office first to add a new transfer.
+                    </div>
+                ) : null}
 
                 {tab === 'PAYMENTS' &&
                 payFiltersHook.appliedFilters.cashOfficeId &&

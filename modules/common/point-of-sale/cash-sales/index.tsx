@@ -99,10 +99,12 @@ import {
     matchDispositionSaleError,
     nstAllowsPromotionStacking,
     nstNotSellableReason,
+    nstSellerMismatchReason,
     nstVersion,
     parseNSTLabelScan,
     verifyNSTLinesForCheckout,
     StockDisposition,
+    type NSTSellerContext,
 } from '@/api-queries/nst';
 import NSTPickerDialog from '@/modules/common/nst/nst-picker-dialog';
 import { useApprovalRequired, isApprovalRequiredError } from '@/hooks/use-approval-required';
@@ -281,6 +283,13 @@ export default function POSScreen() {
     const authUser = useAuthUser((state) => state.user);
     const nstInventoryScope = authUser?.userType === 'COMPANY-DEBTOR-USER' ? 'STORE' : 'COMPANY';
     const nstCompanyDebtorId = nstInventoryScope === 'STORE' ? authUser?.companyDebtorId || null : null;
+    // Selling location. NST allocations are limited to it, and the same id is sent as
+    // companyWarehouseId to /promotions/evaluate and the sale create API.
+    const sellingWarehouseId = authUser?.warehouseId || null;
+    const nstSeller = useMemo<NSTSellerContext>(
+        () => ({ inventoryScope: nstInventoryScope, companyDebtorId: nstCompanyDebtorId, warehouseId: sellingWarehouseId }),
+        [nstInventoryScope, nstCompanyDebtorId, sellingWarehouseId],
+    );
     const hasActiveTillAssignment = (authUser?.eligibleTills?.length || 0) > 0;
     const storedTillSession = useTillSessionState((state) => state.tillSession);
     const storedSessionMatchesCompany = !!selectedCompanyId && storedTillSession?.companyId === selectedCompanyId;
@@ -844,6 +853,7 @@ export default function POSScreen() {
                 {
                     transactionType: 'POS',
                     ...(selectedDebtor?.id ? { companyDebtorId: selectedDebtor.id } : {}),
+                    ...(sellingWarehouseId ? { companyWarehouseId: sellingWarehouseId } : {}),
                     ...(evaluateCustomerId ? { customerId: evaluateCustomerId } : {}),
                     ...(redeemPoints > 0 ? { redeemPoints } : {}),
                     ...(paymentDocumentDiscount > 0 ? { documentDiscountAmount: paymentDocumentDiscount } : {}),
@@ -887,6 +897,7 @@ export default function POSScreen() {
         isOnline,
         isSaleSubmitted,
         selectedDebtor?.id,
+        sellingWarehouseId,
         evaluateCustomerId,
         redeemPoints,
         paymentDocumentDiscount,
@@ -1691,7 +1702,8 @@ export default function POSScreen() {
             try {
                 const res = await getStockDispositionById({
                     id: dispositionId,
-                    ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
+                    // The allocation owner (selling store / Company-DC), never the buyer.
+                    ...(nstCompanyDebtorId ? { companyDebtorId: nstCompanyDebtorId } : {}),
                 });
                 disposition = res?.data || null;
             } catch {
@@ -1703,6 +1715,11 @@ export default function POSScreen() {
             }
             if (!isSellableNST(disposition) || (disposition.remainingQuantity ?? 0) <= 0) {
                 toast.error(nstNotSellableReason(disposition));
+                return;
+            }
+            const sellerMismatch = nstSellerMismatchReason(disposition, nstSeller);
+            if (sellerMismatch) {
+                toast.error(sellerMismatch);
                 return;
             }
             const detail = disposition.stockDetail || disposition.CompanyStockDetail;
@@ -1766,7 +1783,7 @@ export default function POSScreen() {
             });
             toast.success('Discounted stock added to the sale.');
         },
-        [selectedDebtor],
+        [nstCompanyDebtorId, nstSeller],
     );
     useEffect(() => {
         const handleFastModeShortcut = (e: KeyboardEvent) => {
@@ -2248,11 +2265,15 @@ export default function POSScreen() {
                     try {
                         const res = await getStockDispositionById({
                             id: line.stockDispositionId as string,
-                            ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
+                            ...(nstCompanyDebtorId ? { companyDebtorId: nstCompanyDebtorId } : {}),
                         });
                         const d = res?.data;
                         if (!d) continue;
-                        if (!isSellableNST(d) || (d.remainingQuantity ?? 0) <= 0) {
+                        if (
+                            !isSellableNST(d) ||
+                            (d.remainingQuantity ?? 0) <= 0 ||
+                            nstSellerMismatchReason(d, nstSeller)
+                        ) {
                             setCartItems((prev) => prev.filter((i) => i.stockDispositionId !== d.id));
                             toast.error(
                                 kind === 'UNAVAILABLE'
@@ -2289,7 +2310,7 @@ export default function POSScreen() {
             void refresh();
             return kind;
         },
-        [cartItems, selectedDebtor],
+        [cartItems, nstCompanyDebtorId, nstSeller],
     );
 
     const handlePaymentSuccess = useCallback(
@@ -2428,10 +2449,12 @@ export default function POSScreen() {
                     const checks = await verifyNSTLinesForCheckout(
                         nstLines.map((item) => ({
                             stockDispositionId: item.stockDispositionId,
-                            companyDebtorId: selectedDebtor?.id,
+                            // The allocation owner (selling store / Company-DC), never the buyer.
+                            companyDebtorId: nstCompanyDebtorId || undefined,
                             productId: item.id,
                             quantity: item.quantity,
                         })),
+                        nstSeller,
                     );
                     const failed = checks.find((c) => !c.ok);
                     if (failed) {
@@ -2501,6 +2524,8 @@ export default function POSScreen() {
             // byte-identical even if the cashier edits the cart behind the dialog.
             const livePayload: CashSaleCreateSchema = {
                 ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
+                // Same selling location as /promotions/evaluate (NST allocations are bound to it).
+                ...(sellingWarehouseId ? { companyWarehouseId: sellingWarehouseId } : {}),
                 // Loyalty earning is automatic from the selected holder. Send only the
                 // customer id; the backend finds that holder's one active card and
                 // membership and posts the earned points. A sale that used the Loyalty
@@ -2951,6 +2976,9 @@ export default function POSScreen() {
             askReason,
             askNegativeStockOverride,
             negativeStockRequireReason,
+            nstCompanyDebtorId,
+            nstSeller,
+            sellingWarehouseId,
         ],
     );
 
@@ -3596,7 +3624,8 @@ export default function POSScreen() {
             try {
                 const res = await getStockDispositionById({
                     id: disposition.id,
-                    ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
+                    // The allocation owner (selling store / Company-DC), never the buyer.
+                    ...(nstCompanyDebtorId ? { companyDebtorId: nstCompanyDebtorId } : {}),
                 });
                 if (res?.data) fresh = res.data;
             } catch {
@@ -3606,6 +3635,11 @@ export default function POSScreen() {
                 toast.error(nstNotSellableReason(fresh));
                 return;
             }
+            const sellerMismatch = nstSellerMismatchReason(fresh, nstSeller);
+            if (sellerMismatch) {
+                toast.error(sellerMismatch);
+                return;
+            }
             const price = fresh.discountedUnitPrice ?? fresh.unitPrice;
             if (price == null || price <= 0) {
                 toast.error('This discounted-stock record has no sellable price.');
@@ -3613,7 +3647,7 @@ export default function POSScreen() {
             }
             applyDispositionToLine(line, fresh);
         },
-        [applyDispositionToLine, selectedDebtor],
+        [applyDispositionToLine, nstCompanyDebtorId, nstSeller],
     );
 
     return (
@@ -3628,6 +3662,7 @@ export default function POSScreen() {
                 selectedId={nstPickerLine?.stockDispositionId}
                 inventoryScope={nstInventoryScope}
                 companyDebtorId={nstCompanyDebtorId}
+                warehouseId={sellingWarehouseId}
                 onClose={() => setNstPickerLine(null)}
                 onSelect={(disposition) => {
                     if (nstPickerLine) void handleNSTSelect(nstPickerLine, disposition);
@@ -3640,6 +3675,7 @@ export default function POSScreen() {
                 quantity={1}
                 inventoryScope={nstInventoryScope}
                 companyDebtorId={nstCompanyDebtorId}
+                warehouseId={sellingWarehouseId}
                 onClose={() => setNstAllOpen(false)}
                 onSelect={(disposition) => {
                     setNstAllOpen(false);

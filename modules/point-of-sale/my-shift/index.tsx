@@ -25,6 +25,7 @@ import { generateUUIDForData } from '@/utils/helpers';
 import CashUpForm from '@/modules/point-of-sale/cash-up/form';
 import OpenTillDialog from '@/modules/common/point-of-sale/cash-sales/open-till-dialog';
 import { clearDB } from '@/offline/db';
+import ConfirmDialog from '@/components/confirm-dialog';
 
 type CurrentShiftPayload =
     | ShiftDetails
@@ -79,6 +80,8 @@ const MyShift = () => {
     const [cashUpFormOpen, setCashUpFormOpen] = useState(false);
     const [editingCashUp, setEditingCashUp] = useState<CashUpDetails | null>(null);
     const [closing, setClosing] = useState(false);
+    // In-app confirmation (not window.confirm, which breaks input focus in Electron).
+    const [closeConfirmOpen, setCloseConfirmOpen] = useState(false);
     const submitMutation = useSubmitCashUp();
 
     const sessionId =
@@ -151,9 +154,12 @@ const MyShift = () => {
         }
     };
 
-    const closeMyShift = async () => {
+    const closeMyShift = async (confirmed = false) => {
         if (!cashUp?.id || !shift?.id || !canClose) return;
-        if (!window.confirm('Close your shift and sign out? The next cashier will need to log in.')) return;
+        if (!confirmed) {
+            setCloseConfirmOpen(true);
+            return;
+        }
         setClosing(true);
         const requestKey = `pending-shift-handover:${shift.id}:${cashUp.id}`;
         const handoverRequestId = window.localStorage.getItem(requestKey) || generateUUIDForData();
@@ -200,6 +206,17 @@ const MyShift = () => {
 
     return (
         <PageLoader isLoading={currentShiftQuery.isLoading}>
+            <ConfirmDialog
+                open={closeConfirmOpen}
+                setOpen={setCloseConfirmOpen}
+                title="Close shift"
+                description="Close your shift and sign out? The next cashier will need to log in."
+                confirmBtnTitle="Close Shift & Sign Out"
+                onConfirm={() => {
+                    setCloseConfirmOpen(false);
+                    void closeMyShift(true);
+                }}
+            />
             <div className="space-y-4 p-4">
                 <div className="flex items-center justify-between">
                     <h1 className="text-lg font-bold">My Shift / Cash-Up</h1>
@@ -341,7 +358,7 @@ const MyShift = () => {
                                     </Button>
                                 )}
                                 {canClose && (
-                                    <Button onClick={closeMyShift} disabled={closing}>
+                                    <Button onClick={() => void closeMyShift()} disabled={closing}>
                                         {closing ? 'Closing…' : 'Close My Shift'}
                                     </Button>
                                 )}

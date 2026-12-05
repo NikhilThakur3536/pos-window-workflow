@@ -505,6 +505,8 @@ export interface StockDisposition {
     version?: number;
     stockDispositionVersion?: number;
     warehouseId?: string;
+    // Location the allocation's stock sits in. The cloud API names it companyWarehouseId.
+    companyWarehouseId?: string;
     approvalId?: string;
     approvedAt?: string;
     approvedBy?: string;
@@ -1155,6 +1157,8 @@ export interface NSTProductLookupProps {
     companyStockDetailId: string;
     inventoryScope: 'COMPANY' | 'STORE';
     companyDebtorId: string | null;
+    // Selling location. Only allocations held in this warehouse can be sold.
+    warehouseId?: string | null;
 }
 
 // Called only when the cashier explicitly opens the NST choice for a product. A normal
@@ -1165,6 +1169,7 @@ export async function getNSTOptionsForProduct(props: NSTProductLookupProps): Pro
         companyStockDetailId: props.companyStockDetailId,
         inventoryScope: props.inventoryScope,
         companyDebtorId: props.companyDebtorId,
+        ...(props.warehouseId ? { warehouseId: props.warehouseId } : {}),
         status: NST_SELLABLE_STATUS,
         approvalStatus: NST_SELLABLE_APPROVAL_STATUS,
         limit: 50,
@@ -1172,8 +1177,43 @@ export async function getNSTOptionsForProduct(props: NSTProductLookupProps): Pro
     });
     // Several batches can be sellable for one product, so the cashier picks; the list is
     // filtered to rows the backend would actually accept.
-    return (res?.data?.rows || []).filter((d) => isSellableNST(d));
+    return (res?.data?.rows || []).filter((d) => isSellableNST(d) && nstMatchesWarehouse(d, props.warehouseId));
 }
+
+// ------------------------- Selling location -------------------------
+// An allocation can only be sold from the location (warehouse) that holds its stock, and
+// only by its owner: Company/DC sales use Company/DC allocations (no companyDebtorId), a
+// store uses its own. The buyer of an account sale is never the seller's location.
+
+export const nstWarehouseId = (d?: Pick<StockDisposition, 'companyWarehouseId' | 'warehouseId'> | null) =>
+    d?.companyWarehouseId || d?.warehouseId || undefined;
+
+// True when the allocation is held in the selling warehouse. When either side does not
+// state a warehouse there is nothing to compare, so the backend decides.
+export const nstMatchesWarehouse = (d?: StockDisposition | null, sellingWarehouseId?: string | null) => {
+    const allocationWarehouseId = nstWarehouseId(d);
+    return !sellingWarehouseId || !allocationWarehouseId || allocationWarehouseId === sellingWarehouseId;
+};
+
+export interface NSTSellerContext {
+    inventoryScope: 'COMPANY' | 'STORE';
+    // The selling store for STORE scope; null for Company/DC.
+    companyDebtorId: string | null;
+    // Selling location sent as companyWarehouseId to evaluate and the sale APIs.
+    warehouseId?: string | null;
+}
+
+// Why this allocation cannot be sold by this seller, or null when it can.
+export const nstSellerMismatchReason = (d: StockDisposition | null | undefined, seller?: NSTSellerContext) => {
+    if (!d || !seller) return null;
+    if (seller.inventoryScope === 'COMPANY' && d.companyDebtorId)
+        return 'This discounted stock belongs to a store. Company/DC sales can only use Company/DC discounted stock.';
+    if (seller.inventoryScope === 'STORE' && d.companyDebtorId && d.companyDebtorId !== seller.companyDebtorId)
+        return 'This discounted stock belongs to another store and cannot be sold here.';
+    if (!nstMatchesWarehouse(d, seller.warehouseId))
+        return 'This discounted stock is held in a different warehouse from the selling location.';
+    return null;
+};
 
 // Re-reads one allocation before checkout. The screen data can be stale, so the line is
 // only submitted when the fresh row still allows the sale and has enough stock left.
@@ -1196,6 +1236,9 @@ export interface NSTCheckoutCheck {
 // if any line is no longer sellable or no longer has enough remaining quantity.
 export const verifyNSTLinesForCheckout = async (
     lines: { stockDispositionId?: string; companyDebtorId?: string; productId?: string; quantity: number }[],
+    // Optional selling scope/location. When given, a line held by another owner or in
+    // another warehouse blocks the sale before anything is posted.
+    seller?: NSTSellerContext,
 ): Promise<NSTCheckoutCheck[]> => {
     const checks: NSTCheckoutCheck[] = [];
     for (const line of lines) {
@@ -1219,6 +1262,11 @@ export const verifyNSTLinesForCheckout = async (
                 productId: line.productId,
                 message: 'The selected near-expiry allocation is no longer available for sale. Please choose another.',
             });
+            continue;
+        }
+        const sellerMismatch = nstSellerMismatchReason(fresh, seller);
+        if (sellerMismatch) {
+            checks.push({ ok: false, id: line.stockDispositionId, productId: line.productId, message: sellerMismatch });
             continue;
         }
         if ((fresh.remainingQuantity ?? 0) < line.quantity) {

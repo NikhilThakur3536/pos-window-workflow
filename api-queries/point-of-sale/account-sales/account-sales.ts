@@ -356,6 +356,8 @@ export const accountSaleBaseSchema = z.object({
     storeDepartmentId: z.string().optional(),
     sourceDocumentId: z.string().optional(),
     warehouseId: z.string().optional(),
+    // Seller's location (same id sent to /promotions/evaluate). Never the buyer's debtor id.
+    companyWarehouseId: z.string().optional(),
     documentGpPercentage: z.number().min(0, 'Document GP cannot be negative'),
 
     // Cart Details

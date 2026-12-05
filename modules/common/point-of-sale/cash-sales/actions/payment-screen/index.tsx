@@ -66,6 +66,7 @@
 //     appliedPromotionDiscount,
 // }: PaymentScreenProps) {
 //     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
+    const sellingWarehouseId = useAuthUser((state) => state.user?.warehouseId) || null;
 
 //     const tenders = isOnline
 //         ? useGetTenders({ isParentNull: true, isDiscountParent: false })?.data?.data?.rows
@@ -1789,6 +1790,8 @@ export default function PaymentScreen({
             {
                 transactionType: 'POS',
                 ...(companyDebtorId ? { companyDebtorId } : {}),
+                // Selling location: the same companyWarehouseId the cart evaluate and sale send.
+                ...(sellingWarehouseId ? { companyWarehouseId: sellingWarehouseId } : {}),
                 ...(customerId || loyaltyPointRes?.customerId
                     ? { customerId: customerId || loyaltyPointRes?.customerId }
                     : {}),
@@ -1826,7 +1829,9 @@ export default function PaymentScreen({
                     setEvaluateData(null);
                 },
             },
-        );
+        ).catch(() => {
+            // onError already handled it; the hook re-throws, so avoid an unhandled rejection.
+        });
     }, [
         evaluateItemsKey,
         evaluateCompositionKey,
@@ -1835,6 +1840,7 @@ export default function PaymentScreen({
         redeemPoints,
         documentDiscountAmount,
         companyDebtorId,
+        sellingWarehouseId,
         isOnline,
         promotionsSuppressed,
         evaluationEnabled,

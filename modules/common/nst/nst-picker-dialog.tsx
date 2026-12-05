@@ -9,6 +9,7 @@ import {
     getNSTOptionsForProduct,
     getStockDispositions,
     isSellableNST,
+    nstMatchesWarehouse,
     type StockDisposition,
 } from '@/api-queries/nst';
 
@@ -25,6 +26,8 @@ interface NSTPickerDialogProps {
     all?: boolean;
     inventoryScope: 'COMPANY' | 'STORE';
     companyDebtorId: string | null;
+    // Selling location. Only allocations held in this warehouse are listed.
+    warehouseId?: string | null;
     onClose: () => void;
     onSelect: (disposition: StockDisposition) => void;
 }
@@ -42,6 +45,7 @@ const NSTPickerDialog = ({
     all = false,
     inventoryScope,
     companyDebtorId,
+    warehouseId,
     onClose,
     onSelect,
 }: NSTPickerDialogProps) => {
@@ -84,15 +88,16 @@ const NSTPickerDialog = ({
         }
 
         const isInRequestedScope = (disposition: StockDisposition) =>
-            inventoryScope === 'COMPANY'
+            (inventoryScope === 'COMPANY'
                 ? disposition.companyDebtorId == null
-                : disposition.companyDebtorId === companyDebtorId;
+                : disposition.companyDebtorId === companyDebtorId) && nstMatchesWarehouse(disposition, warehouseId);
         const load = all
             ? getStockDispositions({
                   limit: 50,
                   offset: 0,
                   inventoryScope,
                   companyDebtorId,
+                  ...(warehouseId ? { warehouseId } : {}),
                   status: 'ACTIVE',
                   approvalStatus: 'APPROVED',
                   ...(debouncedSearch ? { search: debouncedSearch } : {}),
@@ -101,6 +106,7 @@ const NSTPickerDialog = ({
                   companyStockDetailId: productId || '',
                   inventoryScope,
                   companyDebtorId,
+                  warehouseId,
               }).then((dispositions) => dispositions.filter(isInRequestedScope));
 
         load.then((list) => {
@@ -131,7 +137,7 @@ const NSTPickerDialog = ({
         return () => {
             cancelled = true;
         };
-    }, [open, productId, selectedId, all, debouncedSearch, inventoryScope, companyDebtorId]);
+    }, [open, productId, selectedId, all, debouncedSearch, inventoryScope, companyDebtorId, warehouseId]);
 
     const normalizedSearch = search.trim().toLowerCase();
     const visibleRows =

@@ -34,6 +34,7 @@ import { useGetCurrentUserSession } from '@/api-queries/till-session';
 import { shiftHandover, useGetCurrentShift, useRecoverShiftHandover } from '@/api-queries/till-management/shifts';
 import { useTillSessionState } from '@/stores/till-session.store';
 import DeleteConfirmation from '@/components/custom-components/DeleteConfirmation';
+import ConfirmDialog from '@/components/confirm-dialog';
 import { toast } from 'sonner';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
@@ -67,6 +68,10 @@ const CashUpList = () => {
     const [viewData, setViewData] = useState<CashUpDetails | null>(null);
     const [decisionData, setDecisionData] = useState<CashUpDetails | null>(null);
     const [closingCashUpId, setClosingCashUpId] = useState<string | null>(null);
+    // In-app confirmation for closing the shift. A native window.confirm() leaves the
+    // Electron window unable to focus inputs, so the login form after sign-out could not
+    // be typed into.
+    const [closeConfirmRow, setCloseConfirmRow] = useState<CashUpDetails | null>(null);
     const [submitId, setSubmitId] = useState<string | null>(null);
     const [recoveryData, setRecoveryData] = useState<CashUpDetails | null>(null);
     const [recoveryReason, setRecoveryReason] = useState('');
@@ -137,7 +142,7 @@ const CashUpList = () => {
         );
     };
 
-    const handleCloseSession = async (row: CashUpDetails) => {
+    const handleCloseSession = async (row: CashUpDetails, confirmed = false) => {
         const shift = row.shift;
         const isCurrentSessionShift =
             currentSessionVerified &&
@@ -157,7 +162,10 @@ const CashUpList = () => {
             toast.error('This approved cash-up is not linked to your current open shift and login session.');
             return;
         }
-        if (!window.confirm('Close your shift and sign out? The next cashier will need to log in.')) return;
+        if (!confirmed) {
+            setCloseConfirmRow(row);
+            return;
+        }
         setClosingCashUpId(row.id);
         const requestKey = `pending-shift-handover:${shift.id}:${row.id}`;
         const handoverRequestId = window.localStorage.getItem(requestKey) || generateUUIDForData();
@@ -657,6 +665,20 @@ const CashUpList = () => {
 
     return (
         <PageLoader isLoading={isLoading}>
+            <ConfirmDialog
+                open={!!closeConfirmRow}
+                setOpen={(open) => {
+                    if (!open) setCloseConfirmRow(null);
+                }}
+                title="Close shift"
+                description="Close your shift and sign out? The next cashier will need to log in."
+                confirmBtnTitle="Close Shift & Sign Out"
+                onConfirm={() => {
+                    const row = closeConfirmRow;
+                    setCloseConfirmRow(null);
+                    if (row) void handleCloseSession(row, true);
+                }}
+            />
             <div className="space-y-2 p-4">
                 <div className="text-lg font-bold">Cash-Up</div>
                 <DataTable

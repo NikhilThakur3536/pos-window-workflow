@@ -171,9 +171,6 @@ const TillHandoverModule = () => {
         return map;
     }, [missingTillQueries, unresolvedTillIds]);
 
-    const currentSession = useGetCashOfficeSessionCurrent(appliedFilters.cashOfficeId);
-    const openSessionId = currentSession?.data?.data?.status === 'OPEN' ? currentSession.data.data.id : null;
-
     const requestMut = useRequestCashOfficeHandover();
     const claimMut = useClaimCashOfficeHandover();
     const countMut = useCountCashOfficeHandover();
@@ -192,12 +189,30 @@ const TillHandoverModule = () => {
     );
 
     const [requestOpen, setRequestOpen] = useState(false);
-    const [requestForm, setRequestForm] = useState({
+    const emptyRequestForm = {
+        cashOfficeId: '',
         tillId: '',
         requestType: 'MANUAL',
         declaredCashAmount: '',
         declaredChequeAmount: '',
-    });
+    };
+    const [requestForm, setRequestForm] = useState(emptyRequestForm);
+    // Opens the request dialog with the list's cash office pre-selected (when one is
+    // filtered) so the cashier only has to pick it when it is not already known.
+    const openRequestDialog = () => {
+        setRequestForm({ ...emptyRequestForm, cashOfficeId: appliedFilters.cashOfficeId || '' });
+        setRequestOpen(true);
+    };
+    // The handover is requested against the open session of the cash office chosen in the form.
+    const currentSession = useGetCashOfficeSessionCurrent(requestForm.cashOfficeId);
+    const openSessionId = currentSession?.data?.data?.status === 'OPEN' ? currentSession.data.data.id : null;
+    const requestSessionMessage = !requestForm.cashOfficeId
+        ? ''
+        : currentSession.isLoading
+          ? 'Checking cash office session...'
+          : openSessionId
+            ? `Open session ref ${currentSession.data?.data?.clientDocumentId || ''}`
+            : 'This cash office has no open session. Open a session first.';
     const [countOpen, setCountOpen] = useState(false);
     const [countTarget, setCountTarget] = useState<CashOfficeHandover | null>(null);
     const [countForm, setCountForm] = useState({
@@ -329,11 +344,16 @@ const TillHandoverModule = () => {
     };
 
     const requestHandover = () => {
+        if (!requestForm.cashOfficeId) {
+            toast.error('Select a cash office first');
+            return;
+        }
         if (!openSessionId) {
             toast.error('No open cash office session — open a session first');
             return;
         }
         const payload = {
+            cashOfficeId: requestForm.cashOfficeId,
             cashOfficeSessionId: openSessionId,
             requestType: requestForm.requestType === 'AUTO' ? ('AUTO' as const) : ('MANUAL' as const),
             tillId: requestForm.tillId.trim() || undefined,
@@ -349,7 +369,7 @@ const TillHandoverModule = () => {
                 }
                 toast.success('Handover requested');
                 setRequestOpen(false);
-                setRequestForm({ tillId: '', requestType: 'MANUAL', declaredCashAmount: '', declaredChequeAmount: '' });
+                setRequestForm(emptyRequestForm);
                 await refreshHandoverList();
             },
             onError: (error) => {
@@ -774,7 +794,7 @@ const TillHandoverModule = () => {
                                 showClearButton={showClearButton}
                             />
                         </div>
-                        <Button className="bg-blue-600 hover:bg-blue-700" onClick={() => setRequestOpen(true)}>
+                        <Button className="bg-blue-600 hover:bg-blue-700" onClick={openRequestDialog}>
                             <Plus className="mr-1 h-4 w-4" /> Request Handover
                         </Button>
                     </div>
@@ -787,10 +807,29 @@ const TillHandoverModule = () => {
                     <DialogHeader>
                         <DialogTitle>Request Till Handover</DialogTitle>
                         <DialogDescription>
-                            Requires an open cash office session{openSessionId ? ` · Session ref ${currentSession.data?.data?.clientDocumentId || ''}` : ' (none open — open one first)'}.
+                            Select the cash office receiving this till. It must have an open session.
                         </DialogDescription>
                     </DialogHeader>
                     <div className="space-y-4">
+                        <div>
+                            <Label>
+                                Cash Office <span className="text-red-500">*</span>
+                            </Label>
+                            <SelectPopover
+                                title="Cash Office"
+                                onlyTitle="Select cash office"
+                                selectedValue={requestForm.cashOfficeId}
+                                options={configs.map((c) => ({ label: `${c.code} — ${c.name}`, value: c.id }))}
+                                onSelect={(val) => setRequestForm({ ...requestForm, cashOfficeId: String(val || '') })}
+                            />
+                            {requestSessionMessage ? (
+                                <p className={`mt-1 text-xs ${openSessionId || currentSession.isLoading ? 'text-muted-foreground' : 'text-red-600'}`}>
+                                    {requestSessionMessage}
+                                </p>
+                            ) : (
+                                <p className="mt-1 text-xs text-muted-foreground">Cash office is required.</p>
+                            )}
+                        </div>
                         <div className="grid grid-cols-2 gap-4">
                             <div>
                                 <Label>Till</Label>
@@ -848,7 +887,7 @@ const TillHandoverModule = () => {
                         <Button variant="outline" onClick={() => setRequestOpen(false)}>
                             Cancel
                         </Button>
-                        <Button className="bg-blue-600 hover:bg-blue-700" disabled={requestMut.isPending} onClick={requestHandover}>
+                        <Button className="bg-blue-600 hover:bg-blue-700" disabled={requestMut.isPending || !requestForm.cashOfficeId || !openSessionId} onClick={requestHandover}>
                             {requestMut.isPending ? 'Requesting...' : 'Request Handover'}
                         </Button>
                     </DialogFooter>

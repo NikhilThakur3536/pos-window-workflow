@@ -1652,9 +1652,11 @@ import {
     matchDispositionSaleError,
     nstAllowsPromotionStacking,
     nstNotSellableReason,
+    nstSellerMismatchReason,
     nstVersion,
     parseNSTLabelScan,
     verifyNSTLinesForCheckout,
+    type NSTSellerContext,
     type StockDisposition,
 } from '@/api-queries/nst';
 import NSTPickerDialog from '@/modules/common/nst/nst-picker-dialog';
@@ -1944,6 +1946,11 @@ const AccountSales = () => {
     // ----------------- Modals End -----------------
 
     const companyDebtorId = watch('companyDebtorId');
+    // Selling location: the warehouse picked on the document, else this login's warehouse.
+    // It is the seller's location only; companyDebtorId above stays the actual buyer.
+    // NST allocations are limited to it and the same id goes to evaluate and the sale API.
+    const formWarehouseId = watch('warehouseId' as any) as string | undefined;
+    const sellingWarehouseId = formWarehouseId || authUser?.warehouseId || null;
 
     useEffect(() => {
         setIsDebtorSelected(!!companyDebtorId);
@@ -2038,7 +2045,7 @@ const AccountSales = () => {
                 companyDebtorId,
                 redeemPoints,
                 invoiceDiscountPercentage,
-                warehouseId: authUser?.warehouseId ?? null,
+                warehouseId: sellingWarehouseId,
                 refresh: promotionRefreshToken,
                 online: isOnline,
             }),
@@ -2048,7 +2055,7 @@ const AccountSales = () => {
             companyDebtorId,
             redeemPoints,
             invoiceDiscountPercentage,
-            authUser?.warehouseId,
+            sellingWarehouseId,
             promotionRefreshToken,
             isOnline,
         ],
@@ -2079,7 +2086,7 @@ const AccountSales = () => {
                 {
                     transactionType: 'ACCOUNT_SALE',
                     companyDebtorId,
-                    ...(authUser?.warehouseId ? { companyWarehouseId: authUser.warehouseId } : {}),
+                    ...(sellingWarehouseId ? { companyWarehouseId: sellingWarehouseId } : {}),
                     ...(redeemPoints > 0 ? { redeemPoints } : {}),
                     ...(invoiceDiscountPercentage > 0 ? { invoiceDiscountPercentage } : {}),
                     items: evaluateItems,
@@ -2107,15 +2114,23 @@ const AccountSales = () => {
                                 : { compositionKey, lines: merged };
                         });
                     },
-                    onError: () => {
+                    onError: (error: any) => {
                         if (requestId !== evaluateRequestIdRef.current || key !== evaluationRequestKeyRef.current)
                             return;
                         // Do not mark the stale result as settled: a failed re-price must keep
                         // the live cart on local values until a fresh response succeeds.
                         setEvaluation(null);
+                        // Show the backend's reason (e.g. an NST line not valid for this
+                        // selling location) instead of failing silently.
+                        toast.error(
+                            error?.response?.data?.message || 'Could not confirm promotion pricing. Please try again.',
+                        );
                     },
                 },
-            );
+            ).catch(() => {
+                // The hook already ran onError and then re-throws. Swallow it so a rejected
+                // evaluation is not an unhandled promise rejection (Next.js error page).
+            });
         }, 300);
 
         return () => clearTimeout(timer);
@@ -2126,7 +2141,7 @@ const AccountSales = () => {
         redeemPoints,
         invoiceDiscountPercentage,
         isOnline,
-        authUser?.warehouseId,
+        sellingWarehouseId,
         promotionRefreshToken,
         promotionSelection,
         evaluationRequestKey,
@@ -2142,7 +2157,9 @@ const AccountSales = () => {
     );
     const evaluationDiscount = freshEvaluation ? getEvaluationTotalDiscount(freshEvaluation) : 0;
     const evaluationPromotionDiscount = freshEvaluation ? getEvaluationPromotionDiscount(freshEvaluation) : 0;
-    const evaluationApplications = freshEvaluation?.applications ?? [];
+    // Memoised so a missing/failed evaluation does not hand a new [] to the pricing-matrix
+    // effect on every render, which re-ran /pricing/resolve continuously.
+    const evaluationApplications = useMemo(() => freshEvaluation?.applications ?? [], [freshEvaluation]);
     const evaluationOffer = freshEvaluation?.freeItemOffers?.[0];
     const evaluationPromotionId = evaluationOffer?.promotionId || evaluationApplications[0]?.promotionId;
     const evaluationPromotionName = evaluationOffer?.promotionName || evaluationApplications[0]?.promotionName;
@@ -2547,7 +2564,7 @@ const AccountSales = () => {
                 transactionType: 'ACCOUNT_SALE',
                 companyDebtorId: debtorId,
                 buyer: { companyDebtorId: debtorId },
-                ...(authUser?.warehouseId ? { companyWarehouseId: authUser.warehouseId } : {}),
+                ...(sellingWarehouseId ? { companyWarehouseId: sellingWarehouseId } : {}),
                 ...(authUser?.id ? { userId: authUser.id } : {}),
                 ...(activeGroupId ? { groupId: activeGroupId } : {}),
                 // Header discountAmount is only an additional invoice/document discount.
@@ -2650,6 +2667,10 @@ const AccountSales = () => {
     // sale picker explicitly scopes its lookup to company/DC or this authorized store.
     const nstInventoryScope = authUser?.userType === 'COMPANY-DEBTOR-USER' ? 'STORE' : 'COMPANY';
     const nstCompanyDebtorId = nstInventoryScope === 'STORE' ? authUser?.companyDebtorId || null : null;
+    const nstSeller = useMemo<NSTSellerContext>(
+        () => ({ inventoryScope: nstInventoryScope, companyDebtorId: nstCompanyDebtorId, warehouseId: sellingWarehouseId }),
+        [nstInventoryScope, nstCompanyDebtorId, sellingWarehouseId],
+    );
     const [nstPickerLine, setNstPickerLine] = useState<AccountSaleCartItem | null>(null);
     // Opens the "Add Discounted Stock" picker (all sellable allocations, no cart line).
     const [nstAllOpen, setNstAllOpen] = useState(false);
@@ -2730,6 +2751,11 @@ const AccountSales = () => {
                 toast.error(nstNotSellableReason(fresh));
                 return;
             }
+            const sellerMismatch = nstSellerMismatchReason(fresh, nstSeller);
+            if (sellerMismatch) {
+                toast.error(sellerMismatch);
+                return;
+            }
             const price = fresh.discountedUnitPrice ?? fresh.unitPrice;
             if (price == null || price <= 0) {
                 toast.error('This discounted-stock record has no sellable price.');
@@ -2737,7 +2763,7 @@ const AccountSales = () => {
             }
             applyDispositionToLine(line, fresh);
         },
-        [applyDispositionToLine],
+        [applyDispositionToLine, nstSeller],
     );
 
     const handleSelectProduct = async (
@@ -2828,6 +2854,11 @@ const AccountSales = () => {
             toast.error(nstNotSellableReason(disposition));
             return;
         }
+        const sellerMismatch = nstSellerMismatchReason(disposition, nstSeller);
+        if (sellerMismatch) {
+            toast.error(sellerMismatch);
+            return;
+        }
         const detail = disposition.stockDetail || disposition.CompanyStockDetail;
         if (!detail) {
             toast.error('This discounted-stock record is missing its product details.');
@@ -2892,7 +2923,7 @@ const AccountSales = () => {
             ];
         });
         toast.success('Discounted stock added to the sale.');
-    }, []);
+    }, [nstSeller]);
 
     const handleScannedProduct = (barcode: string) => {
         if (!selectedDebtor) {
@@ -3787,7 +3818,11 @@ const AccountSales = () => {
                         });
                         const d = res?.data;
                         if (!d) continue;
-                        if (!isSellableNST(d) || (d.remainingQuantity ?? 0) <= 0) {
+                        if (
+                            !isSellableNST(d) ||
+                            (d.remainingQuantity ?? 0) <= 0 ||
+                            nstSellerMismatchReason(d, nstSeller)
+                        ) {
                             setCartItemsAndRef((prevItems) => prevItems.filter((i) => i.stockDispositionId !== d.id));
                             toast.error(
                                 kind === 'UNAVAILABLE'
@@ -3828,7 +3863,7 @@ const AccountSales = () => {
             void refresh();
             return kind;
         },
-        [cartItems],
+        [cartItems, nstSeller],
     );
 
     // The create / update endpoint rejects a stale promotion / volume-discount confirmation
@@ -3952,6 +3987,9 @@ const AccountSales = () => {
             const asValues = cleanedPayload as AccountSaleCreateSchema;
             const createPayload = {
                 ...asValues,
+                // Seller's location, the same one sent to /promotions/evaluate. A document
+                // warehouseId, when picked, is this same location; companyDebtorId stays the buyer.
+                ...(sellingWarehouseId ? { companyWarehouseId: sellingWarehouseId } : {}),
                 goodsTotal: grossGoodsTotal,
                 // Header discountAmount is an additional invoice/document discount only.
                 // Item manual discounts travel on line items and must not be copied here.
@@ -4440,6 +4478,7 @@ const AccountSales = () => {
                             productId: item.id,
                             quantity: item.quantity,
                         })),
+                        nstSeller,
                     );
                     const failed = checks.find((c) => !c.ok);
                     if (failed) {
@@ -5005,6 +5044,7 @@ const AccountSales = () => {
                     selectedId={nstPickerLine?.stockDispositionId}
                     inventoryScope={nstInventoryScope}
                     companyDebtorId={nstCompanyDebtorId}
+                    warehouseId={sellingWarehouseId}
                     onClose={() => setNstPickerLine(null)}
                     onSelect={(disposition) => {
                         if (nstPickerLine) void handleNSTSelect(nstPickerLine, disposition);
@@ -5017,6 +5057,7 @@ const AccountSales = () => {
                     quantity={1}
                     inventoryScope={nstInventoryScope}
                     companyDebtorId={nstCompanyDebtorId}
+                    warehouseId={sellingWarehouseId}
                     onClose={() => setNstAllOpen(false)}
                     onSelect={(disposition) => {
                         setNstAllOpen(false);

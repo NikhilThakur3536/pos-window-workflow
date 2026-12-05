@@ -361,6 +361,9 @@ export const cashSalesBaseSchema = z.object({
     // confirm the client priced the basket with the same rule set.
     promotionSelection: promotionSelectionSchema.optional(),
 
+    // Selling location. Must be the same companyWarehouseId sent to /promotions/evaluate.
+    companyWarehouseId: z.string().optional(),
+
     // Cart Items
     items: z.array(cartItemSchema),
 
