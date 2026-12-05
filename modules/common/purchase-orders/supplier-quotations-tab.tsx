@@ -167,7 +167,19 @@ const SupplierQuotationsTab = ({ purchaseRequestId: initialPrId }: SupplierQuota
         {
             accessorKey: 'totalQuantity',
             header: (data) => <TableHeaderToggle {...data}>Quantity</TableHeaderToggle>,
-            cell: ({ row }) => (row.original.totalQuantity != null ? Number(row.original.totalQuantity) : 'N/A'),
+            cell: ({ row }) => {
+                const quote = row.original;
+                const items = quote.items ?? quote.SupplierQuotationItems ?? [];
+                const derivedQuantity = items.reduce((sum, item) => sum + (Number(item.quotedQuantity) || 0), 0);
+                const summaryQuantity = quote.totalQuantity != null ? Number(quote.totalQuantity) : null;
+                const quantity =
+                    summaryQuantity != null && summaryQuantity > 0
+                        ? summaryQuantity
+                        : items.length > 0
+                          ? derivedQuantity
+                          : summaryQuantity;
+                return quantity != null ? quantity : 'N/A';
+            },
         },
         {
             id: 'actions',
@@ -477,7 +489,20 @@ const SupplierQuotationForm = ({ open, onClose, initialPurchaseRequestId = '' }:
                                             <FormControl>
                                                 <SelectPopover
                                                     options={openPurchaseRequests.map((pr) => ({
-                                                        label: `${pr.clientDocumentId || pr.documentNumber || pr.id?.slice(0, 8)} - ${pr.status}`,
+                                                        label: [
+                                                            pr.prNumber ||
+                                                                pr.documentNumber ||
+                                                                pr.clientDocumentId ||
+                                                                'Purchase Request',
+                                                            pr.Warehouse?.warehouse || pr.Warehouse?.name,
+                                                            pr.requiredByDate
+                                                                ? `Req. by ${moment(pr.requiredByDate).format('DD MMM YY')}`
+                                                                : '',
+                                                            pr.itemCount != null ? `${pr.itemCount} item(s)` : '',
+                                                            pr.status,
+                                                        ]
+                                                            .filter(Boolean)
+                                                            .join(' · '),
                                                         value: pr.id,
                                                     }))}
                                                     title="Purchase Request"

@@ -1877,6 +1877,15 @@ function ItemsTable({
             'freeStock' in updates ||
             'isPriceLocked' in updates;
 
+        // 377: Set Selling Price sends the inclusive sellingPrice with its matching
+        // VAT-exclusive priceExclusive, derived from this line's tax rate.
+        if (item.companyStockPricingTypeId && Number(item.sellingPrice) > 0) {
+            const taxFactor = 1 + Number(item.taxPercent || 0) / 100;
+            item.priceExclusive = Math.round((Number(item.sellingPrice) / taxFactor) * 100) / 100;
+        } else {
+            delete item.priceExclusive;
+        }
+
         updatedItems[index] = requiresRecalc ? recalculateItemLines(item) : item;
 
         // Commit the edit first so a typed quantity is never lost, even if the
@@ -2000,6 +2009,9 @@ function ItemsTable({
                                         onUpdate={updateItem}
                                         onRemove={removeItem}
                                         locked={invoiceLocked || isEditMode}
+                                        // 377: a linked supplier invoice locks the purchase cost,
+                                        // not Set Selling Price.
+                                        sellingPriceLocked={isEditMode}
                                         rebatePreview={rebatePreviews[item.companyStockDetailId]}
                                         currencySymbol={currencySymbol}
                                     />
@@ -2351,6 +2363,7 @@ function ProductList({
     onUpdate,
     onRemove,
     locked = false,
+    sellingPriceLocked = locked,
     rebatePreview,
     currencySymbol = '',
 }: {
@@ -2359,6 +2372,8 @@ function ProductList({
     onUpdate: (index: number, updates: Partial<GoodsReceivingCartItem>) => void;
     onRemove: (index: number) => void;
     locked?: boolean;
+    /** Locks Set Selling Price; independent of the cost lock. Defaults to `locked`. */
+    sellingPriceLocked?: boolean;
     rebatePreview?: RebateCalculationResponse['data'];
     currencySymbol?: string;
 }) {
@@ -2375,7 +2390,7 @@ function ProductList({
     const priceMatchStatus = item.priceMatchStatus ?? rebatePreview?.priceMatchStatus;
     const hasRebateInfo = rebateAmount != null || effectiveUnitCost != null || priceMatchStatus != null;
     const handleSellingPriceToggle = (checked: boolean) => {
-        if (locked) return;
+        if (sellingPriceLocked) return;
         setShowSellingPrice(checked);
         if (!checked) {
             onUpdate(index, {
@@ -2526,7 +2541,7 @@ function ProductList({
                     <div className="flex items-center justify-center">
                         <Checkbox
                             checked={showSellingPrice}
-                            disabled={locked}
+                            disabled={sellingPriceLocked}
                             onCheckedChange={handleSellingPriceToggle}
                         />
                     </div>

@@ -256,7 +256,20 @@ const PurchaseOrderForm = ({ open, onClose }: PurchaseOrderFormProps) => {
                                             <FormControl>
                                                 <SelectPopover
                                                     options={supplierPrs.map((pr) => ({
-                                                        label: `${pr.clientDocumentId || pr.documentNumber || pr.id?.slice(0, 8)} - ${pr.status}`,
+                                                        label: [
+                                                            pr.prNumber ||
+                                                                pr.documentNumber ||
+                                                                pr.clientDocumentId ||
+                                                                'Purchase Request',
+                                                            pr.Warehouse?.warehouse || pr.Warehouse?.name,
+                                                            pr.requiredByDate
+                                                                ? `Req. by ${moment(pr.requiredByDate).format('DD MMM YY')}`
+                                                                : '',
+                                                            pr.itemCount != null ? `${pr.itemCount} item(s)` : '',
+                                                            pr.status,
+                                                        ]
+                                                            .filter(Boolean)
+                                                            .join(' · '),
                                                         value: pr.id,
                                                     }))}
                                                     title="Purchase Request"
@@ -285,7 +298,20 @@ const PurchaseOrderForm = ({ open, onClose }: PurchaseOrderFormProps) => {
                                             <FormControl>
                                                 <SelectPopover
                                                     options={supplierQuotes.map((sq) => ({
-                                                        label: `${sq.quotationNumber || sq.id?.slice(0, 8)} - ${sq.validUntil ? `valid till ${sq.validUntil}` : 'RECEIVED'}`,
+                                                        label: [
+                                                            sq.quotationNumber || sq.clientDocumentId || 'Quotation',
+                                                            sq.PurchaseRequest?.prNumber
+                                                                ? `PR ${sq.PurchaseRequest.prNumber}`
+                                                                : '',
+                                                            sq.quotationDate
+                                                                ? moment(sq.quotationDate).format('DD MMM YY')
+                                                                : '',
+                                                            sq.validUntil
+                                                                ? `Valid till ${moment(sq.validUntil).format('DD MMM YY')}`
+                                                                : 'RECEIVED',
+                                                        ]
+                                                            .filter(Boolean)
+                                                            .join(' · '),
                                                         value: sq.id,
                                                     }))}
                                                     title="Supplier Quotation"

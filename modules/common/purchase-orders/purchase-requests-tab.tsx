@@ -23,7 +23,6 @@ import { toast } from 'sonner';
 import moment from 'moment';
 import momentTimezone from 'moment-timezone';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
-import { useAuthUser } from '@/stores/auth-user.store';
 import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-guards';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import { useCreditorList } from '@/api-queries/creditor';
@@ -54,7 +53,6 @@ const PurchaseRequestsTab = ({ openSupplierQuotationsTab }: PurchaseRequestsTabP
     const [isFormOpen, setIsFormOpen] = useState(false);
     const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null);
 
-    const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
     const suppliers = useCreditorList({})?.data?.data?.rows || [];
 
     const initialFilters: PurchaseRequestListFilters = {
@@ -119,23 +117,6 @@ const PurchaseRequestsTab = ({ openSupplierQuotationsTab }: PurchaseRequestsTabP
             accessorKey: 'totalQuantity',
             header: (data) => <TableHeaderToggle {...data}>Quantity</TableHeaderToggle>,
             cell: ({ row }) => row.original.itemCount ?? row.original.totalQuantity ?? 'N/A',
-        },
-        {
-            accessorKey: 'estimatedTotal',
-            header: (data) => <TableHeaderToggle {...data}>Est. Total</TableHeaderToggle>,
-            cell: ({ row }) => {
-                const rows = row.original.items || row.original.PurchaseRequestItems || [];
-                if (rows.length > 0) {
-                    const total = rows.reduce(
-                        (sum, it) => sum + (it.requestedQuantity || 0) * (it.estimatedUnitCost || 0),
-                        0,
-                    );
-                    return `${currencySymbol} ${total.toFixed(2)}`;
-                }
-                return row.original.estimatedTotal != null
-                    ? `${currencySymbol} ${Number(row.original.estimatedTotal).toFixed(2)}`
-                    : 'N/A';
-            },
         },
         {
             accessorKey: 'candidateSupplierIds',

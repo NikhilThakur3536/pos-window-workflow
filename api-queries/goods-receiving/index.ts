@@ -76,6 +76,8 @@ export const goodsReceivingBaseSchema = z.object({
                     isPriceLocked: z.boolean(),
                     companyStockPricingTypeId: z.string().optional(),
                     sellingPrice: z.number().optional(),
+                    // 377: VAT-exclusive equivalent of sellingPrice (which is inclusive).
+                    priceExclusive: z.number().optional(),
                     markup: z.number().optional(),
                     gp: z.number().optional(),
                     // Backlog 3013: the exact barcode conversion behind this line.
@@ -143,7 +145,10 @@ export interface GoodsReceivingCartItem {
 
     // Pricing Type
     companyStockPricingTypeId?: string;
+    /** VAT-inclusive selling price. */
     sellingPrice?: number;
+    /** 377: VAT-exclusive equivalent of sellingPrice, derived from the line's tax rate. */
+    priceExclusive?: number;
     gp?: number;
     markup?: number;
 

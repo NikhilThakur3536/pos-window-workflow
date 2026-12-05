@@ -177,7 +177,13 @@ export async function createPurchaseRequest(
 }
 
 export const useCreatePurchaseRequest = () => {
-    return useMutation({ mutationFn: createPurchaseRequest });
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: createPurchaseRequest,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.purchaseRequest)] });
+        },
+    });
 };
 
 export async function updatePurchaseRequest(

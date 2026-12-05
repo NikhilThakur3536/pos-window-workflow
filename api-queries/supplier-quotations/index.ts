@@ -355,7 +355,13 @@ export async function createSupplierQuotation(
 }
 
 export const useCreateSupplierQuotation = () => {
-    return useMutation({ mutationFn: createSupplierQuotation });
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: createSupplierQuotation,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.supplierQuotation)] });
+        },
+    });
 };
 
 export async function updateSupplierQuotation(
@@ -442,6 +448,7 @@ export const useConvertSupplierQuotations = () => {
         mutationFn: convertSupplierQuotations,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.purchaseOrder)] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.purchaseOrder.list)] });
         },
     });
 };

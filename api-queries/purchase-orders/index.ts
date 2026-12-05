@@ -410,6 +410,7 @@ export const useCreatePurchaseOrder = () => {
         mutationFn: createPurchaseOrder,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.purchaseOrder)] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.purchaseOrder.list)] });
         },
     });
 };
@@ -432,6 +433,7 @@ export const useUpdatePurchaseOrder = () => {
         mutationFn: updatePurchaseOrder,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.purchaseOrder)] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.purchaseOrder.list)] });
         },
     });
 };
@@ -505,6 +507,7 @@ export const useApprovePurchaseOrder = () => {
         mutationFn: approvePurchaseOrder,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.purchaseOrder)] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.purchaseOrder.list)] });
         },
     });
 };
@@ -515,6 +518,7 @@ export const useSendPurchaseOrder = () => {
         mutationFn: sendPurchaseOrder,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.purchaseOrder)] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.purchaseOrder.list)] });
         },
     });
 };
@@ -525,6 +529,7 @@ export const useSupplierConfirmPurchaseOrder = () => {
         mutationFn: supplierConfirmPurchaseOrder,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.purchaseOrder)] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.purchaseOrder.list)] });
         },
     });
 };
@@ -535,6 +540,7 @@ export const useCancelPurchaseOrder = () => {
         mutationFn: cancelPurchaseOrder,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.purchaseOrder)] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.purchaseOrder.list)] });
         },
     });
 };
@@ -581,6 +587,7 @@ export const useCreateMultiSupplierPurchaseOrder = () => {
         mutationFn: createMultiSupplierPurchaseOrder,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.purchaseOrder)] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.purchaseOrder.list)] });
         },
     });
 };

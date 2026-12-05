@@ -265,7 +265,13 @@ export async function createSupplierInvoice(
 }
 
 export const useCreateSupplierInvoice = () => {
-    return useMutation({ mutationFn: createSupplierInvoice });
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: createSupplierInvoice,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.supplierInvoice)] });
+        },
+    });
 };
 
 export async function updateSupplierInvoice(
