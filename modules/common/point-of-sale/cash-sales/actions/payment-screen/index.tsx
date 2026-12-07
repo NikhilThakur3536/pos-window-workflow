@@ -66,7 +66,6 @@
 //     appliedPromotionDiscount,
 // }: PaymentScreenProps) {
 //     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
-    const sellingWarehouseId = useAuthUser((state) => state.user?.warehouseId) || null;
 
 //     const tenders = isOnline
 //         ? useGetTenders({ isParentNull: true, isDiscountParent: false })?.data?.data?.rows
@@ -1010,6 +1009,7 @@ export default function PaymentScreen({
     isPromotionPricingPending: parentEvaluationPending,
 }: PaymentScreenProps) {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
+    const sellingWarehouseId = useAuthUser((state) => state.user?.warehouseId) || null;
 
     const onlineTenders = useGetTenders({ isParentNull: true, isDiscountParent: false });
     const offlineTenders = useGetTendersOffline(isOnline);
