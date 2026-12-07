@@ -13,6 +13,16 @@ export type ShiftFilterProps = {
     storeId?: string;
 };
 
+export type ShiftSaleDetails = {
+    id?: string;
+    invoiceNumber?: string | number | null;
+    orderNumber?: string | number | null;
+    totalPrice?: number | string | null;
+    createdAt?: string | null;
+    saleDateTime?: string | null;
+    [key: string]: unknown;
+};
+
 export type ShiftDetails = {
     id: string;
     tillNumber: string;
@@ -21,6 +31,12 @@ export type ShiftDetails = {
     firstSaleDateTime?: string | null;
     lastSaleNumber?: number | null;
     lastSaleDateTime?: string | null;
+    // Readable first/last sale references (invoice number, else order number) and the
+    // sale behind each one. The UUID / number fields above are unchanged.
+    firstSaleReference?: string | null;
+    lastSaleReference?: string | null;
+    firstSaleDetails?: ShiftSaleDetails | null;
+    lastSaleDetails?: ShiftSaleDetails | null;
     nextShiftNumber?: string | number;
     domainId?: string;
     storeId?: string;

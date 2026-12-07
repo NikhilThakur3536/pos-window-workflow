@@ -9,9 +9,12 @@ import { DataTable } from '@/components/dynamic-table/data-table';
 import {
     ShiftFilterProps,
     ShiftDetails,
+    ShiftSaleDetails,
     useGetShifts,
     useRemoveShift,
 } from '@/api-queries/till-management/shifts';
+import { getCashSaleById, type CashSaleInvoiceType } from '@/api-queries/point-of-sale/cash-sales';
+import CashSaleInvoiceDialog from '@/modules/common/point-of-sale/cash-sales/invoice/invoice-dialog';
 import DeleteConfirmation from '@/components/custom-components/DeleteConfirmation';
 import { toast } from 'sonner';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
@@ -22,6 +25,77 @@ import moment from 'moment';
 const ShiftsList = () => {
     const [selectedItem, setSelectedItem] = useState<ShiftDetails | null>(null);
     const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+    // First/last sale opened from its reference (loaded by the details object's id).
+    const [salePrintData, setSalePrintData] = useState<CashSaleInvoiceType | null>(null);
+    const [openingSaleId, setOpeningSaleId] = useState<string | null>(null);
+
+    const openSale = async (details?: ShiftSaleDetails | null) => {
+        if (!details?.id || openingSaleId) return;
+        setOpeningSaleId(details.id);
+        try {
+            const res = await getCashSaleById(details.id);
+            const data = res?.data;
+            if (!data) {
+                toast.error('Sale details could not be loaded.');
+                return;
+            }
+            // Same invoice view the cash sales list opens.
+            setSalePrintData({
+                cashSales: data,
+                cartItems: data.PosCashSaleOrderItems,
+                paymentMethod: data?.PosTenderType || '',
+                debtor: data?.PosDebtor || null,
+                appliedDiscount: {
+                    id: data.voucherId ? data.voucherId : data.couponId ? data.couponId : '',
+                    type: data.voucherId ? data.Voucher?.type : data.couponId ? data.Coupon?.type : '',
+                    value: data?.voucherId ? data.voucherAmount || 0 : data?.couponId ? data?.couponAmount || 0 : 0,
+                    description: data.voucherId
+                        ? data.Voucher?.description
+                        : data.couponId
+                          ? data.Coupon?.description
+                          : '',
+                },
+                invoiceDate: data?.createdAt,
+            } as CashSaleInvoiceType);
+        } catch (error) {
+            const apiError = error as { response?: { data?: { message?: string } }; message?: string };
+            toast.error(apiError.response?.data?.message || apiError.message || 'Sale details could not be loaded.');
+        } finally {
+            setOpeningSaleId(null);
+        }
+    };
+
+    // Reference (invoice no., else order no.) with the sale's date. N/A when there is none.
+    const renderSaleCell = (
+        reference?: string | null,
+        details?: ShiftSaleDetails | null,
+        fallbackDateTime?: string | null,
+    ) => {
+        const dateTime = (details?.saleDateTime as string) || (details?.createdAt as string) || fallbackDateTime;
+        return (
+            <div>
+                {reference ? (
+                    details?.id ? (
+                        <button
+                            type="button"
+                            className="text-blue-600 hover:underline disabled:opacity-60"
+                            disabled={openingSaleId === details.id}
+                            onClick={() => void openSale(details)}
+                        >
+                            {reference}
+                        </button>
+                    ) : (
+                        <span>{reference}</span>
+                    )
+                ) : (
+                    'N/A'
+                )}
+                {dateTime && (
+                    <div className="text-xs text-muted-foreground">{moment(dateTime).format('DD/MM/YYYY HH:mm')}</div>
+                )}
+            </div>
+        );
+    };
 
     const initialFilters: ShiftFilterProps = {
         search: '',
@@ -82,30 +156,22 @@ const ShiftsList = () => {
         {
             accessorKey: 'firstSaleDateTime',
             header: (data) => <TableHeaderToggle {...data}>First Sale</TableHeaderToggle>,
-            cell: ({ row }) => (
-                <div>
-                    {row.original.firstSaleDateTime
-                        ? moment(row.original.firstSaleDateTime).format('DD/MM/YYYY HH:mm')
-                        : 'N/A'}
-                    {row.original.firstSaleNumber != null && (
-                        <div className="text-xs text-muted-foreground">#{row.original.firstSaleNumber}</div>
-                    )}
-                </div>
-            ),
+            cell: ({ row }) =>
+                renderSaleCell(
+                    row.original.firstSaleReference,
+                    row.original.firstSaleDetails,
+                    row.original.firstSaleDateTime,
+                ),
         },
         {
             accessorKey: 'lastSaleDateTime',
             header: (data) => <TableHeaderToggle {...data}>Last Sale</TableHeaderToggle>,
-            cell: ({ row }) => (
-                <div>
-                    {row.original.lastSaleDateTime
-                        ? moment(row.original.lastSaleDateTime).format('DD/MM/YYYY HH:mm')
-                        : 'N/A'}
-                    {row.original.lastSaleNumber != null && (
-                        <div className="text-xs text-muted-foreground">#{row.original.lastSaleNumber}</div>
-                    )}
-                </div>
-            ),
+            cell: ({ row }) =>
+                renderSaleCell(
+                    row.original.lastSaleReference,
+                    row.original.lastSaleDetails,
+                    row.original.lastSaleDateTime,
+                ),
         },
         {
             accessorKey: 'status',
@@ -245,6 +311,9 @@ const ShiftsList = () => {
                     onConfirm={handleDelete}
                 />
             </div>
+            {salePrintData && (
+                <CashSaleInvoiceDialog printData={salePrintData} onClose={() => setSalePrintData(null)} />
+            )}
         </PageLoader>
     );
 };
