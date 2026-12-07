@@ -18,7 +18,9 @@ import {
     useUpdateCashUp,
 } from '@/api-queries/till-management/cash-up';
 import { useGetDenominations, DenominationDetails } from '@/api-queries/till-management/denominations';
-import { useGetShifts, ShiftDetails } from '@/api-queries/till-management/shifts';
+import { useGetShifts, ShiftDetails, useGetCurrentShiftForTill } from '@/api-queries/till-management/shifts';
+import { useTerminalConfigsState } from '@/stores/terminal.store';
+import momentTimezone from 'moment-timezone';
 import { useGetTills, TillDetails } from '@/api-queries/masters/tills';
 import { useGetUserTills } from '@/api-queries/user/user-tills';
 import { useTillSessionState } from '@/stores/till-session.store';
@@ -93,7 +95,9 @@ const CashUpForm = ({ open, editData, onClose, currentShift }: CashUpFormProps) 
         resolver: zodResolver(cashUpSchema),
         defaultValues: {
             tillId: editData?.tillId || currentShift?.till?.id || tillSession?.tillId || '',
-            shiftId: editData?.shiftId || currentShift?.id || '',
+            // A new cash-up takes its shift only from the till-scoped /shift/current call
+            // below; never from a cached or previously open shift.
+            shiftId: editData?.shiftId || '',
             cashUpDate: editData?.cashUpDate
                 ? moment(editData.cashUpDate).format('YYYY-MM-DD')
                 : moment().format('YYYY-MM-DD'),
@@ -112,14 +116,70 @@ const CashUpForm = ({ open, editData, onClose, currentShift }: CashUpFormProps) 
 
     const selectedShiftId = watch('shiftId');
 
+    // ---------- New Cash Up: current shift for the selected till (issue 380) ----------
+    // Loaded from POST /shift/current { tillId }. The backend matches the logged-in
+    // cashier + login session + terminal + till. Company, terminal and login are part of
+    // the query key, so a change to any of them (or to the till) drops the loaded shift
+    // and asks again. The shift is shown read-only and is the only shiftId sent on create.
+    const isNewCashUp = !isEditing;
+    const company = useAuthUser((state) => state.company);
+    const configuredTerminalId = useTerminalConfigsState((state) => state.configuredTerminalId);
+    const tillShiftQuery = useGetCurrentShiftForTill(
+        watchedTillId || '',
+        {
+            companyId: company?.id,
+            terminalId: configuredTerminalId || authUser?.terminalId || '',
+            userId: authUser?.id,
+            sessionKey: authUser?.sessionId || authUser?.token?.slice(-16),
+        },
+        open && isNewCashUp,
+    );
+    const tillShiftResponse = tillShiftQuery.data;
+    const loadedShift =
+        isNewCashUp && tillShiftQuery.isSuccess && tillShiftResponse?.success !== false
+            ? tillShiftResponse?.data || null
+            : null;
+    // The shift UUID only; currentShiftNumber is a display number and is never sent.
+    const loadedShiftId = loadedShift?.id || loadedShift?.shiftId || '';
+    const tillShiftError = tillShiftQuery.error as
+        | { response?: { data?: { message?: string } }; message?: string }
+        | null;
+    const tillShiftErrorMessage = tillShiftQuery.isError
+        ? tillShiftError?.response?.data?.message || tillShiftError?.message || 'Could not load the current shift.'
+        : tillShiftResponse?.success === false
+          ? tillShiftResponse.message || 'Could not load the current shift.'
+          : '';
+    const isTillShiftLoading = isNewCashUp && !!watchedTillId && tillShiftQuery.isFetching;
+    const newCashUpBlockedReason = !isNewCashUp
+        ? ''
+        : !watchedTillId
+          ? 'Select a till to load its current shift.'
+          : isTillShiftLoading
+            ? 'Loading the current shift...'
+            : tillShiftErrorMessage
+              ? tillShiftErrorMessage
+              : !loadedShiftId
+                ? 'No active shift found for this till and session. Refresh and try again.'
+                : '';
+    const companyTimezone = company?.timezone || momentTimezone.tz.guess();
+    const formatShiftOpenedAt = (value?: string | null) =>
+        value ? momentTimezone.tz(value, companyTimezone).format('DD MMM YYYY, HH:mm') : '—';
+
+    // Keep the form's shiftId equal to the loaded shift (or empty while there is none).
+    useEffect(() => {
+        if (!isNewCashUp) return;
+        if (form.getValues('shiftId') !== loadedShiftId) form.setValue('shiftId', loadedShiftId);
+    }, [isNewCashUp, loadedShiftId, form]);
+
+    // The selectable shift list is only used when editing an existing cash-up.
     const shiftsQuery = useGetShifts(
         selectedTill?.tillNumber ? { tillNumber: selectedTill.tillNumber, limit: 100 } : { tillNumber: '', limit: 0 },
-        !currentShift,
+        !currentShift && isEditing,
     );
     const shiftsList = shiftsQuery.data?.data?.rows;
 
     useEffect(() => {
-        if (currentShift) return;
+        if (currentShift || isNewCashUp) return;
         if (selectedTill?.tillNumber && shiftsList && selectedShiftId) {
             const stillAvailable = shiftsList?.some((s) => s.id === selectedShiftId);
             if (!stillAvailable) form.setValue('shiftId', '');
@@ -135,8 +195,9 @@ const CashUpForm = ({ open, editData, onClose, currentShift }: CashUpFormProps) 
     useEffect(() => {
         if (isEditing) return;
         if (currentShift) {
+            // The till is locked to the open shift; the shift itself comes from the
+            // till-scoped /shift/current call, not from this cached object.
             form.setValue('tillId', currentShift.till?.id || tillSession?.tillId || '');
-            form.setValue('shiftId', currentShift.id);
             return;
         }
         if (form.getValues('tillId')) return;
@@ -183,11 +244,20 @@ const CashUpForm = ({ open, editData, onClose, currentShift }: CashUpFormProps) 
         `${currencySymbol} ${(Number(value || 0) || 0).toFixed(2)}`;
 
     function onSubmit(values: CashUpSchema) {
+        // A new cash-up can only be created against the shift loaded for this till.
+        if (isNewCashUp && newCashUpBlockedReason) {
+            toast.error(newCashUpBlockedReason);
+            return;
+        }
         // status is never part of the payload: create opens as DRAFT server-side and
         // every later transition goes through its own permission-gated action.
         const payload = {
             tillId: values.tillId,
-            ...(values.shiftId ? { shiftId: values.shiftId } : {}),
+            ...(isNewCashUp
+                ? { shiftId: loadedShiftId }
+                : values.shiftId
+                  ? { shiftId: values.shiftId }
+                  : {}),
             cashUpDate: values.cashUpDate,
             ...(values.companyDebtorId ? { companyDebtorId: values.companyDebtorId } : {}),
             // cashFloat is the declared counted cash for the shift, sent as a 2-decimal
@@ -295,46 +365,103 @@ const CashUpForm = ({ open, editData, onClose, currentShift }: CashUpFormProps) 
                                 </div>
                             </div>
 
-                            <div className="flex items-start gap-4">
-                                <Label htmlFor="shiftId" className="min-w-[120px] text-sm font-medium">
-                                    Shift
-                                </Label>
-                                <div className="flex-1">
-                                    <FormField
-                                        control={control}
-                                        name="shiftId"
-                                        render={({ field }) => (
-                                            <FormItem>
-                                                <FormControl>
-                                                    <Select
-                                                        onValueChange={field.onChange}
-                                                        value={field.value || undefined}
-                                                        disabled={!!currentShift}
-                                                    >
-                                                        <SelectTrigger>
-                                                            <SelectValue placeholder="Select a shift" />
-                                                        </SelectTrigger>
-                                                        <SelectContent>
-                                                            {shiftsList?.map((data: ShiftDetails) => (
-                                                                <SelectItem key={data.id} value={data.id}>
-                                                                    {data.tillNumber}{' '}
-                                                                    {data.currentShiftNumber !== undefined &&
-                                                                    data.currentShiftNumber !== null
-                                                                        ? `- Shift ${data.currentShiftNumber}`
-                                                                        : ''}
-                                                                    {data.store?.name ? ` (${data.store.name})` : ''}
-                                                                    {data.status ? ` [${data.status}]` : ''}
-                                                                </SelectItem>
-                                                            ))}
-                                                        </SelectContent>
-                                                    </Select>
-                                                </FormControl>
-                                                <FormMessage className="!-mt-1 !text-xs" />
-                                            </FormItem>
+                            {isNewCashUp ? (
+                                <div className="flex items-start gap-4">
+                                    <Label className="min-w-[120px] text-sm font-medium">Shift</Label>
+                                    <div className="flex-1 space-y-2">
+                                        {loadedShift ? (
+                                            <div className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-md border bg-muted/40 p-3 text-sm">
+                                                <span className="text-muted-foreground">Shift</span>
+                                                <span className="font-medium">
+                                                    {loadedShift.shiftName ||
+                                                        (loadedShift.currentShiftNumber != null
+                                                            ? `Shift ${loadedShift.currentShiftNumber}`
+                                                            : '—')}
+                                                </span>
+                                                <span className="text-muted-foreground">Till</span>
+                                                <span>
+                                                    {[loadedShift.till?.tillNumber, loadedShift.till?.name]
+                                                        .filter(Boolean)
+                                                        .join(' · ') || '—'}
+                                                </span>
+                                                <span className="text-muted-foreground">Cashier</span>
+                                                <span>
+                                                    {loadedShift.cashierName || '—'}
+                                                    {loadedShift.staffNumber != null && loadedShift.staffNumber !== ''
+                                                        ? ` (${loadedShift.staffNumber})`
+                                                        : ''}
+                                                </span>
+                                                <span className="text-muted-foreground">Opened at</span>
+                                                <span>{formatShiftOpenedAt(loadedShift.openedAt)}</span>
+                                                <span className="text-muted-foreground">Status</span>
+                                                <span>{loadedShift.status || '—'}</span>
+                                            </div>
+                                        ) : (
+                                            <div
+                                                className={`rounded-md border px-3 py-2 text-sm ${
+                                                    isTillShiftLoading || !watchedTillId
+                                                        ? 'text-muted-foreground'
+                                                        : 'border-red-200 bg-red-50 text-red-700'
+                                                }`}
+                                            >
+                                                {newCashUpBlockedReason}
+                                            </div>
                                         )}
-                                    />
+                                        {watchedTillId && (
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="sm"
+                                                disabled={isTillShiftLoading}
+                                                onClick={() => void tillShiftQuery.refetch()}
+                                            >
+                                                {isTillShiftLoading ? 'Loading...' : 'Refresh shift'}
+                                            </Button>
+                                        )}
+                                    </div>
                                 </div>
-                            </div>
+                            ) : (
+                                <div className="flex items-start gap-4">
+                                    <Label htmlFor="shiftId" className="min-w-[120px] text-sm font-medium">
+                                        Shift
+                                    </Label>
+                                    <div className="flex-1">
+                                        <FormField
+                                            control={control}
+                                            name="shiftId"
+                                            render={({ field }) => (
+                                                <FormItem>
+                                                    <FormControl>
+                                                        <Select
+                                                            onValueChange={field.onChange}
+                                                            value={field.value || undefined}
+                                                            disabled={!!currentShift}
+                                                        >
+                                                            <SelectTrigger>
+                                                                <SelectValue placeholder="Select a shift" />
+                                                            </SelectTrigger>
+                                                            <SelectContent>
+                                                                {shiftsList?.map((data: ShiftDetails) => (
+                                                                    <SelectItem key={data.id} value={data.id}>
+                                                                        {data.tillNumber}{' '}
+                                                                        {data.currentShiftNumber !== undefined &&
+                                                                        data.currentShiftNumber !== null
+                                                                            ? `- Shift ${data.currentShiftNumber}`
+                                                                            : ''}
+                                                                        {data.store?.name ? ` (${data.store.name})` : ''}
+                                                                        {data.status ? ` [${data.status}]` : ''}
+                                                                    </SelectItem>
+                                                                ))}
+                                                            </SelectContent>
+                                                        </Select>
+                                                    </FormControl>
+                                                    <FormMessage className="!-mt-1 !text-xs" />
+                                                </FormItem>
+                                            )}
+                                        />
+                                    </div>
+                                </div>
+                            )}
 
                             <div className="flex items-start gap-4">
                                 <Label htmlFor="cashUpDate" className="min-w-[120px] text-sm font-medium">
@@ -516,7 +643,11 @@ const CashUpForm = ({ open, editData, onClose, currentShift }: CashUpFormProps) 
                             <Button type="button" variant="outline" onClick={onClose}>
                                 Cancel
                             </Button>
-                            <Button type="submit" className="bg-blue-600 hover:bg-blue-700">
+                            <Button
+                                type="submit"
+                                className="bg-blue-600 hover:bg-blue-700"
+                                disabled={isNewCashUp && !!newCashUpBlockedReason}
+                            >
                                 {editData ? 'Save Draft' : 'Create Cash Up'}
                             </Button>
                         </div>

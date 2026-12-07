@@ -34,6 +34,11 @@ export type CashUpShift = {
     userSessionId?: string | null;
     terminalId?: string | null;
     cashier?: CashUpUser | null;
+    // Returned by the backend for display (issue 380).
+    shiftName?: string | null;
+    openedAt?: string | null;
+    cashierName?: string | null;
+    staffNumber?: number | string | null;
 };
 
 export type CashUpStore = {

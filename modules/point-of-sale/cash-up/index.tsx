@@ -392,7 +392,8 @@ const CashUpList = () => {
             header: (data) => <TableHeaderToggle {...data}>Shift</TableHeaderToggle>,
             cell: ({ row }) => (
                 <div>
-                    {row.original.shift?.currentShiftNumber ? `Shift ${row.original.shift.currentShiftNumber}` : 'N/A'}
+                    {row.original.shift?.shiftName ||
+                        (row.original.shift?.currentShiftNumber ? `Shift ${row.original.shift.currentShiftNumber}` : 'N/A')}
                     {row.original.shift?.status && (
                         <div className="text-xs text-blue-600">{row.original.shift.status}</div>
                     )}

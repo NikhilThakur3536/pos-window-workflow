@@ -176,6 +176,53 @@ export const useGetCurrentShift = () => {
     });
 };
 
+// ---------------- Current shift for one till (New Cash Up, issue 380) ----------------
+// The backend matches the logged-in cashier + current login session + terminal + the
+// given till. It never returns another cashier's / till's / login's shift, and returns
+// `data: null` when there is none. The plain /shift/current call above is unchanged.
+
+export interface TillCurrentShift {
+    id: string;
+    shiftId?: string;
+    shiftName?: string | null;
+    currentShiftNumber?: number | string | null;
+    status?: string | null;
+    openedAt?: string | null;
+    closedAt?: string | null;
+    cashierName?: string | null;
+    staffNumber?: number | string | null;
+    till?: { id?: string; name?: string; tillNumber?: string; terminalId?: string | null } | null;
+}
+
+export interface TillCurrentShiftResponse {
+    success: boolean;
+    message?: string;
+    data?: TillCurrentShift | null;
+}
+
+export async function getCurrentShiftForTill(tillId: string): Promise<TillCurrentShiftResponse> {
+    const res = await axiosInstance.post('/api/company/shift/current', { tillId });
+    return res.data;
+}
+
+// `scope` carries company / terminal / login so a change to any of them is a new query:
+// the previous shift is dropped and loaded again instead of being reused.
+export const useGetCurrentShiftForTill = (
+    tillId: string,
+    scope: { companyId?: string; terminalId?: string; userId?: string; sessionKey?: string },
+    enabled = true,
+) =>
+    useQuery({
+        queryKey: ['shift', 'current', 'till', tillId, scope],
+        queryFn: async () => await getCurrentShiftForTill(tillId),
+        enabled: enabled && !!tillId,
+        // Never serve a cached shift: every open / refresh asks the backend again.
+        staleTime: 0,
+        gcTime: 0,
+        refetchOnMount: 'always',
+        retry: false,
+    });
+
 export async function openShift(data: { tillId: string; openingFloat?: number }): Promise<any> {
     const res = await axiosInstance.post('/api/company/shift/open', data);
     return res.data;

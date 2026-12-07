@@ -79,8 +79,15 @@ const CashUpViewDialog = ({ data, onClose }: CashUpViewDialogProps) => {
                             <div>
                                 <span className="text-muted-foreground">Shift: </span>
                                 <span>
-                                    {data.shift?.currentShiftNumber ? `Shift ${data.shift.currentShiftNumber}` : 'N/A'}
+                                    {data.shift?.shiftName ||
+                                        (data.shift?.currentShiftNumber ? `Shift ${data.shift.currentShiftNumber}` : 'N/A')}
                                     {data.shift?.status ? ` (${data.shift.status})` : ''}
+                                    {data.shift?.cashierName
+                                        ? ` · ${data.shift.cashierName}${data.shift.staffNumber != null && data.shift.staffNumber !== '' ? ` (${data.shift.staffNumber})` : ''}`
+                                        : ''}
+                                    {data.shift?.openedAt
+                                        ? ` · opened ${moment(data.shift.openedAt).format('DD/MM/YYYY, HH:mm')}`
+                                        : ''}
                                 </span>
                             </div>
                             <div>
