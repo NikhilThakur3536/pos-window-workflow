@@ -78,6 +78,9 @@ export interface AccountSaleCartItemBase {
     dispositionType?: string;
     // Owner (selling store) of the NST record; undefined = Company/DC stock. NEVER the buyer.
     dispositionCompanyDebtorId?: string;
+    // Location the NST record is held in (null = Company/DC). UI-only: used to drop the
+    // selection when the selling location changes. Undefined when not known (prefilled lines).
+    dispositionWarehouseId?: string | null;
     originalUnitPrice?: number;
     dispositionDiscountAmount?: number;
     // Display-only NST details for the cart badge; not part of the submit payload.

@@ -934,6 +934,8 @@ import {
 
 interface PaymentScreenProps {
     cartTotal: number;
+    // Selling location chosen on the cart (Company/DC = null). Sent as companyWarehouseId.
+    sellingWarehouseId?: string | null;
     screenHeight: string;
     onBack: () => void;
     onApplyPromotion: (appliedPromotion: AppliedPromotionDetails) => void;
@@ -1007,9 +1009,13 @@ export default function PaymentScreen({
     promotionSelection: parentSelection,
     promotionRewardLines: parentRewardLines,
     isPromotionPricingPending: parentEvaluationPending,
+    sellingWarehouseId: parentSellingWarehouseId,
 }: PaymentScreenProps) {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
-    const sellingWarehouseId = useAuthUser((state) => state.user?.warehouseId) || null;
+    const loginWarehouseId = useAuthUser((state) => state.user?.warehouseId) || null;
+    // Same selling location as the cart evaluate and the sale create request.
+    const sellingWarehouseId =
+        parentSellingWarehouseId === undefined ? loginWarehouseId : parentSellingWarehouseId || null;
 
     const onlineTenders = useGetTenders({ isParentNull: true, isDiscountParent: false });
     const offlineTenders = useGetTendersOffline(isOnline);

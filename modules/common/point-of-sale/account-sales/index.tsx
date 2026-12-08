@@ -1654,6 +1654,7 @@ import {
     nstNotSellableReason,
     nstSellerMismatchReason,
     nstVersion,
+    nstWarehouseId,
     parseNSTLabelScan,
     verifyNSTLinesForCheckout,
     type NSTSellerContext,
@@ -2705,6 +2706,7 @@ const AccountSales = () => {
                         stockDispositionId: undefined,
                         stockDispositionVersion: undefined,
                         dispositionCompanyDebtorId: undefined,
+                        dispositionWarehouseId: undefined,
                         dispositionType: undefined,
                         originalUnitPrice: undefined,
                         dispositionDiscountAmount: undefined,
@@ -2722,6 +2724,7 @@ const AccountSales = () => {
                     stockDispositionId: d.id,
                     stockDispositionVersion: nstVersion(d),
                     dispositionCompanyDebtorId: d.companyDebtorId || undefined,
+                    dispositionWarehouseId: nstWarehouseId(d) || null,
                     dispositionType: d.dispositionType,
                     originalUnitPrice: d.originalUnitPrice ?? baseUnitPrice,
                     dispositionDiscountAmount: Math.round((baseUnitPrice - unitPrice) * 100) / 100,
@@ -2730,6 +2733,51 @@ const AccountSales = () => {
             }),
         );
     }, []);
+
+    // An NST allocation is bound to the location it is held in. When the selling location
+    // changes, selections held elsewhere are dropped: a line added only as discounted stock
+    // is removed, a product line returns to its normal price, and an open picker closes so
+    // it reloads for the new location. The buyer (companyDebtorId) is not touched.
+    const previousSellingWarehouseRef = useRef(sellingWarehouseId);
+    useEffect(() => {
+        if (previousSellingWarehouseRef.current === sellingWarehouseId) return;
+        previousSellingWarehouseRef.current = sellingWarehouseId;
+        setNstPickerLine(null);
+        setNstAllOpen(false);
+        const isStale = (item: AccountSaleCartItem) =>
+            !!item.stockDispositionId &&
+            item.dispositionWarehouseId !== undefined &&
+            (item.dispositionWarehouseId || null) !== (sellingWarehouseId || null);
+        if (!cartItemsRef.current.some(isStale)) return;
+        toast.info('Selling location changed. Discounted-stock selections from the old location were removed.');
+        setCartItemsAndRef((prev) =>
+            prev.flatMap((item) => {
+                if (!isStale(item)) return [item];
+                if (item.type?.name === 'NST') return [];
+                const unitPrice = item.originalUnitPrice ?? item.selectedPricing?.priceInclusive ?? item.unitPrice;
+                return [
+                    {
+                        ...item,
+                        unitPrice,
+                        lineTotal: unitPrice * item.quantity,
+                        stockDispositionId: undefined,
+                        stockDispositionVersion: undefined,
+                        dispositionCompanyDebtorId: undefined,
+                        dispositionWarehouseId: undefined,
+                        dispositionType: undefined,
+                        originalUnitPrice: undefined,
+                        dispositionDiscountAmount: undefined,
+                        dispositionBatchNumber: undefined,
+                        dispositionExpiryDate: undefined,
+                        dispositionRemainingQuantity: undefined,
+                        dispositionReason: undefined,
+                        dispositionAllowPromotionStacking: undefined,
+                    },
+                ];
+            }),
+        );
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [sellingWarehouseId]);
 
     // Re-reads the chosen allocation before attaching it to the line. The picker list can
     // be stale, so the line always quotes the backend's latest discountedUnitPrice and
@@ -2911,6 +2959,7 @@ const AccountSales = () => {
                     stockDispositionId: d.id,
                     stockDispositionVersion: nstVersion(d),
                     dispositionCompanyDebtorId: d.companyDebtorId || undefined,
+                    dispositionWarehouseId: nstWarehouseId(d) || null,
                     dispositionType: d.dispositionType,
                     originalUnitPrice,
                     dispositionDiscountAmount: Math.max(originalUnitPrice - unitPrice, 0),

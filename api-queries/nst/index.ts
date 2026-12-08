@@ -1188,12 +1188,12 @@ export async function getNSTOptionsForProduct(props: NSTProductLookupProps): Pro
 export const nstWarehouseId = (d?: Pick<StockDisposition, 'companyWarehouseId' | 'warehouseId'> | null) =>
     d?.companyWarehouseId || d?.warehouseId || undefined;
 
-// True when the allocation is held in the selling warehouse. When either side does not
-// state a warehouse there is nothing to compare, so the backend decides.
-export const nstMatchesWarehouse = (d?: StockDisposition | null, sellingWarehouseId?: string | null) => {
-    const allocationWarehouseId = nstWarehouseId(d);
-    return !sellingWarehouseId || !allocationWarehouseId || allocationWarehouseId === sellingWarehouseId;
-};
+// True when the allocation belongs to the selling location. Company/DC (no selling
+// warehouse) only sells Company/DC allocations, i.e. ones held in no warehouse; a warehouse
+// only sells allocations held in that same warehouse. A warehouse allocation is therefore
+// never offered at a Company/DC checkout, where the backend would reject it.
+export const nstMatchesWarehouse = (d?: StockDisposition | null, sellingWarehouseId?: string | null) =>
+    (nstWarehouseId(d) || null) === (sellingWarehouseId || null);
 
 export interface NSTSellerContext {
     inventoryScope: 'COMPANY' | 'STORE';

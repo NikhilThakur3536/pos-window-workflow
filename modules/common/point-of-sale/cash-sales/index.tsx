@@ -14,6 +14,8 @@ import CustomerInfo from './actions/customer-info';
 import SuspendSale from './actions/suspend-sale';
 import CreditCharge from './actions/credit-charge';
 import PaymentScreen from './actions/payment-screen';
+import { useGetWarehouses, WarehouseDetails } from '@/api-queries/warehouse';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { RepSelection } from '../../hoc/rep-selection';
 import SuspendedCashSales from './suspended';
 import { CompanyStockDetailsListResponse, StockDetails } from '@/api-queries/company/stock-details';
@@ -261,6 +263,9 @@ function extractCurrentShift(payload: CurrentShiftResponse['data']): ShiftDetail
     return payload.shift || payload.currentShift || null;
 }
 
+// Select value standing for Company/DC (no warehouse); never sent to the API.
+const COMPANY_DC_LOCATION = '__COMPANY_DC__';
+
 export default function POSScreen() {
     const queryClient = useQueryClient();
     const [isLoading, setIsLoading] = useState(false);
@@ -284,8 +289,23 @@ export default function POSScreen() {
     const nstInventoryScope = authUser?.userType === 'COMPANY-DEBTOR-USER' ? 'STORE' : 'COMPANY';
     const nstCompanyDebtorId = nstInventoryScope === 'STORE' ? authUser?.companyDebtorId || null : null;
     // Selling location. NST allocations are limited to it, and the same id is sent as
-    // companyWarehouseId to /promotions/evaluate and the sale create API.
-    const sellingWarehouseId = authUser?.warehouseId || null;
+    // companyWarehouseId to /promotions/evaluate and the sale create API. A login bound to
+    // a warehouse always sells from it. A Company/DC login sells as Company/DC (no
+    // warehouse) unless the cashier picks the warehouse the stock is sold from.
+    const loginWarehouseId = authUser?.warehouseId || null;
+    const canChooseSellingWarehouse = nstInventoryScope === 'COMPANY' && !loginWarehouseId;
+    const [chosenSellingWarehouseId, setChosenSellingWarehouseId] = useState<string | null>(null);
+    const sellingWarehouseId = loginWarehouseId || (canChooseSellingWarehouse ? chosenSellingWarehouseId : null);
+    const onlineSellingWarehouses = useGetWarehouses(
+        { limit: 1000, offset: 0 },
+        { enabled: canChooseSellingWarehouse && !!isOnline },
+    );
+    // The list API returns either a plain array or a { rows } page.
+    const sellingWarehouseOptions = useMemo<WarehouseDetails[]>(() => {
+        const data = onlineSellingWarehouses.data?.data as unknown;
+        if (Array.isArray(data)) return data as WarehouseDetails[];
+        return ((data as { rows?: WarehouseDetails[] } | undefined)?.rows || []) as WarehouseDetails[];
+    }, [onlineSellingWarehouses.data]);
     const nstSeller = useMemo<NSTSellerContext>(
         () => ({ inventoryScope: nstInventoryScope, companyDebtorId: nstCompanyDebtorId, warehouseId: sellingWarehouseId }),
         [nstInventoryScope, nstCompanyDebtorId, sellingWarehouseId],
@@ -482,6 +502,50 @@ export default function POSScreen() {
     const isElectronApp = process.env.NEXT_PUBLIC_IS_ELECTRON_APP === 'true';
     const screenHeight = isElectronApp ? 'h-[75vh]' : 'h-[81vh]';
     const [cartItems, setCartItems] = useState<CashSaleCartItem[]>([]);
+
+    // An NST allocation is bound to the location it was picked for. When the selling
+    // location changes, every NST selection is dropped (the line returns to its normal
+    // price) and an open picker is closed so it reloads for the new location.
+    const previousSellingWarehouseRef = useRef(sellingWarehouseId);
+    useEffect(() => {
+        if (previousSellingWarehouseRef.current === sellingWarehouseId) return;
+        previousSellingWarehouseRef.current = sellingWarehouseId;
+        setNstPickerLine(null);
+        setNstAllOpen(false);
+        if (cartItems.some((item) => item.stockDispositionId))
+            toast.info('Selling location changed. Discounted-stock selections were removed; pick them again.');
+        setCartItems((prev) =>
+            prev.flatMap((item) => {
+                if (!item.stockDispositionId) return [item];
+                // A line added only as discounted stock has no normal-price form to fall back to.
+                if ((item.selectedPricing as { type?: { name?: string } } | undefined)?.type?.name === 'NST') return [];
+                const unitPrice = item.originalUnitPrice ?? item.selectedPricing?.priceInclusive ?? item.unitPrice;
+                return [
+                    {
+                        ...item,
+                        unitPrice,
+                        discount: 0,
+                        manualDiscountType: 'AMOUNT',
+                        manualDiscountAmount: 0,
+                        discountPercentage: 0,
+                        lineTotal: unitPrice * item.quantity,
+                        stockDispositionId: undefined,
+                        stockDispositionVersion: undefined,
+                        dispositionType: undefined,
+                        originalUnitPrice: undefined,
+                        dispositionDiscountAmount: undefined,
+                        dispositionBatchNumber: undefined,
+                        dispositionExpiryDate: undefined,
+                        dispositionRemainingQuantity: undefined,
+                        dispositionReason: undefined,
+                        dispositionAllowPromotionStacking: undefined,
+                    },
+                ];
+            }),
+        );
+        // Only a location change re-runs this; the cart is read as it stands at that moment.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [sellingWarehouseId]);
 
     // Re-evaluates the promotion guard against the live basket: the block only holds while
     // a line whose rule forbids stacking is actually present, so removing the line (or
@@ -3751,6 +3815,30 @@ export default function POSScreen() {
 
                     <div className="mt-4 flex items-center justify-between border-t pt-4">
                         <div className="flex items-center gap-2">
+                            {canChooseSellingWarehouse && (
+                                <Select
+                                    value={chosenSellingWarehouseId || COMPANY_DC_LOCATION}
+                                    onValueChange={(value) =>
+                                        setChosenSellingWarehouseId(value === COMPANY_DC_LOCATION ? null : value)
+                                    }
+                                    disabled={showPaymentScreen}
+                                >
+                                    <SelectTrigger
+                                        className="h-9 w-44 text-xs"
+                                        title="Selling location: discounted stock and promotions are evaluated for it"
+                                    >
+                                        <SelectValue placeholder="Selling location" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value={COMPANY_DC_LOCATION}>Company/DC</SelectItem>
+                                        {sellingWarehouseOptions.map((warehouse) => (
+                                            <SelectItem key={warehouse.id} value={warehouse.id}>
+                                                {warehouse.warehouse || warehouse.name}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            )}
                             {deviceType === 'WAREHOUSE-USER' && (
                                 <DebtorSelection
                                     selectedDebtor={selectedDebtor}
@@ -3782,6 +3870,7 @@ export default function POSScreen() {
                         setAppliedPromotion={setAppliedPromotion}
                         appliedPromotionDiscount={appliedPromotionDiscount}
                         companyDebtorId={selectedDebtor?.id}
+                        sellingWarehouseId={sellingWarehouseId}
                         customerId={evaluateCustomerId}
                         loyaltyPointRes={loyaltyRedemption}
                         onLoyaltyChange={setLoyaltyRedemption}
