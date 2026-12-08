@@ -191,3 +191,87 @@ export const debitNoteCreateSchema = debitNoteBaseSchema
     });
 
 export type DebitNoteCreateSchema = z.infer<typeof debitNoteCreateSchema>;
+
+// ------------------------- Supplier / party details -------------------------
+// The debit-note (and goods-return) listing leaves the flat header fields (address,
+// telephone, deliverToAddress, ...) null and carries the supplier in `supplierDetails`
+// and `CompanyCreditor`. This resolves each display field from whichever source has it,
+// so the list and the invoice only fall back to N/A when no source has a value.
+
+type PartySource = Record<string, unknown> | null | undefined;
+
+const firstText = (...values: unknown[]): string => {
+    for (const value of values) {
+        if (value == null) continue;
+        const text = String(value).trim();
+        if (text && text !== 'null' && text !== 'undefined') return text;
+    }
+    return '';
+};
+
+const joinText = (...values: unknown[]): string =>
+    values
+        .map((value) => firstText(value))
+        .filter(Boolean)
+        .join(', ');
+
+export interface DebitNotePartyDetails {
+    name: string;
+    accountNumber: string;
+    email: string;
+    telephone: string;
+    vatNumber: string;
+    address: string;
+    deliverToName: string;
+    deliverToAddress: string;
+}
+
+export const getDebitNotePartyDetails = (note: unknown): DebitNotePartyDetails => {
+    const doc = (note || {}) as Record<string, unknown>;
+    const supplier = (doc.supplierDetails || {}) as Record<string, unknown>;
+    const creditor = (doc.CompanyCreditor || {}) as Record<string, unknown>;
+    const pick = (key: string, ...sources: PartySource[]) => firstText(...sources.map((source) => source?.[key]));
+
+    const name = firstText(doc.name, supplier.name, creditor.name, creditor.tradingAs);
+    const city = firstText(doc.city, supplier.city, creditor.area);
+    const country = firstText(doc.country, supplier.country, creditor.country);
+    const streetAddress = firstText(
+        doc.address,
+        supplier.address,
+        joinText(creditor.address1, creditor.address2, creditor.address3, creditor.address4),
+        creditor.postalAddress,
+    );
+    const postalCode = firstText(creditor.postalCode);
+    const address = joinText(streetAddress, city, country, postalCode);
+
+    const deliveryStreet = firstText(
+        doc.deliverToAddress,
+        doc.deliveredTo,
+        doc.deliveryLocation,
+        supplier.deliveredTo,
+        supplier.deliveryLocation,
+        supplier.deliveryAddress,
+        joinText(supplier.deliveryAddress1, supplier.deliveryAddress2, supplier.deliveryAddress3, supplier.deliveryAddress4),
+        creditor.deliveryAddress,
+        joinText(creditor.deliveryAddress1, creditor.deliveryAddress2, creditor.deliveryAddress3, creditor.deliveryAddress4),
+    );
+    const deliveryPostalCode = firstText(supplier.deliveryAddressPostalCode, creditor.deliveryAddressPostalCode);
+
+    return {
+        name,
+        accountNumber: pick('accountNumber', supplier, creditor),
+        email: firstText(doc.email, supplier.email, creditor.emailAddress),
+        telephone: firstText(
+            doc.telephone,
+            supplier.telephone,
+            creditor.telephoneNumberOne,
+            creditor.cellphoneNumber,
+            creditor.telephoneNumberTwo,
+        ),
+        vatNumber: firstText(doc.vatNumber, supplier.vatNumber, creditor.taxNumber),
+        address,
+        deliverToName: firstText(doc.deliverToName, name),
+        // No separate delivery address: deliver to the supplier's own address.
+        deliverToAddress: deliveryStreet ? joinText(deliveryStreet, deliveryPostalCode) : address,
+    };
+};

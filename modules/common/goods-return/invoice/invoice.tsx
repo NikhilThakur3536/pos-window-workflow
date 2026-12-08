@@ -1,7 +1,7 @@
 import React from 'react';
 import { useAuthUser } from '@/stores/auth-user.store';
 import moment from 'moment';
-import { DebitNoteInvoiceType } from '@/api-queries/debit-note';
+import { DebitNoteInvoiceType, getDebitNotePartyDetails } from '@/api-queries/debit-note';
 
 export interface DebitNoteInvoiceProps {
     printData: DebitNoteInvoiceType;
@@ -10,12 +10,14 @@ export interface DebitNoteInvoiceProps {
 const DebitNoteInvoice = ({ printData }: DebitNoteInvoiceProps) => {
     const companyDetails = useAuthUser((state) => state?.company);
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
-    console.log("print data",printData)
-    const { debitNote = {}, accountNumber: accountNumberProp } = printData ?? {};
+    // The Goods Return list passes the row as `goodsReturn`; other callers pass `debitNote`.
+    const source = printData as unknown as { debitNote?: any; goodsReturn?: any } | undefined;
+    const debitNote: any = source?.debitNote ?? source?.goodsReturn ?? {};
+    const accountNumberProp = printData?.accountNumber;
     const cartItems = printData?.cartItems ?? debitNote?.debitNoteItems ?? [];
-    const creditor = debitNote?.CompanyCreditor;
+    const party = getDebitNotePartyDetails(debitNote);
 
-    const accountNumber = accountNumberProp ?? creditor?.accountNumber;
+    const accountNumber = accountNumberProp || party.accountNumber;
 
     const debitDate = debitNote?.debitNoteDate ? moment(debitNote.debitNoteDate).format('DD/MM/YYYY') : 'N/A';
 
@@ -42,15 +44,8 @@ const DebitNoteInvoice = ({ printData }: DebitNoteInvoiceProps) => {
 
     const fmt = (n: number) => (Number.isFinite(n) ? n.toFixed(2) : '0.00');
 
-    const deliverToName =
-        debitNote?.deliverToName || creditor?.name || debitNote?.name || 'N/A';
-    const deliverToAddress =
-        debitNote?.deliverToAddress ||
-        debitNote?.deliveredTo ||
-        debitNote?.deliveryLocation ||
-        creditor?.deliveryAddress ||
-        debitNote?.address ||
-        'N/A';
+    const deliverToName = party.deliverToName || 'N/A';
+    const deliverToAddress = party.deliverToAddress || 'N/A';
 
     return (
         <section className="dn-page">
@@ -84,8 +79,11 @@ const DebitNoteInvoice = ({ printData }: DebitNoteInvoiceProps) => {
                 <div className="dn-party-grid">
                     <div>
                         <div className="dn-section-label">Debit To</div>
-                        <div>{debitNote?.name || 'N/A'}</div>
-                        <div>{debitNote?.address || 'N/A'}</div>
+                        <div>{party.name || 'N/A'}</div>
+                        <div>{party.address || 'N/A'}</div>
+                        {party.telephone && <div>Tel: {party.telephone}</div>}
+                        {party.email && <div>{party.email}</div>}
+                        {party.vatNumber && <div>VAT No: {party.vatNumber}</div>}
                     </div>
                     <div>
                         <div className="dn-section-label">Deliver To</div>

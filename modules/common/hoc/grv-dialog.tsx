@@ -73,10 +73,10 @@ export function GRVDialog({ isOpen, onClose, onSelectGRV, companyCreditorId }: G
             label: 'Total Products',
             className: 'flex-1',
             render: (row: GoodsReceivingDetails) => {
+                // Total Products is the number of item lines, not the summed units (same as View Sales).
                 const totalQuantity =
-                    row[
-                        isCompanyDebtor ? 'DebtorGoodsReceivingOrderItems' : 'CreditorGoodsReceivingOrderItems'
-                    ]?.reduce((acc, item) => acc + (item.quantity + (item.freeStock || 0) || 0), 0) || 0;
+                    row[isCompanyDebtor ? 'DebtorGoodsReceivingOrderItems' : 'CreditorGoodsReceivingOrderItems']
+                        ?.length ?? 0;
                 return <div>{totalQuantity}</div>;
             },
         },

@@ -138,8 +138,8 @@ const CreditNote = () => {
             accessorKey: 'totalQuantity',
             header: 'Total Products',
             cell: ({ row }) => {
-                const totalQuantity =
-                    row.original.creditNoteItems?.reduce((acc, item) => acc + (item.quantity || 0), 0) || 0;
+                // Total Products is the number of item lines, not the summed units (same as View Sales).
+                const totalQuantity = row.original.creditNoteItems?.length ?? 0;
                 return <div>{totalQuantity}</div>;
             },
         },

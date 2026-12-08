@@ -125,10 +125,10 @@ const GoodsReceiving = () => {
             accessorKey: 'totalQuantity',
             header: 'Total Products',
             cell: ({ row }) => {
+                // Total Products is the number of item lines, not the summed units (same as View Sales).
                 const totalQuantity =
-                    row.original[
-                        isCompanyDebtor ? 'DebtorGoodsReceivingOrderItems' : 'CreditorGoodsReceivingOrderItems'
-                    ]?.reduce((acc, item) => acc + (item.quantity || 0), 0) || 0;
+                    row.original[isCompanyDebtor ? 'DebtorGoodsReceivingOrderItems' : 'CreditorGoodsReceivingOrderItems']
+                        ?.length ?? 0;
                 return <div>{totalQuantity}</div>;
             },
         },

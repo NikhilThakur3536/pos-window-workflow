@@ -1,7 +1,7 @@
 import React from 'react';
 import { useAuthUser } from '@/stores/auth-user.store';
 import moment from 'moment';
-import { DebitNoteInvoiceType } from '@/api-queries/debit-note';
+import { DebitNoteInvoiceType, getDebitNotePartyDetails } from '@/api-queries/debit-note';
 
 export interface DebitNoteInvoiceProps {
     printData: DebitNoteInvoiceType;
@@ -10,7 +10,10 @@ export interface DebitNoteInvoiceProps {
 const DebitNoteInvoice = ({ printData }: DebitNoteInvoiceProps) => {
     const companyDetails = useAuthUser((state) => state?.company);
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
-    const { debitNote, cartItems, accountNumber } = printData;
+    const { debitNote, cartItems } = printData;
+    // Supplier details come from supplierDetails / CompanyCreditor when the header fields are null.
+    const party = getDebitNotePartyDetails(debitNote);
+    const accountNumber = printData.accountNumber || party.accountNumber;
 
     const debitDate = debitNote.debitNoteDate ? moment(debitNote.debitNoteDate).format('DD/MM/YYYY') : 'N/A';
 
@@ -56,13 +59,16 @@ const DebitNoteInvoice = ({ printData }: DebitNoteInvoiceProps) => {
                 <div className="dn-party-grid">
                     <div>
                         <div className="dn-section-label">Debit To</div>
-                        <div>{debitNote.name || 'N/A'}</div>
-                        <div>{debitNote.address || 'N/A'}</div>
+                        <div>{party.name || 'N/A'}</div>
+                        <div>{party.address || 'N/A'}</div>
+                        {party.telephone && <div>Tel: {party.telephone}</div>}
+                        {party.email && <div>{party.email}</div>}
+                        {party.vatNumber && <div>VAT No: {party.vatNumber}</div>}
                     </div>
                     <div>
                         <div className="dn-section-label">Deliver To</div>
-                        <div>{debitNote.deliverToName || debitNote.name || 'N/A'}</div>
-                        <div>{debitNote.deliverToAddress || debitNote.address || 'N/A'}</div>
+                        <div>{party.deliverToName || 'N/A'}</div>
+                        <div>{party.deliverToAddress || 'N/A'}</div>
                     </div>
                 </div>
 

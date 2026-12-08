@@ -17,7 +17,13 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { FilterProps, useGetDebitNotes, DebitNotesDetails, DebitNoteInvoiceType } from '@/api-queries/debit-note';
+import {
+    FilterProps,
+    useGetDebitNotes,
+    DebitNotesDetails,
+    DebitNoteInvoiceType,
+    getDebitNotePartyDetails,
+} from '@/api-queries/debit-note';
 import DebitNoteInvoiceDialog from './invoice/invoice-dialog';
 
 import { documentPrintPayload, useDocumentPrint, DocumentType } from '@/api-queries/print';
@@ -76,10 +82,12 @@ const DebitNote = () => {
             accessorKey: 'name',
             header: (data) => <TableHeaderToggle {...data}>Supplier Details</TableHeaderToggle>,
             cell: ({ row }) => {
-                const name = `${row?.original?.name}`;
-                const email = `${row?.original?.email}`;
-                const address = `${row?.original?.address}`;
-                const contact = `${row?.original?.telephone}`;
+                // Header fields can be null; supplierDetails / CompanyCreditor hold the supplier.
+                const party = getDebitNotePartyDetails(row.original);
+                const name = party.name;
+                const email = party.email;
+                const address = party.address;
+                const contact = party.telephone;
                 return (
                     <div className="space-y-1">
                         <div className="flex items-center gap-2">
@@ -103,8 +111,8 @@ const DebitNote = () => {
             accessorKey: 'totalQuantity',
             header: 'Total Products',
             cell: ({ row }) => {
-                const totalQuantity =
-                    row.original.debitNoteItems?.reduce((acc, item) => acc + (item.quantity || 0), 0) || 0;
+                // Total Products is the number of item lines, not the summed units (same as View Sales).
+                const totalQuantity = row.original.debitNoteItems?.length ?? 0;
                 return <div>{totalQuantity}</div>;
             },
         },
@@ -220,7 +228,7 @@ const DebitNote = () => {
         setPrintData({
             debitNote: data,
             cartItems: data.debitNoteItems,
-            accountNumber: data.CompanyCreditor.accountNumber,
+            accountNumber: getDebitNotePartyDetails(data).accountNumber,
         });
     };
 
