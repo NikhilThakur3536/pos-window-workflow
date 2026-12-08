@@ -35,9 +35,12 @@ interface CashUpFormProps {
     onClose: () => void;
     editData: CashUpDetails | null;
     currentShift?: ShiftDetails | null;
+    // Till of the cashier's open till session, used as the default till for a new cash-up
+    // when the screen already knows it (e.g. My Shift). Falls back to the cached session.
+    defaultTillId?: string | null;
 }
 
-const CashUpForm = ({ open, editData, onClose, currentShift }: CashUpFormProps) => {
+const CashUpForm = ({ open, editData, onClose, currentShift, defaultTillId }: CashUpFormProps) => {
     const createItemData = useCreateCashUp();
     const updateItemData = useUpdateCashUp();
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
@@ -94,7 +97,7 @@ const CashUpForm = ({ open, editData, onClose, currentShift }: CashUpFormProps) 
     const form = useForm<CashUpSchema>({
         resolver: zodResolver(cashUpSchema),
         defaultValues: {
-            tillId: editData?.tillId || currentShift?.till?.id || tillSession?.tillId || '',
+            tillId: editData?.tillId || currentShift?.till?.id || defaultTillId || tillSession?.tillId || '',
             // A new cash-up takes its shift only from the till-scoped /shift/current call
             // below; never from a cached or previously open shift.
             shiftId: editData?.shiftId || '',
@@ -201,8 +204,9 @@ const CashUpForm = ({ open, editData, onClose, currentShift }: CashUpFormProps) 
             return;
         }
         if (form.getValues('tillId')) return;
-        if (tillSession?.tillId) form.setValue('tillId', tillSession.tillId);
-    }, [open, isEditing, currentShift, tillSession?.tillId, form]);
+        const tillId = defaultTillId || tillSession?.tillId;
+        if (tillId) form.setValue('tillId', tillId);
+    }, [open, isEditing, currentShift, defaultTillId, tillSession?.tillId, form]);
 
     useEffect(() => {
         if (denominationsList?.length) {

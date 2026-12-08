@@ -15,11 +15,13 @@ import {
 import {
     shiftHandover,
     useGetCurrentShift,
+    useGetCurrentShiftForTill,
     type ShiftDetails,
 } from '@/api-queries/till-management/shifts';
 import { useGetCurrentUserSession, useActiveTillSession, isTillSessionActive } from '@/api-queries/till-session';
 import { useTillSessionState } from '@/stores/till-session.store';
 import { useAuthUser } from '@/stores/auth-user.store';
+import { useTerminalConfigsState } from '@/stores/terminal.store';
 import { AUTH_TOKEN_KEY } from '@/lib/constant';
 import { generateUUIDForData } from '@/utils/helpers';
 import CashUpForm from '@/modules/point-of-sale/cash-up/form';
@@ -67,10 +69,38 @@ const MyShift = () => {
     const currentShiftQuery = useGetCurrentShift();
     const currentSessionQuery = useGetCurrentUserSession(!!authUser?.token);
     const tillSessionQuery = useActiveTillSession(!!authUser?.token);
-    const shift = getShift(currentShiftQuery.data?.data);
     const activeTillSession = isTillSessionActive(tillSessionQuery.data?.data)
         ? tillSessionQuery.data.data
         : null;
+    // The plain /shift/current call can return nothing while a till session and shift are
+    // open: the backend now resolves the shift per till. When it does, the shift is loaded
+    // with the open session's tillId (same lookup as New Cash Up). That lookup only ever
+    // returns the logged-in cashier's shift for this login session and terminal.
+    const plainShift = getShift(currentShiftQuery.data?.data);
+    const company = useAuthUser((state) => state.company);
+    const configuredTerminalId = useTerminalConfigsState((state) => state.configuredTerminalId);
+    const activeTillId = activeTillSession?.tillId || '';
+    const tillShiftQuery = useGetCurrentShiftForTill(
+        activeTillId,
+        {
+            companyId: company?.id,
+            terminalId: configuredTerminalId || authUser?.terminalId || '',
+            userId: authUser?.id,
+            sessionKey: authUser?.sessionId || authUser?.token?.slice(-16),
+        },
+        currentShiftQuery.isSuccess && !plainShift && !!activeTillId,
+    );
+    const tillShiftData = tillShiftQuery.data?.success === false ? null : tillShiftQuery.data?.data;
+    const tillShift: ShiftDetails | null = tillShiftData
+        ? ({
+              ...(tillShiftData as unknown as ShiftDetails),
+              id: tillShiftData.id || tillShiftData.shiftId || '',
+              tillNumber:
+                  (tillShiftData as unknown as ShiftDetails).tillNumber || tillShiftData.till?.tillNumber || '',
+          } as ShiftDetails)
+        : null;
+    const shift = plainShift || (tillShift?.id ? tillShift : null);
+    const shiftFromTillLookup = !plainShift && !!shift;
     const cashUpsQuery = useGetShiftCashUps(shift?.id);
     const cashUp = useMemo(
         () => chooseCurrentCashUp(cashUpsQuery.data?.data?.rows),
@@ -89,14 +119,22 @@ const MyShift = () => {
         currentSessionQuery.data?.data?.id;
     const currentSessionVerified = currentSessionQuery.isSuccess && !currentSessionQuery.isFetching;
     const currentShiftVerified = currentShiftQuery.isSuccess && !currentShiftQuery.isFetching;
-    const isOwnOpenShift =
-        currentSessionVerified &&
-        currentShiftVerified &&
-        shift?.status === 'OPEN' &&
-        !!authUser?.id &&
-        shift.cashierUserId === authUser.id &&
-        !!sessionId &&
-        shift.userSessionId === sessionId;
+    // A till-scoped shift is already matched to this cashier, login session and terminal
+    // by the backend; any owner fields it does return must still agree.
+    const tillShiftVerified = tillShiftQuery.isSuccess && !tillShiftQuery.isFetching;
+    const isOwnOpenShift = shiftFromTillLookup
+        ? tillShiftVerified &&
+          shift?.status === 'OPEN' &&
+          !!authUser?.id &&
+          (!shift.cashierUserId || shift.cashierUserId === authUser.id) &&
+          (!shift.userSessionId || !sessionId || shift.userSessionId === sessionId)
+        : currentSessionVerified &&
+          currentShiftVerified &&
+          shift?.status === 'OPEN' &&
+          !!authUser?.id &&
+          shift.cashierUserId === authUser.id &&
+          !!sessionId &&
+          shift.userSessionId === sessionId;
     const cashUpStatus = cashUp?.status || '';
     const canClose =
         cashUpStatus === 'APPROVED' &&
@@ -110,6 +148,7 @@ const MyShift = () => {
     const refresh = async () => {
         await Promise.all([
             currentShiftQuery.refetch(),
+            ...(activeTillId ? [tillShiftQuery.refetch()] : []),
             currentSessionQuery.refetch(),
             tillSessionQuery.refetch(),
             cashUpsQuery.refetch(),
@@ -200,12 +239,15 @@ const MyShift = () => {
     const cashUpsError = cashUpsQuery.error as
         | { response?: { data?: { message?: string } }; message?: string }
         | null;
+    const tillShiftError = tillShiftQuery.error as
+        | { response?: { data?: { message?: string } }; message?: string }
+        | null;
     const tillSessionError = tillSessionQuery.error as
         | { response?: { data?: { message?: string } }; message?: string }
         | null;
 
     return (
-        <PageLoader isLoading={currentShiftQuery.isLoading}>
+        <PageLoader isLoading={currentShiftQuery.isLoading || (!plainShift && tillShiftQuery.isLoading && !!activeTillId)}>
             <ConfirmDialog
                 open={closeConfirmOpen}
                 setOpen={setCloseConfirmOpen}
@@ -245,6 +287,13 @@ const MyShift = () => {
                             'Could not load the cash-up for this shift.'}
                     </p>
                 )}
+                {tillShiftError && (
+                    <p className="text-sm text-destructive">
+                        {tillShiftError.response?.data?.message ||
+                            tillShiftError.message ||
+                            'Could not load the current shift for this till.'}
+                    </p>
+                )}
                 {tillSessionError && (
                     <p className="text-sm text-destructive">
                         {tillSessionError.response?.data?.message ||
@@ -268,10 +317,13 @@ const MyShift = () => {
                                 </Button>
                             )}
                             {activeTillSession && (
-                                <p className="text-sm">
-                                    A till session is already open. Refresh this screen; do not open another till or
-                                    shift.
-                                </p>
+                                <>
+                                    <p className="text-sm">
+                                        A till session is already open. Do not open another till or shift; cash up the
+                                        open till below.
+                                    </p>
+                                    <Button onClick={() => startCashUp()}>Cash-Up</Button>
+                                </>
                             )}
                         </CardContent>
                     </Card>
@@ -312,7 +364,7 @@ const MyShift = () => {
                                     </p>
                                 </div>
                             )}
-                            {!shift.userSessionId && (
+                            {!shift.userSessionId && !shiftFromTillLookup && (
                                 <p className="text-amber-700">
                                     This shift has no login-session link. Close My Shift is unavailable.
                                 </p>
@@ -382,6 +434,7 @@ const MyShift = () => {
                     }}
                     editData={editingCashUp}
                     currentShift={shift}
+                    defaultTillId={activeTillSession?.tillId}
                     key={editingCashUp?.id || shift?.id || 'new-cash-up'}
                 />
                 <OpenTillDialog
