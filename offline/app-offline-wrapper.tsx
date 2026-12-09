@@ -10,7 +10,7 @@ import { generateUniqueInvoiceId, generateUniqueUUID } from '@/utils/helpers';
 import { useTerminalConfigsState } from '@/stores/terminal.store';
 import { getApiBaseUrl } from '@/lib/constant';
 import { getLastApiFailureAt } from '@/lib/api-health';
-import { logoutUser } from '@/lib/auth-session';
+import { isShiftHandoverRequiredError, logoutUser, MY_SHIFT_PATH } from '@/lib/auth-session';
 import { useIsFetching, useIsMutating } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
@@ -169,7 +169,15 @@ const AppOfflineWrapper = ({ children }: { children: React.ReactNode }) => {
             }
             loadingStartedAtRef.current = null;
             toast.error('Unable to reach the server. Signing you out.');
-            logoutUser();
+            logoutUser().catch((error) => {
+                // An open till shift blocks logout (issue 393): keep the login and open My Shift.
+                if (isShiftHandoverRequiredError(error)) {
+                    toast.error(error.message);
+                    if (window.location.pathname !== MY_SHIFT_PATH) window.location.assign(MY_SHIFT_PATH);
+                    return;
+                }
+                console.error('Logout failed:', error);
+            });
         }, STUCK_LOADING_POLL_MS);
 
         return () => {

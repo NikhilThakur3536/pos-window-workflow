@@ -12,7 +12,7 @@ import { GetTerminalId } from '@/components/system-settings/terminal-id';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
-import { clearLocalAuthSession, logoutUser } from '@/lib/auth-session';
+import { clearLocalAuthSession, isShiftHandoverRequiredError, logoutUser, MY_SHIFT_PATH } from '@/lib/auth-session';
 import { applyCompanyContext, StaleCompanyContextError } from '@/lib/company-context';
 import { COMPANY_CONTEXT_KEY } from '@/lib/constant';
 import { NO_TILL_ASSIGNED_MESSAGE, getApiErrorMessage } from '@/utils/terminal-errors';
@@ -114,7 +114,18 @@ const UserActions = () => {
     async function handleLogout() {
         // Revokes the backend session, then clears the token, user, selected company / group,
         // cached permissions, the till session and the offline DB, and redirects to login.
-        await logoutUser();
+        try {
+            await logoutUser();
+        } catch (error) {
+            // Issue 393: an open till shift blocks logout. The login is kept; the cashier is
+            // sent to My Shift / Cash-Up to finish the cash-up and handover.
+            if (isShiftHandoverRequiredError(error)) {
+                toast.error(error.message);
+                router.push(MY_SHIFT_PATH);
+                return;
+            }
+            throw error;
+        }
     }
 
     const firstLetter = userDetails?.firstName?.charAt(0)?.toUpperCase() || 'A';

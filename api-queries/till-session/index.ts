@@ -11,6 +11,25 @@ import { TillDetails } from '@/api-queries/masters/tills';
 
 export type TillSessionStatus = 'ACTIVE' | 'OPEN' | 'CLOSED';
 
+// Issue 393: who may act on the till's open shift, decided by the backend for this login.
+//   CURRENT_LOGIN      – this login owns the open shift; normal cash-up flow.
+//   HANDOVER_REQUIRED  – the open shift belongs to a previous login; an authorised manager
+//                        must recover it. No new till/shift may be opened meanwhile.
+//   REPAIR_REQUIRED    – the records are inconsistent; an administrator must inspect them.
+// An assignment's currentShiftId alone never means this login owns that shift.
+export type ShiftAccessStatus = 'CURRENT_LOGIN' | 'HANDOVER_REQUIRED' | 'REPAIR_REQUIRED';
+
+export interface ShiftAccess {
+    status: ShiftAccessStatus | string;
+    message?: string | null;
+    shiftId?: string | null;
+    openShiftId?: string | null;
+    tillId?: string | null;
+    cashUpId?: string | null;
+    nextAction?: string | null;
+    [key: string]: unknown;
+}
+
 export interface TillSession {
     id: string;
     tillId: string;
@@ -22,6 +41,8 @@ export interface TillSession {
     openedAt?: string;
     closedAt?: string | null;
     cashUpId?: string | null;
+    currentShiftId?: string | null;
+    shiftAccess?: ShiftAccess | null;
     till?: TillDetails | null;
     user?: { id?: string; firstName?: string; surname?: string } | null;
     createdAt?: string;

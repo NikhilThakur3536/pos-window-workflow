@@ -36,8 +36,41 @@ export async function clearLocalAuthSession(): Promise<void> {
     useAuthUser.getState().logout();
 }
 
+export const MY_SHIFT_PATH = '/point-of-sale/my-shift';
+
+// Issue 393: the backend refuses to log out a login that owns an OPEN till shift
+// (HTTP 409, code SHIFT_HANDOVER_REQUIRED). The login must stay signed in so the cashier
+// can complete cash-up and handover, so this error is never swallowed or followed by a
+// local cleanup.
+export class ShiftHandoverRequiredError extends Error {
+    readonly shiftId?: string;
+    readonly tillId?: string;
+    readonly nextAction?: string;
+
+    constructor(message: string, data?: { shiftId?: string; tillId?: string; nextAction?: string }) {
+        super(message);
+        this.name = 'ShiftHandoverRequiredError';
+        this.shiftId = data?.shiftId;
+        this.tillId = data?.tillId;
+        this.nextAction = data?.nextAction;
+    }
+}
+
+export const isShiftHandoverRequiredError = (error: unknown): error is ShiftHandoverRequiredError =>
+    error instanceof ShiftHandoverRequiredError;
+
+const DEFAULT_HANDOVER_MESSAGE = 'Complete cash-up and handover before logging out of an open till shift.';
+
+function toShiftHandoverRequiredError(error: unknown): ShiftHandoverRequiredError | null {
+    const response = (error as { response?: { status?: number; data?: Record<string, any> } })?.response;
+    const body = response?.data;
+    if (body?.code !== 'SHIFT_HANDOVER_REQUIRED' && !(response?.status === 409 && body?.data?.nextAction)) return null;
+    return new ShiftHandoverRequiredError(body?.message || DEFAULT_HANDOVER_MESSAGE, body?.data || undefined);
+}
+
 // Best-effort server logout. Bounded by a timeout so a hung backend cannot delay the
-// local cleanup; the caller clears local storage regardless of the outcome.
+// local cleanup; the caller clears local storage regardless of the outcome, except when
+// the backend blocks the logout for an open shift (ShiftHandoverRequiredError is thrown).
 async function notifyServerLogout(timeoutMs: number): Promise<void> {
     try {
         const { userLogoutFn } = await import('@/api-queries/auth');
@@ -46,6 +79,8 @@ async function notifyServerLogout(timeoutMs: number): Promise<void> {
             new Promise((_, reject) => setTimeout(() => reject(new Error('Logout request timed out')), timeoutMs)),
         ]);
     } catch (error) {
+        const blocked = toShiftHandoverRequiredError(error);
+        if (blocked) throw blocked;
         console.error('Server logout request failed; local session data was still cleared:', error);
     }
 }
@@ -58,7 +93,9 @@ function redirectToLogin(): void {
 }
 
 // Ends the session end to end: best-effort server logout (so the backend session is
-// revoked), then local cleanup and a redirect to the login screen.
+// revoked), then local cleanup and a redirect to the login screen. When the backend blocks
+// the logout for an open shift, nothing is cleared and ShiftHandoverRequiredError is thrown
+// so the caller can show the message and open My Shift / Cash-Up.
 export async function logoutUser(options?: {
     /** When false, skip the server call (the session already ended server-side). */
     notifyServer?: boolean;

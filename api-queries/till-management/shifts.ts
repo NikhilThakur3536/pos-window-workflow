@@ -259,6 +259,15 @@ export async function shiftHandover(data: { cashUpId: string; handoverRequestId:
     return res.data;
 }
 
+// Issue 393: a completed handover reports `sessionEnded`. true → this login has ended and
+// must be cleared (show Login). Older backends do not send the flag; they always ended the
+// login, so a missing flag keeps that behaviour. Only an explicit false keeps the login.
+export const handoverEndedSession = (response: unknown): boolean => {
+    const body = (response || {}) as { sessionEnded?: unknown; data?: { sessionEnded?: unknown } | null };
+    const flag = body.data?.sessionEnded ?? body.sessionEnded;
+    return flag !== false;
+};
+
 export const useShiftHandover = () => {
     return useMutation({
         mutationFn: (data: { cashUpId: string; handoverRequestId: string }) => shiftHandover(data),

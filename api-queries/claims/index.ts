@@ -64,6 +64,9 @@ export interface GoodsReceivingClaimDetails {
 
     items: GoodsReceivingClaimItem[];
 
+    // The listing API returns the claim lines under this key.
+    GoodsReceivingClaimItems?: GoodsReceivingClaimItem[];
+
     createdAt: string;
 
     updatedAt: string;
@@ -340,3 +343,6 @@ export const useCreateGoodsReceivingClaim =()=>{
 
 
 };
+// Claim lines from whichever key the API used (`items` or `GoodsReceivingClaimItems`).
+export const getGoodsReceivingClaimItems = (claim?: Partial<GoodsReceivingClaimDetails> | null): GoodsReceivingClaimItem[] =>
+    (claim?.items?.length ? claim.items : claim?.GoodsReceivingClaimItems) || claim?.items || [];

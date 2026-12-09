@@ -23,6 +23,7 @@ import {
     GoodsReceivingClaimFilterProps,
     useGetGoodsReceivingClaims,
     GoodsReceivingClaimDetails,
+    getGoodsReceivingClaimItems,
 } from '@/api-queries/claims';
 import {
     DropdownMenu,
@@ -96,7 +97,8 @@ const GoodsReceivingClaims = () => {
         {
             accessorKey: 'itemsCount',
             header: 'Items',
-            cell: ({ row }) => <div>{row.original.items?.length || 0}</div>,
+            // Number of item lines on the claim (same as View Sales).
+            cell: ({ row }) => <div>{getGoodsReceivingClaimItems(row.original).length}</div>,
         },
         {
     accessorKey: 'claimAmount',

@@ -208,14 +208,19 @@ export default function GoodsReceivingClaimForm({ onClose }: { onClose: () => vo
         form.setValue('items', currentItems.filter((_, i) => i !== index));
     };
 
+    // Readable GRV label: invoice / order number and supplier name. The GRV uuid is only the
+    // form value sent to the API and is never shown.
+    const grvDisplayLabel = (grOrder: any) => [grvInvoiceNumber(grOrder), grvSupplierName(grOrder)].filter(Boolean).join(' - ');
+
     const handleSelectGoodsReceivingOrder = (grOrder: any) => {
         form.setValue('goodsReceivingOrderId', grOrder.id);
         form.setValue('originalGoodsReceivingOrderId', grOrder.id);
         form.setValue('sourceDocumentId', grOrder.id);
         form.setValue('supplierInvoiceNumber', grOrder.supplierInvoiceNumber || grOrder.invoiceNumber || '');
         form.setValue('originalSupplierInvoiceNumber', grOrder.supplierInvoiceNumber || grOrder.invoiceNumber || '');
-        setSelectedGRName(grOrder.name || grOrder.companyName || '');
-        toast.success(`Selected: ${grOrder.name || grOrder.id}`);
+        const label = grvDisplayLabel(grOrder);
+        setSelectedGRName(label);
+        toast.success(label ? `Selected: ${label}` : 'Goods receiving order selected');
     };
 
     return (
@@ -288,6 +293,14 @@ interface GoodsReceivingOrderDialogProps {
     onSelectOrder: (order: any) => void;
 }
 
+// The GRV's readable invoice number. `invoiceNumber` on a GRV is "#GRV<uuid>", so it is
+// never shown; the supplier's invoice number (or another document reference) is.
+const grvInvoiceNumber = (row: any): string =>
+    row?.supplierInvoiceNumber || row?.orderNumber || row?.deliveryNoteNumber || row?.internalOrderNo || '';
+
+const grvSupplierName = (row: any): string =>
+    row?.name || row?.supplierDetails?.name || row?.CompanyCreditor?.name || row?.companyName || '';
+
 function GoodsReceivingOrderDialog({ isOpen, onClose, onSelectOrder }: GoodsReceivingOrderDialogProps) {
     const initialFilters = {
         search: '',
@@ -347,18 +360,26 @@ function GoodsReceivingOrderDialog({ isOpen, onClose, onSelectOrder }: GoodsRece
 
     const orderColumns = useMemo(
         () => [
-            { key: 'id', label: 'GR Order ID', className: 'w-[150px]' },
+            {
+                key: 'grvDate',
+                label: 'GRV Date',
+                className: 'w-[120px]',
+                render: (row: any) => {
+                    const date = row.grvDate || row.createdAt;
+                    return date ? moment(date).format('DD/MM/YYYY') : 'N/A';
+                },
+            },
             {
                 key: 'supplierInvoiceNumber',
                 label: 'Invoice Number',
-                className: 'w-[150px] border-l',
-                render: (row: any) => row.supplierInvoiceNumber || row.invoiceNumber || 'N/A',
+                className: 'w-[180px] border-l',
+                render: (row: any) => grvInvoiceNumber(row) || 'N/A',
             },
             {
                 key: 'name',
                 label: 'Name',
                 className: 'flex-1 border-l',
-                render: (row: any) => row.name || row.companyName || 'N/A',
+                render: (row: any) => grvSupplierName(row) || 'N/A',
             },
         ],
         [],
@@ -514,7 +535,13 @@ function ClaimHeaderForm({
                                                         className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs cursor-pointer"
                                                         readOnly
                                                         placeholder="Select Goods Receiving Order"
-                                                        value={selectedGRName||field.value}
+                                                        // Never the GRV uuid: the readable label, else the GRV's invoice number.
+                                                        value={
+                                                            selectedGRName ||
+                                                            (field.value
+                                                                ? form.watch('supplierInvoiceNumber') || 'GRV selected'
+                                                                : '')
+                                                        }
                                                         onClick={() => {
                                                             if (form.watch('items').length === 0) {
                                                                 setIsGRDialogOpen(true);

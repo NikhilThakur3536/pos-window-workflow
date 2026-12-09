@@ -31,7 +31,12 @@ import {
     useSubmitCashUp,
 } from '@/api-queries/till-management/cash-up';
 import { useGetCurrentUserSession } from '@/api-queries/till-session';
-import { shiftHandover, useGetCurrentShift, useRecoverShiftHandover } from '@/api-queries/till-management/shifts';
+import {
+    handoverEndedSession,
+    shiftHandover,
+    useGetCurrentShift,
+    useRecoverShiftHandover,
+} from '@/api-queries/till-management/shifts';
 import { useTillSessionState } from '@/stores/till-session.store';
 import DeleteConfirmation from '@/components/custom-components/DeleteConfirmation';
 import ConfirmDialog from '@/components/confirm-dialog';
@@ -176,6 +181,12 @@ const CashUpList = () => {
                 throw new Error(handover?.message || 'Shift handover failed.');
             }
             window.localStorage.removeItem(requestKey);
+            if (!handoverEndedSession(handover)) {
+                // The backend kept this login (sessionEnded: false): refresh instead of signing out.
+                toast.success(handover?.message || 'Shift handover completed.');
+                await queryClient.invalidateQueries();
+                return;
+            }
             try {
                 await clearDB();
             } catch (error) {

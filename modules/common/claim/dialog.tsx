@@ -9,7 +9,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { GoodsReceivingClaimDetails } from '@/api-queries/claims';
+import { GoodsReceivingClaimDetails, getGoodsReceivingClaimItems } from '@/api-queries/claims';
 import moment from 'moment';
 
 interface ClaimDetailDialogProps {
@@ -21,7 +21,8 @@ interface ClaimDetailDialogProps {
 export default function ClaimDetailDialog({ claim, open, onClose }: ClaimDetailDialogProps) {
     const currencySymbol = '$'; 
 
-    const totalClaimAmount = claim.items.reduce((sum, item) => {
+    const claimItems = getGoodsReceivingClaimItems(claim);
+    const totalClaimAmount = claimItems.reduce((sum, item) => {
         return sum + (item.quantity * item.unitClaimExclusive);
     }, 0);
 
@@ -88,7 +89,7 @@ export default function ClaimDetailDialog({ claim, open, onClose }: ClaimDetailD
                     {/* Items Section */}
                     <div>
                         <div className="flex justify-between items-center mb-4">
-                            <h3 className="text-lg font-semibold">Claimed Items ({claim.items.length})</h3>
+                            <h3 className="text-lg font-semibold">Claimed Items ({claimItems.length})</h3>
                             <div className="text-right">
                                 <p className="text-sm text-muted-foreground">Total Claim Amount</p>
                                 <p className="text-xl font-bold">
@@ -108,7 +109,7 @@ export default function ClaimDetailDialog({ claim, open, onClose }: ClaimDetailD
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {claim.items.map((item, index) => {
+                                {claimItems.map((item, index) => {
                                     const lineTotal = item.quantity * item.unitClaimExclusive;
                                     return (
                                         <TableRow key={index}>

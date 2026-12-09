@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, RefreshCw } from 'lucide-react';
+import { AlertCircle, RefreshCw, ShieldAlert } from 'lucide-react';
+import { useRouter } from 'next/router';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import {
     getCashUpById,
@@ -13,16 +15,20 @@ import {
     type CashUpDetails,
 } from '@/api-queries/till-management/cash-up';
 import {
+    handoverEndedSession,
     shiftHandover,
     useGetCurrentShift,
     useGetCurrentShiftForTill,
+    useRecoverShiftHandover,
     type ShiftDetails,
 } from '@/api-queries/till-management/shifts';
 import { useGetCurrentUserSession, useActiveTillSession, isTillSessionActive } from '@/api-queries/till-session';
 import { useTillSessionState } from '@/stores/till-session.store';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { useTerminalConfigsState } from '@/stores/terminal.store';
-import { AUTH_TOKEN_KEY } from '@/lib/constant';
+import { AUTH_TOKEN_KEY, SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
+import { hasPermission } from '@/components/permission-guards';
+import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import { generateUUIDForData } from '@/utils/helpers';
 import CashUpForm from '@/modules/point-of-sale/cash-up/form';
 import OpenTillDialog from '@/modules/common/point-of-sale/cash-sales/open-till-dialog';
@@ -72,6 +78,16 @@ const MyShift = () => {
     const activeTillSession = isTillSessionActive(tillSessionQuery.data?.data)
         ? tillSessionQuery.data.data
         : null;
+    // Issue 393: the backend states whether this login owns the till's open shift. When the
+    // field is absent (older backend) the screen keeps its previous behaviour.
+    const shiftAccess = tillSessionQuery.data?.data?.shiftAccess || null;
+    const shiftAccessStatus = shiftAccess?.status || null;
+    const isCurrentLoginAccess = shiftAccessStatus === 'CURRENT_LOGIN';
+    const isHandoverRequired = shiftAccessStatus === 'HANDOVER_REQUIRED';
+    const isRepairRequired = shiftAccessStatus === 'REPAIR_REQUIRED';
+    // The open shift belongs to a previous login or the records need repair: this login
+    // must not cash up, close, or open another till/shift from here.
+    const isShiftAccessBlocked = isHandoverRequired || isRepairRequired;
     // The plain /shift/current call can return nothing while a till session and shift are
     // open: the backend now resolves the shift per till. When it does, the shift is loaded
     // with the open session's tillId (same lookup as New Cash Up). That lookup only ever
@@ -79,7 +95,7 @@ const MyShift = () => {
     const plainShift = getShift(currentShiftQuery.data?.data);
     const company = useAuthUser((state) => state.company);
     const configuredTerminalId = useTerminalConfigsState((state) => state.configuredTerminalId);
-    const activeTillId = activeTillSession?.tillId || '';
+    const activeTillId = activeTillSession?.tillId || shiftAccess?.tillId || '';
     const tillShiftQuery = useGetCurrentShiftForTill(
         activeTillId,
         {
@@ -88,7 +104,10 @@ const MyShift = () => {
             userId: authUser?.id,
             sessionKey: authUser?.sessionId || authUser?.token?.slice(-16),
         },
-        currentShiftQuery.isSuccess && !plainShift && !!activeTillId,
+        // CURRENT_LOGIN: the shift is always the till-scoped /shift/current { tillId }.
+        // No shiftAccess (older backend): only when the plain lookup found nothing.
+        // HANDOVER/REPAIR: never load a shift for this login.
+        !!activeTillId && !isShiftAccessBlocked && (isCurrentLoginAccess || (currentShiftQuery.isSuccess && !plainShift)),
     );
     const tillShiftData = tillShiftQuery.data?.success === false ? null : tillShiftQuery.data?.data;
     const tillShift: ShiftDetails | null = tillShiftData
@@ -99,8 +118,13 @@ const MyShift = () => {
                   (tillShiftData as unknown as ShiftDetails).tillNumber || tillShiftData.till?.tillNumber || '',
           } as ShiftDetails)
         : null;
-    const shift = plainShift || (tillShift?.id ? tillShift : null);
-    const shiftFromTillLookup = !plainShift && !!shift;
+    const resolvedTillShift = tillShift?.id ? tillShift : null;
+    const shift = isShiftAccessBlocked
+        ? null
+        : isCurrentLoginAccess
+          ? resolvedTillShift || plainShift
+          : plainShift || resolvedTillShift;
+    const shiftFromTillLookup = !!shift && shift === resolvedTillShift;
     const cashUpsQuery = useGetShiftCashUps(shift?.id);
     const cashUp = useMemo(
         () => chooseCurrentCashUp(cashUpsQuery.data?.data?.rows),
@@ -113,6 +137,31 @@ const MyShift = () => {
     // In-app confirmation (not window.confirm, which breaks input focus in Electron).
     const [closeConfirmOpen, setCloseConfirmOpen] = useState(false);
     const submitMutation = useSubmitCashUp();
+    const router = useRouter();
+
+    // ---------- Manager recovery of a previous login's open shift (issue 393) ----------
+    const userGroupPermissions = useUsersPermissions();
+    const canRecover = hasPermission(
+        userGroupPermissions,
+        SYSTEM_MODULES.UTILITIES.USER_MONITORING.USER_SESSIONS.code,
+        [SYSTEM_PERMISSIONS.UPDATE],
+    );
+    // The actual OPEN shift the backend says needs a handover. Never picked for REPAIR_REQUIRED.
+    const recoveryShiftId = isHandoverRequired
+        ? shiftAccess?.shiftId || shiftAccess?.openShiftId || tillSessionQuery.data?.data?.currentShiftId || ''
+        : '';
+    const recoveryCashUpsQuery = useGetShiftCashUps(recoveryShiftId || undefined, isHandoverRequired && canRecover);
+    const recoveryCashUp = useMemo(() => {
+        const rows = (recoveryCashUpsQuery.data?.data?.rows || []).filter(
+            (row) =>
+                row.shiftId === recoveryShiftId &&
+                row.status === 'APPROVED' &&
+                !['RECOUNT', 'INVESTIGATE'].includes(row.resolution || ''),
+        );
+        return rows.find((row) => row.id === shiftAccess?.cashUpId) || rows[0] || null;
+    }, [recoveryCashUpsQuery.data, recoveryShiftId, shiftAccess?.cashUpId]);
+    const [recoveryReason, setRecoveryReason] = useState('Recovering an open shift from a previous login');
+    const { mutateAsync: recoverHandover, isPending: isRecovering } = useRecoverShiftHandover();
 
     const sessionId =
         currentSessionQuery.data?.data?.sessionId ||
@@ -152,7 +201,39 @@ const MyShift = () => {
             currentSessionQuery.refetch(),
             tillSessionQuery.refetch(),
             cashUpsQuery.refetch(),
+            ...(recoveryShiftId && canRecover ? [recoveryCashUpsQuery.refetch()] : []),
         ]);
+    };
+
+    const recoverPreviousLoginShift = async () => {
+        const reason = recoveryReason.trim();
+        if (!recoveryShiftId || !recoveryCashUp?.id || !reason) return;
+        // One stable request id per shift + cash-up, reused on every retry until it succeeds.
+        const requestKey = `pending-manager-handover:${recoveryShiftId}:${recoveryCashUp.id}`;
+        const handoverRequestId = window.localStorage.getItem(requestKey) || generateUUIDForData();
+        window.localStorage.setItem(requestKey, handoverRequestId);
+        window.localStorage.setItem(`${requestKey}:reason`, reason);
+        try {
+            const response = await recoverHandover({
+                shiftId: recoveryShiftId,
+                cashUpId: recoveryCashUp.id,
+                handoverRequestId,
+                reason,
+            });
+            if (!response?.success) {
+                toast.error(response?.message || 'Manager handover failed.');
+                return;
+            }
+            window.localStorage.removeItem(requestKey);
+            window.localStorage.removeItem(`${requestKey}:reason`);
+            toast.success(response?.message || 'Manager handover completed.');
+            // Reload the till/shift state before anything offers to open the next shift.
+            await queryClient.invalidateQueries();
+            await refresh();
+        } catch (error) {
+            const apiError = error as { response?: { data?: { message?: string } }; message?: string };
+            toast.error(apiError.response?.data?.message || apiError.message || 'Manager handover failed.');
+        }
     };
 
     const startCashUp = (data?: CashUpDetails | null) => {
@@ -207,6 +288,13 @@ const MyShift = () => {
             const response = await shiftHandover({ cashUpId: cashUp.id, handoverRequestId });
             if (!response?.success) throw new Error(response?.message || 'Shift handover failed.');
             window.localStorage.removeItem(requestKey);
+            if (!handoverEndedSession(response)) {
+                // The backend kept this login (sessionEnded: false): refresh instead of signing out.
+                toast.success(response?.message || 'Shift handover completed.');
+                await queryClient.invalidateQueries();
+                await refresh();
+                return;
+            }
             try {
                 await clearDB();
             } catch (error) {
@@ -302,7 +390,75 @@ const MyShift = () => {
                     </p>
                 )}
 
-                {!shift ? (
+                {isShiftAccessBlocked ? (
+                    <Card>
+                        <CardContent className="space-y-3 pt-6 text-sm">
+                            <div className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-900">
+                                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+                                <p>
+                                    {shiftAccess?.message ||
+                                        (isHandoverRequired
+                                            ? 'This till has an open shift from a previous login. An authorised manager must complete the handover.'
+                                            : 'The till and shift records need attention.')}
+                                </p>
+                            </div>
+                            {isRepairRequired && (
+                                <p className="font-medium">
+                                    Ask an administrator to inspect this till&apos;s session and shift records. No shift
+                                    can be cashed up or opened from this screen until they are repaired.
+                                </p>
+                            )}
+                            {isHandoverRequired && !canRecover && (
+                                <p className="font-medium">
+                                    Ask an authorised manager to complete the manager handover for this till.
+                                </p>
+                            )}
+                            {isHandoverRequired && canRecover && !recoveryShiftId && (
+                                <p className="text-amber-700">
+                                    The backend did not identify the open shift. Recover it from Cash Up.
+                                </p>
+                            )}
+                            {isHandoverRequired && canRecover && !!recoveryShiftId && (
+                                <div className="space-y-2 rounded-md border p-3">
+                                    <p className="font-semibold">Manager Handover</p>
+                                    {recoveryCashUpsQuery.isLoading ? (
+                                        <p className="text-muted-foreground">Loading the shift&apos;s cash-up…</p>
+                                    ) : recoveryCashUp ? (
+                                        <>
+                                            <p>
+                                                Approved cash-up:{' '}
+                                                {formatAmount(recoveryCashUp.declaredTotal ?? recoveryCashUp.declaredTotals)}
+                                            </p>
+                                            <Input
+                                                value={recoveryReason}
+                                                onChange={(event) => setRecoveryReason(event.target.value)}
+                                                placeholder="Required reason for manager handover"
+                                                aria-label="Manager handover reason"
+                                                maxLength={500}
+                                            />
+                                            <Button
+                                                onClick={() => void recoverPreviousLoginShift()}
+                                                disabled={isRecovering || !recoveryReason.trim()}
+                                            >
+                                                {isRecovering ? 'Recovering…' : 'Confirm Manager Handover'}
+                                            </Button>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <p className="text-amber-700">
+                                                This open shift has no approved cash-up yet. Its cash-up must be
+                                                completed and approved before the manager handover.
+                                            </p>
+                                            <Button variant="outline" onClick={() => router.push('/point-of-sale/cash-up')}>
+                                                Open Cash Up
+                                            </Button>
+                                        </>
+                                    )}
+                                </div>
+                            )}
+                        </CardContent>
+                    </Card>
+                ) : !shift ? (
                     <Card>
                         <CardContent className="space-y-3 pt-6">
                             <p className="text-sm text-muted-foreground">
