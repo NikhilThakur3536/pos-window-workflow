@@ -200,6 +200,8 @@ export interface CashOfficeTransaction {
     attachmentUrls?: string[];
     destinationCashOfficeId?: string | null;
     destinationCashOfficeName?: string | null;
+    /** Office that owns this transaction row (for a TRANSFER_IN row, the receiving office). */
+    cashOfficeId?: string | null;
     bankAccountId?: string | null;
     /** Display details of the linked bank account (list/get responses). */
     bankAccount?: {

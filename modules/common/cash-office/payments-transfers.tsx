@@ -143,9 +143,16 @@ const PaymentsTransfersModule = () => {
     const [receiveForm, setReceiveForm] = useState({ receivedAmount: '', varianceReason: '' });
 
     // Receipt is performed by the destination office. The row's linked session
-    // may belong to the source, so resolve the destination explicitly.
+    // may belong to the source, so resolve the destination explicitly. An incoming
+    // (TRANSFER_IN) row already belongs to the destination office, so its own office is
+    // used when the row does not name a destination.
     const receiveDestinationOfficeId =
-        receiveTarget?.destinationCashOfficeId || trfFiltersHook.appliedFilters.cashOfficeId || '';
+        receiveTarget?.destinationCashOfficeId ||
+        (receiveTarget?.transactionType === 'TRANSFER_IN'
+            ? receiveTarget?.cashOfficeId || receiveTarget?.cashOfficeSession?.cashOfficeId || ''
+            : '') ||
+        trfFiltersHook.appliedFilters.cashOfficeId ||
+        '';
     const receiveDestinationSession = useGetCashOfficeSessionCurrent(receiveDestinationOfficeId);
     const receiveDestinationSessionLoading = receiveDestinationSession.isLoading;
     const receiveDestinationSessionOpen = isCashOfficeSessionOpen(
@@ -403,12 +410,8 @@ const PaymentsTransfersModule = () => {
 
     const submitReceive = () => {
         if (!receiveTarget) return;
-        if (!receiveDestinationOfficeId) {
-            return toast.error('Select the destination cash office first.');
-        }
-        if (!receiveDestinationSessionOpen) {
-            return toast.error('Open a Cash Office session first for the destination office.');
-        }
+        // The backend validates the destination office's session and returns its own message
+        // when receipt is not allowed, so the client check never blocks the action.
         runApprovalAware('Receive Transfer', {
             cashOfficeTransactionId: receiveTarget.id,
             receivedAmount: receiveForm.receivedAmount === '' ? undefined : Number(receiveForm.receivedAmount),
@@ -910,7 +913,7 @@ const PaymentsTransfersModule = () => {
                         <div className="text-xs text-muted-foreground">
                             Supervisor approval is required if the received amount differs from the dispatched amount beyond the allowed limit.
                         </div>
-                        {receiveDestinationOfficeId ? (
+                        {receiveDestinationOfficeId && !receiveDestinationSession.isError ? (
                             receiveDestinationSessionLoading ? (
                                 <div className="text-xs text-muted-foreground">Checking the destination session...</div>
                             ) : receiveDestinationSessionOpen ? (
@@ -920,7 +923,8 @@ const PaymentsTransfersModule = () => {
                             ) : (
                                 <div className="flex items-center gap-1 text-xs text-amber-700">
                                     <AlertCircle className="h-3.5 w-3.5" />
-                                    Open a Cash Office session first for the destination office.
+                                    No open Cash Office session was found for the destination office. The
+                                    receipt may be refused until one is opened.
                                 </div>
                             )
                         ) : null}
@@ -929,7 +933,7 @@ const PaymentsTransfersModule = () => {
                         <Button variant="outline" onClick={() => setReceiveTarget(null)}>Cancel</Button>
                         <Button
                             className="bg-emerald-600 hover:bg-emerald-700"
-                            disabled={receiveTransferMut.isPending || !receiveDestinationSessionOpen}
+                            disabled={receiveTransferMut.isPending}
                             onClick={submitReceive}
                         >
                             {receiveTransferMut.isPending ? 'Receiving...' : 'Receive Transfer'}
