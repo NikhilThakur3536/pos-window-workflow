@@ -262,8 +262,10 @@ const NSTIndex = () => {
             header: (data) => <TableHeaderToggle {...data}>NST Item</TableHeaderToggle>,
             cell: ({ row }) => {
                 // API key is `stockDetail` (previously `CompanyStockDetail`)
-                const name = row?.original?.stockDetail?.description || 'N/A';
-                const itemCode = row?.original?.stockDetail?.itemCode || 'N/A';
+                const d = row?.original;
+                const product = d?.stockDetail || d?.CompanyStockDetail || d?.inventory?.CompanyStockDetail;
+                const name = product?.description || d?.description || 'N/A';
+                const itemCode = product?.itemCode || d?.itemCode || 'N/A';
                 const dispositionNumber = row?.original?.dispositionNumber;
                 return (
                     <div className="space-y-1">
@@ -292,7 +294,10 @@ const NSTIndex = () => {
                         <div>{store || 'Company / DC'}</div>
                         {d.warehouseId ? (
                             <div className="text-muted-foreground text-xs">
-                                {warehouseName(d.warehouseId) || 'Warehouse'}
+                                {warehouseName(d.warehouseId) ||
+                                    d.warehouse?.warehouse ||
+                                    d.warehouse?.description ||
+                                    'Warehouse'}
                             </div>
                         ) : null}
                     </div>

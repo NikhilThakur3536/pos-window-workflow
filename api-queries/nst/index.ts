@@ -492,6 +492,11 @@ export interface StockDisposition {
     rule?: DispositionRule;
     // Product / document details echoed on the list rows.
     stockDetail?: StockDetails;
+    // Echoed on the list rows next to stockDetail.
+    warehouse?: { id?: string; warehouse?: string | null; description?: string | null } | null;
+    inventory?: { CompanyStockDetail?: StockDetails; [key: string]: unknown } | null;
+    description?: string;
+    itemCode?: string;
     dispositionNumber?: string;
     originalUnitCost?: number;
     discountType?: NSTDiscountType;
