@@ -278,7 +278,7 @@ export default function GoodsReceivingForm({ onClose, grvId: initialGrvId }: Goo
             documentGpPercentage: rec.documentGpPercentage || 0,
             goodsTotal: rec.goodsTotal || 0,
             discountAmount: rec.discountAmount || 0,
-            taxAmount: rec.taxAmount || 0,
+            taxAmount: (rec as any).totals?.taxAmount ?? rec.taxAmount ?? 0,
             totalQuantity: rec.totalQuantity || 0,
             timezone: rec.timezone || moment.tz.guess(),
             originalInvoiceDate: (rec as any).originalInvoiceDate || '',
@@ -1996,7 +1996,11 @@ function ItemsTable({
                         <TableHeader>
                             <TableRow>
                                 {columns.map((col) => (
-                                    <TableHead key={col.key}>{col.label}</TableHead>
+                                    <TableHead key={col.key}>
+                                        {col.key === 'unitPrice'
+                                            ? `Unit Price (${form.watch('invoiceInclusive') === false ? 'Excl.' : 'Incl.'})`
+                                            : col.label}
+                                    </TableHead>
                                 ))}
                             </TableRow>
                         </TableHeader>

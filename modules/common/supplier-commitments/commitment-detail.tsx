@@ -67,7 +67,7 @@ const CommitmentDetail = ({ commitmentId, onClose, onChanged }: CommitmentDetail
 
     const details = query.data?.data;
     const movements = details?.movements || [];
-    const fmt = (value?: number | null) => `${currencySymbol}${Number(value ?? 0).toFixed(2)}`;
+    const fmt = (value?: number | string | null) => `${currencySymbol}${Number(value ?? 0).toFixed(2)}`;
 
     const refresh = () => {
         void query.refetch();
@@ -178,20 +178,20 @@ const CommitmentDetail = ({ commitmentId, onClose, onChanged }: CommitmentDetail
                                 <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
                                     {[
                                         ['Committed Qty', details.committedQuantity],
-                                        ['Received Qty', details.totalReceivedQuantity],
+                                        ['Received Qty', details.receivedQuantity ?? details.totalReceivedQuantity],
                                         ['Remaining Qty', details.remainingQuantity],
                                         ['Committed Value', details.committedValue],
-                                        ['Received Value', details.totalReceivedValue],
+                                        ['Received Value', details.receivedValue ?? details.totalReceivedValue],
                                         ['Remaining Value', details.remainingValue],
-                                        ['Ordered Qty', details.totalOrderedQuantity],
-                                        ['Invoiced Qty', details.totalInvoicedQuantity],
+                                        ['Ordered Qty', details.orderedQuantity ?? details.totalOrderedQuantity],
+                                        ['Invoiced Qty', details.invoicedQuantity ?? details.totalInvoicedQuantity],
                                     ].map(([label, itemValue]) => (
                                         <div key={String(label)} className="rounded-md border p-2">
                                             <div className="text-muted-foreground text-[11px]">{label}</div>
                                             <div className="font-mono text-sm font-semibold">
                                                 {String(label).includes('Value')
-                                                    ? fmt(itemValue as number | undefined)
-                                                    : (itemValue ?? 0)}
+                                                    ? fmt(itemValue as number | string | undefined)
+                                                    : Number(itemValue ?? 0)}
                                             </div>
                                         </div>
                                     ))}

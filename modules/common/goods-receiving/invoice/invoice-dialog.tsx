@@ -90,10 +90,20 @@ export default function GRVInvoiceDialog({ printData, includeClaimPage = false, 
     const grvItemCount = grvItems.reduce((sum: number, it: any) => sum + (Number(it.quantity) || 0), 0);
     const claimItemCount = claimItems.reduce((sum: number, it: any) => sum + (Number(it.quantity) || 0), 0);
 
-    const grvTaxAmount = Number(data?.taxAmount) || 0;
-    const grvGoodsTotal = Number(data?.goodsTotal) || 0;
+    // Prefer the server-calculated totals; never re-add VAT on top of them.
+    const serverTotals = data?.totals;
     const grvDiscount = Number(data?.discountAmount) || 0;
-    const grvTotal = grvGoodsTotal + grvTaxAmount - grvDiscount;
+    const grvTaxAmount = Number(serverTotals?.taxAmount ?? data?.taxAmount) || 0;
+    const grvGoodsTotal =
+        serverTotals?.subtotalExclusive != null
+            ? Number(serverTotals.subtotalExclusive) || 0
+            : Number(data?.goodsTotal) || 0;
+    const grvTotal =
+        serverTotals?.totalAmount != null
+            ? Number(serverTotals.totalAmount) || 0
+            : grvGoodsTotal + grvTaxAmount - grvDiscount;
+    const unitPriceLabel =
+        data?.invoiceInclusive == null ? 'Unit Price' : data.invoiceInclusive ? 'Unit Price (Incl.)' : 'Unit Price (Excl.)';
 
     const claimExclusive =
         claim?.totalClaimExclusive != null
@@ -300,7 +310,7 @@ export default function GRVInvoiceDialog({ printData, includeClaimPage = false, 
                                     <th>Item Code</th>
                                     <th>Description</th>
                                     <th className="num">Quantity</th>
-                                    <th className="num">Unit Price</th>
+                                    <th className="num">{unitPriceLabel}</th>
                                     <th className="num">Disc %</th>
                                     <th className="num">Vat %</th>
                                     <th className="num">Line Total</th>

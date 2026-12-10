@@ -137,14 +137,20 @@ const GoodsReceiving = () => {
             header: 'Sale Amount',
             cell: ({ row }) => {
                 const discount = row.original?.discountAmount;
+                const serverTotals = (row.original as any)?.totals;
                 const goodsTotal = `${row.original.goodsTotal}`;
+                const subTotal =
+                    serverTotals?.subtotalExclusive != null
+                        ? Number(serverTotals.subtotalExclusive)
+                        : +goodsTotal + discount;
+                const total = serverTotals?.totalAmount != null ? Number(serverTotals.totalAmount) : +goodsTotal;
 
                 return (
                     <div className="space-y-1">
                         <div className="flex w-full items-center justify-between gap-2">
                             <div>Sub Total:</div>
                             <div>
-                                {currencySymbol} {(+goodsTotal + discount)?.toFixed(2)}
+                                {currencySymbol} {subTotal.toFixed(2)}
                             </div>
                         </div>
                         <div className="flex w-full items-center justify-between gap-2">
@@ -153,11 +159,19 @@ const GoodsReceiving = () => {
                                 {currencySymbol} {(+discount)?.toFixed(2)}
                             </div>
                         </div>
+                        {serverTotals?.taxAmount != null && (
+                            <div className="flex w-full items-center justify-between gap-2">
+                                <div>VAT:</div>
+                                <div>
+                                    {currencySymbol} {Number(serverTotals.taxAmount).toFixed(2)}
+                                </div>
+                            </div>
+                        )}
                         <Separator />
                         <div className="flex w-full items-center justify-between text-[13px] font-bold">
                             <div>Total:</div>{' '}
                             <div>
-                                {currencySymbol} {(+goodsTotal)?.toFixed(2)}
+                                {currencySymbol} {total.toFixed(2)}
                             </div>
                         </div>
                     </div>

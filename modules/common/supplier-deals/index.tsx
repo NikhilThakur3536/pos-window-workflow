@@ -118,6 +118,13 @@ const SupplierDeals = () => {
             header: `Supplier Details`,
             cell: ({ row }) => {
                 const customer = row.original?.CompanyCreditor;
+                const deal = row.original;
+                const warehouse = deal?.Warehouse || deal?.CompanyWarehouse;
+                const warehouseLabel =
+                    deal?.warehouseName ||
+                    warehouse?.name ||
+                    warehouse?.warehouse ||
+                    warehouseList.find((w) => w.id === deal?.companyWarehouseId)?.name;
                 return (
                     <div>
                         <div>
@@ -129,6 +136,11 @@ const SupplierDeals = () => {
                         <div>
                             <span className="font-bold">Contact :</span> {customer?.contact || 'N/A'}
                         </div>
+                        {(warehouseLabel || deal?.companyWarehouseId) && (
+                            <div>
+                                <span className="font-bold">Warehouse :</span> {warehouseLabel || 'N/A'}
+                            </div>
+                        )}
                     </div>
                 );
             },
@@ -148,7 +160,11 @@ const SupplierDeals = () => {
                         </div>
                         <div>
                             <span className="font-bold">Tax Rate :</span>{' '}
-                            {row?.original?.CompanyTaxRate?.taxRatePercent || '0.00'}%
+                            {/* ?? keeps a valid 0% rate; never fall back to preferredTaxRate. */}
+                            {Number(
+                                row?.original?.taxRatePercent ?? row?.original?.CompanyTaxRate?.taxRatePercent ?? 0,
+                            ).toFixed(2)}
+                            %
                         </div>
                     </div>
                 );

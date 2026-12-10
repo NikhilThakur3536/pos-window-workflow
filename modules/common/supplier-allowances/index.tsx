@@ -105,7 +105,9 @@ const SupplierAllowances = () => {
         {
             id: 'supplier',
             header: 'Supplier',
-            cell: ({ row }) => row.original.CompanyCreditor?.name || row.original.companyCreditorId || '—',
+            cell: ({ row }) => row.original.supplierName ||
+                row.original.CompanyCreditor?.name ||
+                (row.original.companyCreditorId ? '—' : 'All Suppliers'),
         },
         {
             id: 'scope',

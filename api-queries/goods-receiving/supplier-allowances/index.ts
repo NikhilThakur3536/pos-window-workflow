@@ -68,7 +68,8 @@ export interface SupplierAllowanceDetails {
     domainId?: string;
     allowanceCode: string;
     name: string;
-    companyCreditorId: string;
+    companyCreditorId?: string | null;
+    supplierName?: string | null;
     companyStockDetailId?: string | null;
     categoryId?: string | null;
     companyDebtorId?: string | null;
@@ -93,7 +94,10 @@ export interface SupplierAllowanceMovement {
     id: string;
     supplierAllowanceId: string;
     entryType: SupplierAllowanceMovementEntryType;
-    amount: number;
+    amount: number | string;
+    quantity?: number | string | null;
+    baseValue?: number | string | null;
+    status?: string;
     sourceType?: string | null;
     sourceDocumentId?: string | null;
     sourceDocumentNumber?: string | null;
@@ -110,6 +114,12 @@ export interface SupplierAllowanceGetResponse {
     message: string;
     data: SupplierAllowanceDetails & {
         movements?: SupplierAllowanceMovement[];
+        // The backend returns the ledger under this key.
+        ledger?: SupplierAllowanceMovement[];
+        earnedAmount?: number | string | null;
+        claimedAmount?: number | string | null;
+        approvedAmount?: number | string | null;
+        usedAmount?: number | string | null;
         // Running totals maintained by the backend ledger.
         totalEarned?: number;
         totalClaimed?: number;

@@ -41,13 +41,19 @@ export interface SupplierDealDetails {
     createdAt: string;
     updatedAt: string;
     status: 'ACTIVE' | 'INACTIVE';
+    // Product tax rate. Do not use preferredTaxRate (the supplier's separate preference).
+    taxRatePercent?: number | string | null;
     CompanyTaxRate?: {
-        taxRatePercent: string;
-    };
+        taxRatePercent: number | string | null;
+    } | null;
     companyStockId: string;
     companyCreditorId: string;
     companyDebtorId?: string;
     companyWarehouseId?: string;
+    warehouseName?: string | null;
+    // Warehouse object as returned by the list API (key casing varies between modules).
+    Warehouse?: { id?: string; name?: string | null; warehouse?: string | null } | null;
+    CompanyWarehouse?: { id?: string; name?: string | null; warehouse?: string | null } | null;
     CompanyStockDetail: StockDetails;
     CompanyCreditor: CompanyCreditor;
     unitCode: string;

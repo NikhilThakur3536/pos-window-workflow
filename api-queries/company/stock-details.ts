@@ -195,6 +195,8 @@ export type CompanyStockDetailsListResponse = {
     };
 };
 
+const DEFAULT_STOCK_LIST_LIMIT = 10;
+
 export const companyStockDetailsList = async (
     params: StockDetailsQuery,
 ): Promise<CompanyStockDetailsListResponse | void> => {
@@ -205,7 +207,8 @@ export const companyStockDetailsList = async (
             await axiosInstance({
                 url: apiUrls.stocks.list.url,
                 method: apiUrls.stocks.list.method,
-                params,
+                // Callers that don't ask for a page size get 10 rows, never the full catalogue.
+                params: { ...params, limit: params?.limit ?? DEFAULT_STOCK_LIST_LIMIT },
             })
         ).data;
     }

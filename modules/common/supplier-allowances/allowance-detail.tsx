@@ -67,8 +67,8 @@ const AllowanceDetail = ({ allowanceId, onClose, onChanged }: AllowanceDetailPro
     }, [movementOpen]);
 
     const details = query.data?.data;
-    const movements = details?.movements || [];
-    const fmt = (value?: number | null) => `${currencySymbol}${Number(value ?? 0).toFixed(2)}`;
+    const movements = details?.ledger || details?.movements || [];
+    const fmt = (value?: number | string | null) => `${currencySymbol}${Number(value ?? 0).toFixed(2)}`;
 
     const refresh = () => {
         void query.refetch();
@@ -143,10 +143,11 @@ const AllowanceDetail = ({ allowanceId, onClose, onChanged }: AllowanceDetailPro
                                         </div>
                                         <p className="text-muted-foreground text-xs">
                                             {details.allowanceCode} · {details.allowanceType} · {details.basis} ·{' '}
-                                            {details.rate}
+                                            {Number(details.rate)}
+                                            {details.basis === 'PERCENTAGE' ? '%' : ''}
                                         </p>
                                         <p className="text-muted-foreground text-xs">
-                                            {details.CompanyCreditor?.name || details.companyCreditorId}
+                                            {details.supplierName || details.CompanyCreditor?.name || (details.companyCreditorId ? '—' : 'All Suppliers')}
                                             {details.CompanyStockDetail?.description
                                                 ? ` · ${details.CompanyStockDetail.description}`
                                                 : ''}
@@ -163,16 +164,20 @@ const AllowanceDetail = ({ allowanceId, onClose, onChanged }: AllowanceDetailPro
 
                                 <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
                                     {[
-                                        ['Earned', details.totalEarned],
-                                        ['Claimed', details.totalClaimed],
-                                        ['Approved', details.totalApproved],
-                                        ['Used', details.totalUsed],
-                                        ['Balance', details.balance],
+                                        ['Earned', details.earnedAmount ?? details.totalEarned],
+                                        ['Claimed', details.claimedAmount ?? details.totalClaimed],
+                                        ['Approved', details.approvedAmount ?? details.totalApproved],
+                                        ['Used', details.usedAmount ?? details.totalUsed],
+                                        [
+                                            'Balance',
+                                            details.balance ??
+                                                Number(details.earnedAmount ?? 0) - Number(details.usedAmount ?? 0),
+                                        ],
                                     ].map(([label, value]) => (
                                         <div key={String(label)} className="rounded-md border p-2">
                                             <div className="text-muted-foreground text-[11px]">{label}</div>
                                             <div className="font-mono text-sm font-semibold">
-                                                {fmt(value as number | undefined)}
+                                                {fmt(value as number | string | undefined)}
                                             </div>
                                         </div>
                                     ))}
@@ -184,6 +189,8 @@ const AllowanceDetail = ({ allowanceId, onClose, onChanged }: AllowanceDetailPro
                                             <TableRow>
                                                 <TableHead>Date</TableHead>
                                                 <TableHead>Entry</TableHead>
+                                                <TableHead>Qty</TableHead>
+                                                <TableHead>Base Value</TableHead>
                                                 <TableHead>Amount</TableHead>
                                                 <TableHead>Source</TableHead>
                                                 <TableHead>Reason</TableHead>
@@ -205,14 +212,22 @@ const AllowanceDetail = ({ allowanceId, onClose, onChanged }: AllowanceDetailPro
                                                             <Badge variant="outline">{movement.entryType}</Badge>
                                                         </TableCell>
                                                         <TableCell className="font-mono text-xs">
+                                                            {movement.quantity != null
+                                                                ? Number(movement.quantity)
+                                                                : '—'}
+                                                        </TableCell>
+                                                        <TableCell className="font-mono text-xs">
+                                                            {movement.baseValue != null
+                                                                ? fmt(movement.baseValue)
+                                                                : '—'}
+                                                        </TableCell>
+                                                        <TableCell className="font-mono text-xs font-semibold">
                                                             {fmt(movement.amount)}
                                                         </TableCell>
                                                         <TableCell className="text-xs">
                                                             <div>{movement.sourceType || '—'}</div>
                                                             <div className="text-muted-foreground">
-                                                                {movement.sourceDocumentNumber ||
-                                                                    movement.sourceDocumentId ||
-                                                                    ''}
+                                                                {movement.sourceDocumentNumber || ''}
                                                             </div>
                                                         </TableCell>
                                                         <TableCell className="max-w-[220px] text-xs">
@@ -235,7 +250,7 @@ const AllowanceDetail = ({ allowanceId, onClose, onChanged }: AllowanceDetailPro
                                                 ))
                                             ) : (
                                                 <TableRow>
-                                                    <TableCell colSpan={6} className="text-muted-foreground text-center text-sm">
+                                                    <TableCell colSpan={8} className="text-muted-foreground text-center text-sm">
                                                         No ledger movements yet.
                                                     </TableCell>
                                                 </TableRow>

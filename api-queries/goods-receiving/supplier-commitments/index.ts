@@ -99,7 +99,14 @@ export interface SupplierCommitmentGetResponse {
     message: string;
     data: SupplierCommitmentDetails & {
         movements?: SupplierCommitmentMovement[];
-        // Consumed totals maintained by the backend.
+        // Consumed totals maintained by the backend (numeric strings, e.g. "1.0000").
+        orderedQuantity?: number | string | null;
+        receivedQuantity?: number | string | null;
+        invoicedQuantity?: number | string | null;
+        orderedValue?: number | string | null;
+        receivedValue?: number | string | null;
+        invoicedValue?: number | string | null;
+        // Legacy names, kept as fallbacks.
         totalOrderedQuantity?: number;
         totalReceivedQuantity?: number;
         totalInvoicedQuantity?: number;
