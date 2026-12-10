@@ -424,6 +424,11 @@ export default function GoodsReceivingForm({ onClose, grvId: initialGrvId }: Goo
         }
 
         const payload = cleanDataPayload(data);
+        // 411: the backend expects the GROSS goods total (before discounts). The form keeps the
+        // net total (sum of line totals), so add the discount back for the request. The item
+        // lineTotal values stay net, e.g. goodsTotal 200, discountAmount 50, lineTotal 150.
+        payload.goodsTotal =
+            Math.round((Number(data.goodsTotal || 0) + Number(data.discountAmount || 0)) * 100) / 100;
 
         const rawItems = form.getValues('items') || [];
 

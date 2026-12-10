@@ -29,6 +29,12 @@ import {
     type SupplierAllowanceMovementEntryType,
 } from '@/api-queries/goods-receiving/supplier-allowances';
 import { useApprovalAction } from '@/hooks/use-approval-action';
+import {
+    SOURCE_DOCUMENT_TYPES,
+    useSupplierSourceDocuments,
+    type SourceDocumentOption,
+    type SourceDocumentType,
+} from '@/hooks/use-supplier-source-documents';
 
 interface AllowanceDetailProps {
     allowanceId: string | null;
@@ -46,9 +52,9 @@ const AllowanceDetail = ({ allowanceId, onClose, onChanged }: AllowanceDetailPro
     const [movementOpen, setMovementOpen] = useState(false);
     const [entryType, setEntryType] = useState<SupplierAllowanceMovementEntryType>('CLAIMED');
     const [amount, setAmount] = useState('');
-    const [sourceType, setSourceType] = useState('');
-    const [sourceDocumentId, setSourceDocumentId] = useState('');
-    const [sourceDocumentNumber, setSourceDocumentNumber] = useState('');
+    const [sourceType, setSourceType] = useState<SourceDocumentType | ''>('');
+    const [sourceDocument, setSourceDocument] = useState<SourceDocumentOption | null>(null);
+    const [documentSearch, setDocumentSearch] = useState('');
     const [reason, setReason] = useState('');
     const [clientDocumentId, setClientDocumentId] = useState('');
 
@@ -60,14 +66,33 @@ const AllowanceDetail = ({ allowanceId, onClose, onChanged }: AllowanceDetailPro
         setEntryType('CLAIMED');
         setAmount('');
         setSourceType('');
-        setSourceDocumentId('');
-        setSourceDocumentNumber('');
+        setSourceDocument(null);
+        setDocumentSearch('');
         setReason('');
         setClientDocumentId(generateUUIDForData());
     }, [movementOpen]);
 
     const details = query.data?.data;
     const movements = details?.ledger || details?.movements || [];
+
+    // Documents of the allowance's supplier (company-wide allowances list every supplier's).
+    const sourceDocuments = useSupplierSourceDocuments({
+        type: sourceType,
+        supplierId: details?.companyCreditorId,
+        search: documentSearch,
+        enabled: movementOpen,
+    });
+    // EARNED is posted automatically from a GRV, so a document that already has an active
+    // EARNED entry is not offered again.
+    const earnedDocumentIds = new Set(
+        movements
+            .filter((m) => m.entryType === 'EARNED' && m.status !== 'REVERSED' && !m.reversalOfId)
+            .map((m) => m.sourceDocumentId)
+            .filter(Boolean) as string[],
+    );
+
+    // A change of entry type or document is a different request, so it gets a new idempotency key.
+    const resetRequestKey = () => setClientDocumentId(generateUUIDForData());
     const fmt = (value?: number | string | null) => `${currencySymbol}${Number(value ?? 0).toFixed(2)}`;
 
     const refresh = () => {
@@ -86,9 +111,13 @@ const AllowanceDetail = ({ allowanceId, onClose, onChanged }: AllowanceDetailPro
                 supplierAllowanceId: details.id,
                 entryType,
                 amount: parsedAmount,
-                ...(sourceType.trim() ? { sourceType: sourceType.trim() } : {}),
-                ...(sourceDocumentId.trim() ? { sourceDocumentId: sourceDocumentId.trim() } : {}),
-                ...(sourceDocumentNumber.trim() ? { sourceDocumentNumber: sourceDocumentNumber.trim() } : {}),
+                ...(sourceType && sourceDocument
+                    ? {
+                          sourceType,
+                          sourceDocumentId: sourceDocument.id,
+                          sourceDocumentNumber: sourceDocument.number,
+                      }
+                    : {}),
                 clientDocumentId,
                 ...(reason.trim() ? { reason: reason.trim() } : {}),
                 ...(approvalToken ? { approvalToken } : {}),
@@ -288,11 +317,15 @@ const AllowanceDetail = ({ allowanceId, onClose, onChanged }: AllowanceDetailPro
                                         label: type,
                                         value: type,
                                     }))}
-                                    onSelect={(value) =>
-                                        setEntryType(
-                                            String(value || 'CLAIMED') as SupplierAllowanceMovementEntryType,
-                                        )
-                                    }
+                                    onSelect={(value) => {
+                                        const next = String(value || 'CLAIMED') as SupplierAllowanceMovementEntryType;
+                                        setEntryType(next);
+                                        // Don't keep a document that is already earned as an EARNED source.
+                                        if (next === 'EARNED' && sourceDocument && earnedDocumentIds.has(sourceDocument.id)) {
+                                            setSourceDocument(null);
+                                        }
+                                        resetRequestKey();
+                                    }}
                                 />
                             </div>
                         </div>
@@ -309,31 +342,52 @@ const AllowanceDetail = ({ allowanceId, onClose, onChanged }: AllowanceDetailPro
                         </div>
                         <div className="grid grid-cols-2 gap-3">
                             <div>
-                                <Label>Source Type</Label>
-                                <Input
-                                    className="mt-1"
-                                    value={sourceType}
-                                    onChange={(event) => setSourceType(event.target.value)}
-                                    placeholder="SUPPLIER_CLAIM"
-                                />
+                                <Label>Document Type</Label>
+                                <div className="mt-1">
+                                    <SelectPopover
+                                        title="Document Type"
+                                        onlyTitle="Select document type"
+                                        selectedValue={sourceType}
+                                        options={SOURCE_DOCUMENT_TYPES.map((type) => ({
+                                            label: type.label,
+                                            value: type.value,
+                                        }))}
+                                        onSelect={(value) => {
+                                            setSourceType((String(value || '') as SourceDocumentType) || '');
+                                            setSourceDocument(null);
+                                            setDocumentSearch('');
+                                            resetRequestKey();
+                                        }}
+                                    />
+                                </div>
                             </div>
                             <div>
-                                <Label>Source Document Number</Label>
-                                <Input
-                                    className="mt-1"
-                                    value={sourceDocumentNumber}
-                                    onChange={(event) => setSourceDocumentNumber(event.target.value)}
-                                    placeholder="CLM-1001"
-                                />
+                                <Label>Source Document</Label>
+                                <div className="mt-1">
+                                    <SelectPopover
+                                        title="Document"
+                                        onlyTitle={sourceType ? 'Select document' : 'Select a document type first'}
+                                        disabled={!sourceType}
+                                        options={sourceDocuments.options.map((doc) => {
+                                            const alreadyEarned = entryType === 'EARNED' && earnedDocumentIds.has(doc.id);
+                                            return {
+                                                label: alreadyEarned ? `${doc.number} (already earned)` : doc.number,
+                                                value: doc.id,
+                                                disabled: alreadyEarned,
+                                            };
+                                        })}
+                                        selectedValue={sourceDocument?.id || ''}
+                                        selectedLabel={sourceDocument?.number}
+                                        onSearch={setDocumentSearch}
+                                        isSearching={sourceDocuments.isFetching}
+                                        onSelect={(value) => {
+                                            const picked = sourceDocuments.options.find((doc) => doc.id === value);
+                                            setSourceDocument(picked ? { id: picked.id, number: picked.number } : null);
+                                            resetRequestKey();
+                                        }}
+                                    />
+                                </div>
                             </div>
-                        </div>
-                        <div>
-                            <Label>Source Document ID</Label>
-                            <Input
-                                className="mt-1"
-                                value={sourceDocumentId}
-                                onChange={(event) => setSourceDocumentId(event.target.value)}
-                            />
                         </div>
                         <div>
                             <Label>Reason</Label>
