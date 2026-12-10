@@ -1,0 +1,132 @@
+name: Build Windows EXEs (Company Debtor + Warehouse)
+
+# Run manually from GitHub: Actions -> "Build Windows EXEs" -> Run workflow,
+# type the Domain ID and both installers are built in one run.
+on:
+  workflow_dispatch:
+    inputs:
+      domain_id:
+        description: 'Domain ID baked into both EXEs (NEXT_PUBLIC_DOMAIN_ID)'
+        required: true
+        type: string
+      warehouse_domain_id:
+        description: 'Optional: different Domain ID for the Warehouse EXE (blank = same as above)'
+        required: false
+        type: string
+        default: ''
+      company_app_type:
+        description: 'User type for the company EXE'
+        required: true
+        type: choice
+        default: COMPANY-DEBTOR-USER
+        options:
+          - COMPANY-DEBTOR-USER
+          - COMPANY-USER
+      company_exe_name:
+        description: 'App/EXE name for the Company Debtor build'
+        required: true
+        type: string
+        default: 'OneTouch POS Retail'
+      warehouse_exe_name:
+        description: 'App/EXE name for the Warehouse build'
+        required: true
+        type: string
+        default: 'OneTouch POS Warehouse'
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+
+    env:
+      NEXT_PUBLIC_IS_ELECTRON_APP: 'true'
+      NEXT_TELEMETRY_DISABLED: '1'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            fingerprint-addon/package-lock.json
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Rebuild Electron native modules
+        run: npm run rebuild
+
+      # Fingerprint addon (WinBio, ships with Windows - no vendor SDK needed).
+      # Compiled against Electron's headers so it loads inside the app.
+      - name: Build fingerprint addon
+        shell: bash
+        working-directory: fingerprint-addon
+        run: |
+          # --ignore-scripts: npm would otherwise auto-run "node-gyp rebuild" for plain
+          # Node (wrong ABI) with the addon's old node-gyp, which can't find VS 2026.
+          npm install --no-audit --no-fund --ignore-scripts
+          ELECTRON_VERSION=$(node -p "require('../node_modules/electron/package.json').version")
+          echo "Building fingerprint.node for Electron $ELECTRON_VERSION"
+          # Latest node-gyp detects the Visual Studio version on the runner.
+          npx --yes node-gyp@latest rebuild \
+            --target="$ELECTRON_VERSION" \
+            --arch=x64 \
+            --dist-url=https://electronjs.org/headers
+          test -f build/Release/fingerprint.node
+
+      - name: Build installers
+        shell: bash
+        env:
+          DOMAIN_ID: ${{ inputs.domain_id }}
+          WAREHOUSE_DOMAIN_ID: ${{ inputs.warehouse_domain_id || inputs.domain_id }}
+          COMPANY_APP_TYPE: ${{ inputs.company_app_type }}
+          COMPANY_EXE_NAME: ${{ inputs.company_exe_name }}
+          WAREHOUSE_EXE_NAME: ${{ inputs.warehouse_exe_name }}
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./package.json').version")
+
+          # build_variant <APP_TYPE> <DOMAIN_ID> <slug> <product name> <appId>
+          build_variant() {
+            local app_type="$1" domain_id="$2" slug="$3" product="$4" app_id="$5"
+            # File-name-safe version of the name: spaces -> "-", drop characters Windows rejects.
+            local file_name
+            file_name=$(printf '%s' "$product" | tr -s ' ' '-' | tr -d '\\/:*?"<>|')
+            echo "::group::Building $product (APP_TYPE=$app_type, DOMAIN_ID=$domain_id)"
+
+            # NEXT_PUBLIC_* are inlined at build time, so each variant needs its own Next build.
+            rm -rf out .next
+            NEXT_PUBLIC_APP_TYPE="$app_type" NEXT_PUBLIC_DOMAIN_ID="$domain_id" npx next build
+
+            # Distinct appId/productName so both apps install side by side.
+            npx electron-builder --win nsis --x64 --publish never \
+              -c.appId="$app_id" \
+              -c.productName="$product" \
+              -c.nsis.shortcutName="$product" \
+              -c.win.icon=icon.png \
+              -c.directories.output="dist/$slug" \
+              -c.artifactName="${file_name}-${domain_id}-v${VERSION}-Setup.\${ext}"
+
+            echo "::endgroup::"
+          }
+
+          build_variant "$COMPANY_APP_TYPE" "$DOMAIN_ID" \
+            "Company-Debtor" "$COMPANY_EXE_NAME" "com.onetouch-pos-retail.111"
+
+          build_variant "WAREHOUSE-USER" "$WAREHOUSE_DOMAIN_ID" \
+            "Warehouse" "$WAREHOUSE_EXE_NAME" "com.onetouch-pos-warehouse.111"
+
+          ls -la dist/*/*.exe
+
+      - name: Upload both installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneTouch-POS-Windows-${{ inputs.domain_id }}
+          path: dist/*/*.exe
+          if-no-files-found: error
+          retention-days: 14
