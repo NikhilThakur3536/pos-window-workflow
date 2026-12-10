@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { getApplicableDiscount } from '@/api-queries/quantity-wise-discount';
 import { Button } from '@/components/ui/button';
 import { Eye, Plus, Printer, Trash2 } from 'lucide-react';
 import { TableHeaderToggle } from '@/components/table';
@@ -514,6 +515,7 @@ const SupplierInvoiceForm = ({ open, onClose }: SupplierInvoiceFormProps) => {
                             />
 
                             <InvoiceItemsEditor
+                                companyCreditorId={selectedSupplierId}
                                 items={watchedItems}
                                 onChange={(items) => form.setValue('items', items, { shouldValidate: true })}
                             />
@@ -541,13 +543,80 @@ const SupplierInvoiceForm = ({ open, onClose }: SupplierInvoiceFormProps) => {
 // --------------------------------------- Items editor ---------------------------------------
 
 interface InvoiceItemsEditorProps {
+    companyCreditorId?: string;
     items: InvoiceEditableItem[];
     onChange: (items: InvoiceEditableItem[]) => void;
 }
 
-const InvoiceItemsEditor = ({ items, onChange }: InvoiceItemsEditorProps) => {
+const InvoiceItemsEditor = ({ companyCreditorId, items, onChange }: InvoiceItemsEditorProps) => {
     const isOnline = useNetworkStore((state) => state?.online);
     const [isItemDialogOpen, setIsItemDialogOpen] = useState(false);
+
+    // 398: apply the supplier's goods (quantity) discount before the invoice is posted. It is
+    // re-checked only when the supplier, a product, its quantity or its price changes, so a
+    // discount typed by hand is not overwritten until one of those inputs changes again.
+    const itemsRef = useRef(items);
+    itemsRef.current = items;
+    const onChangeRef = useRef(onChange);
+    onChangeRef.current = onChange;
+    const autoDiscountRef = useRef<Map<string, number>>(new Map());
+    const discountInputsKey =
+        (companyCreditorId || '') +
+        '@' +
+        items.map((i) => `${i.companyStockDetailId}:${i.quantity}:${i.unitPrice}`).join('|');
+
+    useEffect(() => {
+        if (!companyCreditorId || itemsRef.current.length === 0) return;
+        let cancelled = false;
+        const timer = setTimeout(async () => {
+            const snapshot = itemsRef.current;
+            const results = await Promise.all(
+                snapshot.map((item) =>
+                    Number(item.quantity) > 0
+                        ? getApplicableDiscount({
+                              companyCreditorId,
+                              companyStockDetailId: item.companyStockDetailId,
+                              quantity: Number(item.quantity),
+                              unitPrice: Number(item.unitPrice) || 0,
+                          })
+                              .then((res) => Number(res?.data?.discountPercent ?? 0))
+                              .catch(() => undefined)
+                        : Promise.resolve(undefined),
+                ),
+            );
+            if (cancelled) return;
+            const latest = itemsRef.current;
+            let changed = false;
+            const next = latest.map((item, index) => {
+                const before = snapshot[index];
+                const pct = results[index];
+                // Ignore a result for a line that changed while the request was in flight.
+                if (
+                    pct == null ||
+                    !before ||
+                    before.companyStockDetailId !== item.companyStockDetailId ||
+                    before.quantity !== item.quantity ||
+                    before.unitPrice !== item.unitPrice
+                ) {
+                    return item;
+                }
+                const lastAuto = autoDiscountRef.current.get(item.companyStockDetailId);
+                // A returned 0% only clears a discount this effect applied earlier, so a
+                // Purchase Order discount is not wiped out.
+                const target = pct > 0 ? pct : lastAuto != null ? 0 : undefined;
+                if (target == null) return item;
+                autoDiscountRef.current.set(item.companyStockDetailId, pct);
+                if (Number(item.discountPct) === target) return item;
+                changed = true;
+                return { ...item, discountPct: target };
+            });
+            if (changed) onChangeRef.current(next);
+        }, 300);
+        return () => {
+            cancelled = true;
+            clearTimeout(timer);
+        };
+    }, [discountInputsKey, companyCreditorId]);
 
     const updateItem = (index: number, updates: Partial<InvoiceEditableItem>) => {
         onChange(items.map((item, i) => (i === index ? { ...item, ...updates } : item)));

@@ -1,3 +1,5 @@
+import { useQuery } from '@tanstack/react-query';
+import { isPackSellingUnit, unitsPerSellingUnit } from '@/utils/selling-unit';
 import { StockDetails, companyStockDetailById, useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
 import {
     type PackageScan,
@@ -907,6 +909,10 @@ function GRVDetailsForm() {
         }
 
         form.setValue('supplierInvoiceNumber', details.invoiceNumber || '', { shouldValidate: true });
+        // 405: the GRV must use the linked invoice's tax basis (the backend rejects a conflict).
+        if (typeof details.taxInclusive === 'boolean') {
+            form.setValue('invoiceInclusive', details.taxInclusive, { shouldValidate: true });
+        }
         mappedInvoiceRef.current = selectedInvoiceId;
         form.setValue('items', mappedItems, { shouldValidate: true });
     }, [selectedInvoiceId, invoiceByIdQuery?.data?.data, form]);
@@ -1172,6 +1178,8 @@ function GRVDetailsForm() {
 
 function TotalsForm() {
     const form = useFormContext<GoodsReceivingSchema>();
+    // A linked supplier invoice fixes the tax basis, so it cannot be changed on the GRV.
+    const basisLocked = !!form.watch('supplierInvoiceId');
     return (
         <div className="space-y-1">
             <h3 className="text-sm font-semibold text-gray-700">Totals</h3>
@@ -1186,6 +1194,7 @@ function TotalsForm() {
                                 <RadioGroup
                                     onValueChange={(val) => field.onChange(val === 'yes')}
                                     value={field.value ? 'yes' : 'no'}
+                                    disabled={basisLocked}
                                     className="flex space-x-4"
                                 >
                                     <FormItem className="flex items-center gap-3">
@@ -1903,6 +1912,9 @@ function ItemsTable({
             void refreshRebatePreview(committed.companyStockDetailId, committed.unitPrice, committed.quantity);
 
             if (!companyCreditorId) return;
+            // 398: a line from a supplier invoice already carries that invoice's price and
+            // discount; applying the quantity discount again would discount it twice.
+            if (committed.sourceSupplierInvoiceId || committed.supplierInvoiceItemId) return;
 
             getApplicableDiscount({
                 companyCreditorId,
@@ -2018,6 +2030,8 @@ function ItemsTable({
                                         sellingPriceLocked={isEditMode}
                                         rebatePreview={rebatePreviews[item.companyStockDetailId]}
                                         currencySymbol={currencySymbol}
+                                        // The server returns inclusive line totals for a saved GRV.
+                                        lineTotalInclusive={isEditMode || form.watch('invoiceInclusive') !== false}
                                     />
 
                                     <FormField
@@ -2370,6 +2384,7 @@ function ProductList({
     sellingPriceLocked = locked,
     rebatePreview,
     currencySymbol = '',
+    lineTotalInclusive = true,
 }: {
     item: GoodsReceivingCartItem;
     index: number;
@@ -2380,11 +2395,24 @@ function ProductList({
     sellingPriceLocked?: boolean;
     rebatePreview?: RebateCalculationResponse['data'];
     currencySymbol?: string;
+    /** True when the line total already contains VAT (inclusive GRV, or a total returned by the server). */
+    lineTotalInclusive?: boolean;
 }) {
     const [showSellingPrice, setShowSellingPrice] = useState(!!item.companyStockPricingTypeId);
     const companyStockPricingTypes = useCompanyStockPricingTypeList({})?.data?.data?.rows;
     const isInvoiceProduct = item.invoicedQuantity != null || !!item.sourceSupplierInvoiceId || locked;
     const maxQuantity = isInvoiceProduct && item.invoicedQuantity != null ? item.invoicedQuantity : undefined;
+
+    // 394: the GRV quantity is in packs while stock is posted in base units. Show the
+    // conversion (e.g. 500 packs × 20 = 10,000 pieces). Display only; never sent to the API.
+    const stockDetailQuery = useQuery({
+        queryKey: ['grv-pack-size', item.companyStockDetailId],
+        queryFn: () => companyStockDetailById(item.companyStockDetailId),
+        enabled: !!item.companyStockDetailId,
+        staleTime: 5 * 60 * 1000,
+    });
+    const packUnits = unitsPerSellingUnit(stockDetailQuery.data?.data);
+    const isPack = isPackSellingUnit(stockDetailQuery.data?.data) && packUnits > 1;
 
     // 3044/3047: prefer the value returned by the server (on an existing GRV) and fall
     // back to the live calculate preview for a line being built.
@@ -2485,6 +2513,11 @@ function ProductList({
                         title={isInvoiceProduct ? 'Quantity cannot exceed the invoiced quantity' : undefined}
                         className="h-6 w-16 p-1 text-right text-xs"
                     />
+                    {isPack && (
+                        <div className="text-muted-foreground mt-0.5 text-[10px] whitespace-nowrap">
+                            {item.quantity} packs × {packUnits} = {(item.quantity * packUnits).toLocaleString()} pcs
+                        </div>
+                    )}
                 </TableCell>
                 <TableCell>
                     {item.invoicedQuantity != null && (
@@ -2540,7 +2573,12 @@ function ProductList({
                     </div>
                 </TableCell>
                 <TableCell>{item.lineTotal.toFixed(2)}</TableCell>
-                <TableCell>{((item.lineTotal || 0) * ((item.taxPercent || 0) / 100)).toFixed(2)}</TableCell>
+                <TableCell>
+                    {(lineTotalInclusive
+                        ? ((item.lineTotal || 0) * (item.taxPercent || 0)) / (100 + (item.taxPercent || 0))
+                        : (item.lineTotal || 0) * ((item.taxPercent || 0) / 100)
+                    ).toFixed(2)}
+                </TableCell>
                 <TableCell>
                     <div className="flex items-center justify-center">
                         <Checkbox

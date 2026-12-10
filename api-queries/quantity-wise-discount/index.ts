@@ -283,6 +283,7 @@ export type ApplicableDiscountFilterProps = {
     companyWarehouseId?: string | null;
     isApplicableForCashSale?: boolean;
     quantity: number;
+    unitPrice?: number;
 };
 
 export async function getApplicableDiscount(props: ApplicableDiscountFilterProps): Promise<GetPromotionResponse> {

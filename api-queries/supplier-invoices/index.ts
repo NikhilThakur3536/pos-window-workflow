@@ -129,6 +129,8 @@ export interface SupplierInvoiceDetails {
     dueDate?: string;
     notes?: string;
     attachmentUrl?: string | null;
+    // Tax basis of the invoice; the GRV inherits it as invoiceInclusive.
+    taxInclusive?: boolean;
     goodsTotal?: string | number;
     discountAmount?: string | number;
     taxAmount?: string | number;

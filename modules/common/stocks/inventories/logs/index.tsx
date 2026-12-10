@@ -185,7 +185,8 @@ const StockInventoryLogs = ({ stockId, inventoryId, backHref }: StockInventories
                     <div>
                         <div>
                             <span className="font-semibold">Quantity : </span>
-                            {quantity || 0}
+                            {quantity || 0}{' '}
+                            <span className="text-muted-foreground text-[10px]">(base units)</span>
                         </div>
 
                         <div>
