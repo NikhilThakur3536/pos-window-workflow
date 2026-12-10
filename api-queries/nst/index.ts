@@ -531,12 +531,15 @@ export interface GetStockDispositionListResponse {
 }
 
 export interface GetStockDispositionProps {
-    inventoryScope?: 'COMPANY' | 'STORE';
+    // WAREHOUSE lists the allocations held in `warehouseId`. COMPANY must never be sent
+    // together with a warehouse id (see getStockDispositions).
+    inventoryScope?: 'COMPANY' | 'STORE' | 'WAREHOUSE';
     // COMPANY uses null; STORE is pinned to the authorized selling store.
     companyDebtorId?: string | null;
     companyStockDetailId?: string;
     companyStockInventoryId?: string;
-    warehouseId?: string;
+    // null = Company/DC (no warehouse).
+    warehouseId?: string | null;
     dispositionType?: NSTDispositionType;
     status?: string;
     approvalStatus?: string;
@@ -571,11 +574,14 @@ export interface NSTListFilters {
 }
 
 export async function getStockDispositions(props: GetStockDispositionProps): Promise<GetStockDispositionListResponse> {
+    // A warehouse id always means the WAREHOUSE scope; COMPANY + a warehouse UUID is invalid.
+    const data: GetStockDispositionProps =
+        props.inventoryScope === 'COMPANY' && props.warehouseId ? { ...props, inventoryScope: 'WAREHOUSE' } : props;
     return (
         await axiosInstance({
             url: apiUrls.stockDisposition.list.url,
             method: apiUrls.stockDisposition.list.method,
-            data: props,
+            data,
         })
     ).data;
 }
@@ -1174,7 +1180,12 @@ export async function getNSTOptionsForProduct(props: NSTProductLookupProps): Pro
         companyStockDetailId: props.companyStockDetailId,
         inventoryScope: props.inventoryScope,
         companyDebtorId: props.companyDebtorId,
-        ...(props.warehouseId ? { warehouseId: props.warehouseId } : {}),
+        // Company/DC sends an explicit null warehouse; a warehouse sale sends its id.
+        ...(props.warehouseId
+            ? { warehouseId: props.warehouseId }
+            : props.inventoryScope === 'COMPANY'
+              ? { warehouseId: null }
+              : {}),
         status: NST_SELLABLE_STATUS,
         approvalStatus: NST_SELLABLE_APPROVAL_STATUS,
         limit: 50,

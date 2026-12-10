@@ -917,7 +917,8 @@ export default function POSScreen() {
                 {
                     transactionType: 'POS',
                     ...(selectedDebtor?.id ? { companyDebtorId: selectedDebtor.id } : {}),
-                    ...(sellingWarehouseId ? { companyWarehouseId: sellingWarehouseId } : {}),
+                    // Company/DC is an explicit null so evaluate and sale agree on the location.
+                    companyWarehouseId: sellingWarehouseId ?? null,
                     ...(evaluateCustomerId ? { customerId: evaluateCustomerId } : {}),
                     ...(redeemPoints > 0 ? { redeemPoints } : {}),
                     ...(paymentDocumentDiscount > 0 ? { documentDiscountAmount: paymentDocumentDiscount } : {}),
@@ -2589,7 +2590,8 @@ export default function POSScreen() {
             const livePayload: CashSaleCreateSchema = {
                 ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
                 // Same selling location as /promotions/evaluate (NST allocations are bound to it).
-                ...(sellingWarehouseId ? { companyWarehouseId: sellingWarehouseId } : {}),
+                companyWarehouseId: sellingWarehouseId ?? null,
+                warehouseId: sellingWarehouseId ?? null,
                 // Loyalty earning is automatic from the selected holder. Send only the
                 // customer id; the backend finds that holder's one active card and
                 // membership and posts the earned points. A sale that used the Loyalty

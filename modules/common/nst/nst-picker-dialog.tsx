@@ -87,21 +87,37 @@ const NSTPickerDialog = ({
             return;
         }
 
-        const isInRequestedScope = (disposition: StockDisposition) =>
-            (inventoryScope === 'COMPANY'
+        const isInOwnerScope = (disposition: StockDisposition) =>
+            inventoryScope === 'COMPANY'
                 ? disposition.companyDebtorId == null
-                : disposition.companyDebtorId === companyDebtorId) && nstMatchesWarehouse(disposition, warehouseId);
+                : disposition.companyDebtorId === companyDebtorId;
+        const isInRequestedScope = (disposition: StockDisposition) =>
+            isInOwnerScope(disposition) && nstMatchesWarehouse(disposition, warehouseId);
+        // Sellable stock that exists but is held in a different warehouse than the selling
+        // location. Only used to explain an empty list; it is never offered for sale.
+        let otherWarehouseNames: string[] = [];
         const load = all
             ? getStockDispositions({
                   limit: 50,
                   offset: 0,
                   inventoryScope,
                   companyDebtorId,
-                  ...(warehouseId ? { warehouseId } : {}),
+                  // Company/DC sends an explicit null warehouse; a warehouse sale sends its id.
+                  ...(warehouseId ? { warehouseId } : inventoryScope === 'COMPANY' ? { warehouseId: null } : {}),
                   status: 'ACTIVE',
                   approvalStatus: 'APPROVED',
                   ...(debouncedSearch ? { search: debouncedSearch } : {}),
-              }).then((res) => (res?.data?.rows || []).filter((d) => isSellableNST(d) && isInRequestedScope(d)))
+              }).then((res) => {
+                  const sellable = (res?.data?.rows || []).filter((d) => isSellableNST(d) && isInOwnerScope(d));
+                  otherWarehouseNames = Array.from(
+                      new Set(
+                          sellable
+                              .filter((d) => !nstMatchesWarehouse(d, warehouseId))
+                              .map((d) => d.warehouse?.warehouse || d.warehouse?.description || 'another warehouse'),
+                      ),
+                  );
+                  return sellable.filter(isInRequestedScope);
+              })
             : getNSTOptionsForProduct({
                   companyStockDetailId: productId || '',
                   inventoryScope,
@@ -117,7 +133,11 @@ const NSTPickerDialog = ({
                     all
                         ? debouncedSearch
                             ? 'No approved discounted stock matches your search.'
-                            : 'No approved discounted stock is available to add right now.'
+                            : otherWarehouseNames.length
+                              ? `Approved discounted stock exists in ${otherWarehouseNames.join(', ')}, but ${
+                                    warehouseId ? 'the selling warehouse is different' : 'the selling location is Company / DC'
+                                }. Choose that warehouse as the selling warehouse to add it.`
+                              : 'No approved discounted stock is available to add right now.'
                         : 'No near-expiry allocation is available for this product.',
                 );
             }

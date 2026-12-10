@@ -1797,7 +1797,7 @@ export default function PaymentScreen({
                 transactionType: 'POS',
                 ...(companyDebtorId ? { companyDebtorId } : {}),
                 // Selling location: the same companyWarehouseId the cart evaluate and sale send.
-                ...(sellingWarehouseId ? { companyWarehouseId: sellingWarehouseId } : {}),
+                companyWarehouseId: sellingWarehouseId ?? null,
                 ...(customerId || loyaltyPointRes?.customerId
                     ? { customerId: customerId || loyaltyPointRes?.customerId }
                     : {}),

@@ -362,7 +362,9 @@ export const cashSalesBaseSchema = z.object({
     promotionSelection: promotionSelectionSchema.optional(),
 
     // Selling location. Must be the same companyWarehouseId sent to /promotions/evaluate.
-    companyWarehouseId: z.string().optional(),
+    companyWarehouseId: z.string().optional().nullable(),
+    // Same location again for the sale document (null = Company/DC).
+    warehouseId: z.string().optional().nullable(),
 
     // Cart Items
     items: z.array(cartItemSchema),

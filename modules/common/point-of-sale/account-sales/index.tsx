@@ -2087,7 +2087,8 @@ const AccountSales = () => {
                 {
                     transactionType: 'ACCOUNT_SALE',
                     companyDebtorId,
-                    ...(sellingWarehouseId ? { companyWarehouseId: sellingWarehouseId } : {}),
+                    // Company/DC is an explicit null; the buyer stays companyDebtorId.
+                    companyWarehouseId: sellingWarehouseId ?? null,
                     ...(redeemPoints > 0 ? { redeemPoints } : {}),
                     ...(invoiceDiscountPercentage > 0 ? { invoiceDiscountPercentage } : {}),
                     items: evaluateItems,
@@ -4038,7 +4039,9 @@ const AccountSales = () => {
                 ...asValues,
                 // Seller's location, the same one sent to /promotions/evaluate. A document
                 // warehouseId, when picked, is this same location; companyDebtorId stays the buyer.
-                ...(sellingWarehouseId ? { companyWarehouseId: sellingWarehouseId } : {}),
+                companyWarehouseId: sellingWarehouseId ?? null,
+                // null = Company/DC. The form field is typed string, the API accepts null.
+                warehouseId: (sellingWarehouseId ?? null) as unknown as string | undefined,
                 goodsTotal: grossGoodsTotal,
                 // Header discountAmount is an additional invoice/document discount only.
                 // Item manual discounts travel on line items and must not be copied here.
