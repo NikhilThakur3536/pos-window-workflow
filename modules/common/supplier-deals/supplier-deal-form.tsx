@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useState } from 'react';
 import moment from 'moment-timezone';
 import { useForm } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
@@ -22,7 +23,7 @@ import { toast } from 'sonner';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 import { Separator } from '@/components/ui/separator';
 import { cleanDataPayload } from '@/utils/helpers';
-import { useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
+import { useCompanyStockDetailsList, type StockDetails } from '@/api-queries/company/stock-details';
 import { useCreditorList } from '@/api-queries/creditor';
 import SelectPopover from '@/components/select-popover';
 import { useAuthUser } from '@/stores/auth-user.store';
@@ -36,7 +37,44 @@ interface SupplierDealFormProps {
 }
 
 const SupplierDealForm = ({ open, editData, onClose }: SupplierDealFormProps) => {
-    const stockDetails = useCompanyStockDetailsList({})?.data?.data?.rows;
+    // Stock picker: 10 per page, server-side search and scroll pagination. Loaded pages are
+    // accumulated in state so the dropdown stays mounted (and open) while a query is in flight.
+    const STOCK_PAGE_SIZE = 10;
+    const [stockSearch, setStockSearch] = useState('');
+    const [stockOffset, setStockOffset] = useState(0);
+    const [stockOptionsData, setStockOptionsData] = useState<StockDetails[]>([]);
+    const stockQuery = useCompanyStockDetailsList({
+        limit: STOCK_PAGE_SIZE,
+        offset: stockOffset,
+        ...(stockSearch ? { search: stockSearch } : {}),
+    });
+    const stockResponse = stockQuery.data?.data;
+
+    useEffect(() => {
+        if (!stockResponse) return;
+        setStockOptionsData((prev) => {
+            if (stockOffset === 0) return stockResponse.rows;
+            const seen = new Set(prev.map((row) => row.id));
+            return [...prev, ...stockResponse.rows.filter((row) => !seen.has(row.id))];
+        });
+    }, [stockResponse, stockOffset]);
+
+    const stockHasMore = !!stockResponse && stockResponse.rows.length >= STOCK_PAGE_SIZE &&
+        stockOptionsData.length < (stockResponse.count ?? 0);
+
+    const handleStockSearch = useCallback((value: string) => {
+        setStockOffset(0);
+        setStockSearch(value);
+    }, []);
+    const handleStockLoadMore = useCallback(() => setStockOffset((offset) => offset + STOCK_PAGE_SIZE), []);
+
+    // Keep the saved item selectable while the search results change.
+    const stockDetails = [
+        ...stockOptionsData,
+        ...(editData?.CompanyStockDetail && !stockOptionsData.some((r) => r.id === editData.CompanyStockDetail.id)
+            ? [editData.CompanyStockDetail]
+            : []),
+    ];
     const suppliers = useCreditorList({})?.data?.data?.rows;
     // Optional deal scope: a deal may target one store and/or one warehouse.
     const debtors = useDebtorList({ limit: 100, offset: 0 })?.data?.data?.rows || [];
@@ -175,17 +213,19 @@ const SupplierDealForm = ({ open, editData, onClose }: SupplierDealFormProps) =>
                                             </Label>
 
                                             <FormControl>
-                                                {stockDetails && (
-                                                    <SelectPopover
-                                                        options={stockDetails.map((data) => ({
-                                                            label: `${data.description} (${data?.itemCode})`,
-                                                            value: data.id,
-                                                        }))}
-                                                        title="stock"
-                                                        selectedValue={field.value}
-                                                        onSelect={field.onChange}
-                                                    />
-                                                )}
+                                                <SelectPopover
+                                                    options={stockDetails.map((data) => ({
+                                                        label: `${data.description} (${data?.itemCode})`,
+                                                        value: data.id,
+                                                    }))}
+                                                    title="stock"
+                                                    onSearch={handleStockSearch}
+                                                    isSearching={stockQuery.isFetching}
+                                                    hasMore={stockHasMore}
+                                                    onLoadMore={handleStockLoadMore}
+                                                    selectedValue={field.value}
+                                                    onSelect={field.onChange}
+                                                />
                                             </FormControl>
                                             <FormMessage className="text-[10px]" />
                                         </FormItem>
@@ -234,7 +274,7 @@ const SupplierDealForm = ({ open, editData, onClose }: SupplierDealFormProps) =>
                                                         options={[
                                                             { label: 'Company-wide', value: '' },
                                                             ...warehouses.map((data) => ({
-                                                                label: data.name,
+                                                                label: data.warehouse || data.name || data.description,
                                                                 value: data.id,
                                                             })),
                                                         ]}

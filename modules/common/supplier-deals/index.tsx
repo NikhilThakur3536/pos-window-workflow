@@ -94,7 +94,10 @@ const SupplierDeals = () => {
         ? rawWarehouses
         : (rawWarehouses as { rows?: WarehouseDetails[] } | undefined)?.rows || [];
     const debtorOptions = debtors.map((data) => ({ label: data.name, value: data.id }));
-    const warehouseOptions = warehouseList.map((data) => ({ label: data.name, value: data.id }));
+    const warehouseOptions = warehouseList.map((data) => ({
+        label: data.warehouse || data.name || data.description,
+        value: data.id,
+    }));
 
     // Dashboard summary: total / active / expired plus the 30, 14, 7 and 1 day
     // expiry windows, scoped to the active debtor / warehouse like the list.
@@ -124,7 +127,10 @@ const SupplierDeals = () => {
                     deal?.warehouseName ||
                     warehouse?.name ||
                     warehouse?.warehouse ||
-                    warehouseList.find((w) => w.id === deal?.companyWarehouseId)?.name;
+                    (() => {
+                        const w = warehouseList.find((w) => w.id === deal?.companyWarehouseId);
+                        return w?.warehouse || w?.name;
+                    })();
                 return (
                     <div>
                         <div>
