@@ -68,12 +68,11 @@ const SupplierDealForm = ({ open, editData, onClose }: SupplierDealFormProps) =>
     }, []);
     const handleStockLoadMore = useCallback(() => setStockOffset((offset) => offset + STOCK_PAGE_SIZE), []);
 
-    // Keep the saved item selectable while the search results change.
+    // Remember the picked item so it stays shown after the search/page results change.
+    const [pickedStock, setPickedStock] = useState<StockDetails | null>(editData?.CompanyStockDetail ?? null);
     const stockDetails = [
         ...stockOptionsData,
-        ...(editData?.CompanyStockDetail && !stockOptionsData.some((r) => r.id === editData.CompanyStockDetail.id)
-            ? [editData.CompanyStockDetail]
-            : []),
+        ...(pickedStock && !stockOptionsData.some((r) => r.id === pickedStock.id) ? [pickedStock] : []),
     ];
     const suppliers = useCreditorList({})?.data?.data?.rows;
     // Optional deal scope: a deal may target one store and/or one warehouse.
@@ -224,7 +223,17 @@ const SupplierDealForm = ({ open, editData, onClose }: SupplierDealFormProps) =>
                                                     hasMore={stockHasMore}
                                                     onLoadMore={handleStockLoadMore}
                                                     selectedValue={field.value}
-                                                    onSelect={field.onChange}
+                                                    selectedLabel={
+                                                        pickedStock && pickedStock.id === field.value
+                                                            ? `${pickedStock.description} (${pickedStock.itemCode})`
+                                                            : undefined
+                                                    }
+                                                    onSelect={(value) => {
+                                                        setPickedStock(
+                                                            stockDetails.find((row) => row.id === value) ?? null,
+                                                        );
+                                                        field.onChange(value);
+                                                    }}
                                                 />
                                             </FormControl>
                                             <FormMessage className="text-[10px]" />
