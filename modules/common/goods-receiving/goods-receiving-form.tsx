@@ -2515,7 +2515,14 @@ function ProductList({
                     />
                     {isPack && (
                         <div className="text-muted-foreground mt-0.5 text-[10px] whitespace-nowrap">
-                            {item.quantity} packs × {packUnits} = {(item.quantity * packUnits).toLocaleString()} pcs
+                            {item.quantity} packs × {packUnits} = {(item.quantity * packUnits).toLocaleString()} pieces
+                            {item.unitPrice > 0 && (
+                                <div>
+                                    {currencySymbol}
+                                    {Number(item.unitPrice).toFixed(2)} per pack = {currencySymbol}
+                                    {(Number(item.unitPrice) / packUnits).toFixed(2)} per piece
+                                </div>
+                            )}
                         </div>
                     )}
                 </TableCell>
