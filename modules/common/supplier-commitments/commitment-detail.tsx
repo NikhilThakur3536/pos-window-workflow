@@ -28,6 +28,21 @@ import {
     type SupplierCommitmentMovementType,
 } from '@/api-queries/goods-receiving/supplier-commitments';
 import { useApprovalAction } from '@/hooks/use-approval-action';
+import { useGetPurchaseOrderList } from '@/api-queries/purchase-orders';
+import { useGetGoodsReceivingList } from '@/api-queries/goods-receiving';
+import { useGetSupplierInvoiceList } from '@/api-queries/supplier-invoices';
+
+// 410: the source document is chosen from the supplier's documents and decides sourceType.
+const SOURCE_BY_MOVEMENT: Record<SupplierCommitmentMovementType, { sourceType: string; label: string }> = {
+    ORDERED: { sourceType: 'PURCHASE_ORDER', label: 'Purchase Order' },
+    RECEIVED: { sourceType: 'GRV', label: 'GRV' },
+    INVOICED: { sourceType: 'SUPPLIER_INVOICE', label: 'Supplier Invoice' },
+};
+
+interface SourceDocumentOption {
+    id: string;
+    number: string;
+}
 
 interface CommitmentDetailProps {
     commitmentId: string | null;
@@ -46,9 +61,8 @@ const CommitmentDetail = ({ commitmentId, onClose, onChanged }: CommitmentDetail
     const [movementType, setMovementType] = useState<SupplierCommitmentMovementType>('ORDERED');
     const [quantity, setQuantity] = useState('');
     const [value, setValue] = useState('');
-    const [sourceType, setSourceType] = useState('');
-    const [sourceDocumentId, setSourceDocumentId] = useState('');
-    const [sourceDocumentNumber, setSourceDocumentNumber] = useState('');
+    const [sourceDocument, setSourceDocument] = useState<SourceDocumentOption | null>(null);
+    const [documentSearch, setDocumentSearch] = useState('');
     const [clientDocumentId, setClientDocumentId] = useState('');
 
     const [reverseMovement, setReverseMovement] = useState<SupplierCommitmentMovement | null>(null);
@@ -59,14 +73,62 @@ const CommitmentDetail = ({ commitmentId, onClose, onChanged }: CommitmentDetail
         setMovementType('ORDERED');
         setQuantity('');
         setValue('');
-        setSourceType('');
-        setSourceDocumentId('');
-        setSourceDocumentNumber('');
+        setSourceDocument(null);
+        setDocumentSearch('');
         setClientDocumentId(generateUUIDForData());
     }, [consumeOpen]);
 
     const details = query.data?.data;
     const movements = details?.movements || [];
+
+    // The supplier's documents for the chosen movement type. Only the list that matches the
+    // movement is requested.
+    const supplierId = details?.companyCreditorId || '';
+    const listParams = {
+        limit: 20,
+        offset: 0,
+        companyCreditorId: supplierId || undefined,
+        ...(documentSearch ? { search: documentSearch } : {}),
+    };
+    const listEnabled = consumeOpen && !!supplierId;
+    const poQuery = useGetPurchaseOrderList(listParams, { enabled: listEnabled && movementType === 'ORDERED' });
+    const grvQuery = useGetGoodsReceivingList(listParams, { enabled: listEnabled && movementType === 'RECEIVED' });
+    const invoiceQuery = useGetSupplierInvoiceList(listParams, {
+        enabled: listEnabled && movementType === 'INVOICED',
+    });
+
+    // A GRV posts its RECEIVED movement automatically; never offer one that already has it.
+    const receivedGrvIds = new Set(
+        movements
+            .filter((m) => m.movementType === 'RECEIVED' && m.status !== 'REVERSED' && !m.reversalOfId)
+            .map((m) => m.sourceDocumentId || (m as { goodsReceivingOrderId?: string }).goodsReceivingOrderId)
+            .filter(Boolean) as string[],
+    );
+
+    const documentOptions: (SourceDocumentOption & { disabled?: boolean })[] =
+        movementType === 'ORDERED'
+            ? (poQuery.data?.data || []).map((d) => ({ id: d.id, number: d.poNumber || d.orderNumber || '—' }))
+            : movementType === 'RECEIVED'
+              ? (grvQuery.data?.data?.rows || []).map((d) => ({
+                    id: d.id,
+                    number: d.invoiceNumber || '—',
+                    disabled: receivedGrvIds.has(d.id),
+                }))
+              : (invoiceQuery.data?.data || []).map((d) => ({ id: d.id, number: d.invoiceNumber || '—' }));
+    const documentsLoading =
+        movementType === 'ORDERED'
+            ? poQuery.isFetching
+            : movementType === 'RECEIVED'
+              ? grvQuery.isFetching
+              : invoiceQuery.isFetching;
+
+    const changeMovementType = (next: SupplierCommitmentMovementType) => {
+        setMovementType(next);
+        setSourceDocument(null);
+        setDocumentSearch('');
+        // A different movement is a different request, so it gets its own idempotency key.
+        setClientDocumentId(generateUUIDForData());
+    };
     const fmt = (value?: number | string | null) => `${currencySymbol}${Number(value ?? 0).toFixed(2)}`;
 
     const refresh = () => {
@@ -90,9 +152,13 @@ const CommitmentDetail = ({ commitmentId, onClose, onChanged }: CommitmentDetail
                 movementType,
                 quantity: parsedQuantity,
                 value: parsedValue,
-                ...(sourceType.trim() ? { sourceType: sourceType.trim() } : {}),
-                ...(sourceDocumentId.trim() ? { sourceDocumentId: sourceDocumentId.trim() } : {}),
-                ...(sourceDocumentNumber.trim() ? { sourceDocumentNumber: sourceDocumentNumber.trim() } : {}),
+                ...(sourceDocument
+                    ? {
+                          sourceType: SOURCE_BY_MOVEMENT[movementType].sourceType,
+                          sourceDocumentId: sourceDocument.id,
+                          sourceDocumentNumber: sourceDocument.number,
+                      }
+                    : {}),
                 clientDocumentId,
                 ...(approvalToken ? { approvalToken } : {}),
             });
@@ -151,7 +217,7 @@ const CommitmentDetail = ({ commitmentId, onClose, onChanged }: CommitmentDetail
                                         </div>
                                         <p className="text-muted-foreground text-xs">
                                             {details.commitmentCode} ·{' '}
-                                            {details.CompanyCreditor?.name || details.companyCreditorId}
+                                            {details.supplierName || details.CompanyCreditor?.name || '—'}
                                         </p>
                                         <p className="text-muted-foreground text-xs">
                                             {details.periodStart
@@ -295,7 +361,7 @@ const CommitmentDetail = ({ commitmentId, onClose, onChanged }: CommitmentDetail
                                         value: type,
                                     }))}
                                     onSelect={(value) =>
-                                        setMovementType(
+                                        changeMovementType(
                                             String(value || 'ORDERED') as SupplierCommitmentMovementType,
                                         )
                                     }
@@ -325,33 +391,33 @@ const CommitmentDetail = ({ commitmentId, onClose, onChanged }: CommitmentDetail
                                 />
                             </div>
                         </div>
-                        <div className="grid grid-cols-2 gap-3">
-                            <div>
-                                <Label>Source Type</Label>
-                                <Input
-                                    className="mt-1"
-                                    value={sourceType}
-                                    onChange={(event) => setSourceType(event.target.value)}
-                                    placeholder="PURCHASE_ORDER"
-                                />
-                            </div>
-                            <div>
-                                <Label>Source Document Number</Label>
-                                <Input
-                                    className="mt-1"
-                                    value={sourceDocumentNumber}
-                                    onChange={(event) => setSourceDocumentNumber(event.target.value)}
-                                    placeholder="PO-1001"
-                                />
-                            </div>
-                        </div>
                         <div>
-                            <Label>Source Document ID</Label>
-                            <Input
-                                className="mt-1"
-                                value={sourceDocumentId}
-                                onChange={(event) => setSourceDocumentId(event.target.value)}
-                            />
+                            <Label>{SOURCE_BY_MOVEMENT[movementType].label}</Label>
+                            <div className="mt-1">
+                                <SelectPopover
+                                    title={SOURCE_BY_MOVEMENT[movementType].label}
+                                    onlyTitle={`Select ${SOURCE_BY_MOVEMENT[movementType].label}`}
+                                    options={documentOptions.map((doc) => ({
+                                        label: doc.disabled ? `${doc.number} (already received)` : doc.number,
+                                        value: doc.id,
+                                        disabled: doc.disabled,
+                                    }))}
+                                    selectedValue={sourceDocument?.id || ''}
+                                    selectedLabel={sourceDocument?.number}
+                                    onSearch={setDocumentSearch}
+                                    isSearching={documentsLoading}
+                                    onSelect={(value) => {
+                                        const picked = documentOptions.find((doc) => doc.id === value);
+                                        setSourceDocument(picked ? { id: picked.id, number: picked.number } : null);
+                                        setClientDocumentId(generateUUIDForData());
+                                    }}
+                                />
+                            </div>
+                            <p className="text-muted-foreground mt-1 text-[11px]">
+                                {movementType === 'RECEIVED'
+                                    ? 'A GRV posts its RECEIVED movement automatically, so GRVs already counted are not offered.'
+                                    : 'Optional. Source type and document number are filled in automatically.'}
+                            </p>
                         </div>
                     </div>
                     <DialogFooter>

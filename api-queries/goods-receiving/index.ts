@@ -234,6 +234,8 @@ export interface GoodsReceivingDetails {
     domainId: string;
     timezone: string;
     companyCreditorId: string;
+    // GRV document number (e.g. INV-09-12-2026).
+    invoiceNumber?: string;
     name: string;
     transactionType: string;
     address: string;

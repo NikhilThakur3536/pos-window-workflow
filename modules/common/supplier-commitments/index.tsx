@@ -111,7 +111,7 @@ const SupplierCommitments = () => {
         {
             id: 'supplier',
             header: 'Supplier',
-            cell: ({ row }) => row.original.CompanyCreditor?.name || row.original.companyCreditorId || '—',
+            cell: ({ row }) => row.original.supplierName || row.original.CompanyCreditor?.name || '—',
         },
         {
             id: 'scope',

@@ -57,6 +57,7 @@ export interface SupplierCommitmentDetails {
     commitmentCode: string;
     name: string;
     companyCreditorId: string;
+    supplierName?: string | null;
     companyStockDetailId?: string | null;
     categoryId?: string | null;
     companyDebtorId?: string | null;
