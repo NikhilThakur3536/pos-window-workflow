@@ -1687,7 +1687,8 @@ import {
     EvaluatePromotionRewardItem,
     useEvaluatePromotion,
     buildClientPromotion,
-    collectPromotionRewardItems,
+    rejectedRewardsFor,
+    type RejectedPromotionRewards,
     mergePromotionRewardItems,
     toEvaluateRewardItem,
     getEvaluatedFreeLineDetails,
@@ -2063,6 +2064,17 @@ const AccountSales = () => {
     );
     const evaluationRequestKeyRef = useRef(evaluationRequestKey);
     evaluationRequestKeyRef.current = evaluationRequestKey;
+    const rejectedRewardsRef = useRef<RejectedPromotionRewards>({ scope: '', keys: new Set() });
+    // Everything besides the reward lines that can change what the basket earns.
+    const rewardScopeRef = useRef('');
+    rewardScopeRef.current = JSON.stringify([
+        cartItems,
+        companyDebtorId,
+        sellingWarehouseId,
+        redeemPoints,
+        invoiceDiscountPercentage,
+        promotionRefreshToken,
+    ]);
     const isEvaluationPending =
         isOnline && !!companyDebtorId && evaluateItems.length > 0 && settledEvaluationKey !== evaluationRequestKey;
 
@@ -2107,10 +2119,10 @@ const AccountSales = () => {
                         // Append the offer's free lines to the next evaluate request so the
                         // engine prices them; keep them for this composition even when the
                         // next response no longer lists the offer.
-                        const derived = collectPromotionRewardItems(result?.freeItemOffers);
+                        const rejected = rejectedRewardsFor(rejectedRewardsRef, rewardScopeRef.current);
                         setRewardState((prev) => {
                             const previousLines = prev.compositionKey === compositionKey ? prev.lines : [];
-                            const merged = mergePromotionRewardItems(previousLines, derived);
+                            const merged = mergePromotionRewardItems(previousLines, result, rejected);
                             return merged === previousLines && prev.compositionKey === compositionKey
                                 ? prev
                                 : { compositionKey, lines: merged };
@@ -3931,16 +3943,12 @@ const AccountSales = () => {
             setSkippedLines(refreshed.skippedLines ?? []);
             // Fold any free lines the server names into the reward rows the create payload
             // will record, so the resubmission covers the same free lines the server priced.
-            const derived = collectPromotionRewardItems(refreshed.freeItemOffers);
-            if (derived.length) {
-                setRewardState((prev) => {
-                    const previousLines = prev.compositionKey === evaluateCompositionKey ? prev.lines : [];
-                    const merged = mergePromotionRewardItems(previousLines, derived);
-                    return merged === previousLines && prev.compositionKey === evaluateCompositionKey
-                        ? prev
-                        : { compositionKey: evaluateCompositionKey, lines: merged };
-                });
-            }
+            const rejected = rejectedRewardsFor(rejectedRewardsRef, rewardScopeRef.current);
+            setRewardState((prev) => {
+                const previousLines = prev.compositionKey === evaluateCompositionKey ? prev.lines : [];
+                const merged = mergePromotionRewardItems(previousLines, refreshed, rejected, { prune: false });
+                return merged === previousLines ? prev : { compositionKey: evaluateCompositionKey, lines: merged };
+            });
         }
         toast.info(
             'The promotion changed while you were confirming. The basket has been re-evaluated — please confirm the sale again.',

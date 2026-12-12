@@ -903,7 +903,8 @@ import {
     EvaluatePromotionData,
     EvaluatePromotionRewardItem,
     PromotionSelection,
-    collectPromotionRewardItems,
+    rejectedRewardsFor,
+    type RejectedPromotionRewards,
     mergePromotionRewardItems,
     toEvaluateRewardItem,
     getEvaluatedFreeLineDetails,
@@ -1454,6 +1455,9 @@ export default function PaymentScreen({
     // the basket changes (a 409 refresh must only be adopted once per server evaluation).
     const evaluateCompositionKeyRef = useRef(evaluateCompositionKey);
     evaluateCompositionKeyRef.current = evaluateCompositionKey;
+    const rejectedRewardsRef = useRef<RejectedPromotionRewards>({ scope: '', keys: new Set() });
+    // Everything besides the reward lines that can change what the basket earns.
+    const rewardScopeRef = useRef('');
 
     // Free reward lines the evaluation applied (isFree lines), with the reward product's own
     // code and description. Matched to the reward line it was sent from by lineKey, never by
@@ -1713,6 +1717,16 @@ export default function PaymentScreen({
             }),
         [evaluateItems, cartItems, customerId, loyaltyPointRes?.customerId, redeemPoints, documentDiscountAmount],
     );
+    rewardScopeRef.current = JSON.stringify([
+        cartItems,
+        companyDebtorId,
+        sellingWarehouseId,
+        customerId ?? loyaltyPointRes?.customerId,
+        redeemPoints,
+        documentDiscountAmount,
+        promotionSelection,
+        evaluationRefreshNonce,
+    ]);
     // True while the displayed evaluation does not match the live basket, i.e. a fresh request
     // is still in flight. With no payable lines there is nothing to confirm, so it is false.
     const isPromotionPricingPending = usesParentEvaluation
@@ -1756,17 +1770,13 @@ export default function PaymentScreen({
         const { evaluation } = promotionRefreshEvaluation;
         setEvaluateData(evaluation);
         setSkippedLines(evaluation.skippedLines ?? []);
-        const derived = collectPromotionRewardItems(evaluation.freeItemOffers);
-        if (derived.length) {
-            const compositionKey = evaluateCompositionKeyRef.current;
-            setRewardState((prev) => {
-                const previousLines = prev.compositionKey === compositionKey ? prev.lines : [];
-                const merged = mergePromotionRewardItems(previousLines, derived);
-                return merged === previousLines && prev.compositionKey === compositionKey
-                    ? prev
-                    : { compositionKey, lines: merged };
-            });
-        }
+        const compositionKey = evaluateCompositionKeyRef.current;
+        const rejected = rejectedRewardsFor(rejectedRewardsRef, rewardScopeRef.current);
+        setRewardState((prev) => {
+            const previousLines = prev.compositionKey === compositionKey ? prev.lines : [];
+            const merged = mergePromotionRewardItems(previousLines, evaluation, rejected, { prune: false });
+            return merged === previousLines ? prev : { compositionKey, lines: merged };
+        });
     }, [promotionRefreshEvaluation]);
 
     useEffect(() => {
@@ -1818,10 +1828,10 @@ export default function PaymentScreen({
                     // The offer's free lines are appended to the next evaluate request so the
                     // engine prices them; they are kept for this composition even when the
                     // next response no longer lists the offer.
-                    const derived = collectPromotionRewardItems(result?.freeItemOffers);
+                    const rejected = rejectedRewardsFor(rejectedRewardsRef, rewardScopeRef.current);
                     setRewardState((prev) => {
                         const previousLines = prev.compositionKey === compositionKey ? prev.lines : [];
-                        const merged = mergePromotionRewardItems(previousLines, derived);
+                        const merged = mergePromotionRewardItems(previousLines, result, rejected);
                         return merged === previousLines && prev.compositionKey === compositionKey
                             ? prev
                             : { compositionKey, lines: merged };

@@ -597,6 +597,8 @@ export type EvaluatePromotionAllocation = {
     promotionId?: string;
     promotionName?: string;
     promotionTypeCode?: string;
+    // Set when the allocation is a volume (quantity) discount, not a promotion.
+    quantityDiscountId?: string | null;
     rewardedQuantity?: number;
     qualifiedByLineKeys?: string[];
     thresholdQuantity?: number;
@@ -710,6 +712,14 @@ export type EvaluatePromotionCheckoutTotals = {
     [key: string]: unknown;
 };
 
+export type EvaluatePromotionWarning = {
+    code?: string;
+    message?: string;
+    lineKey?: string;
+    lineKeys?: string[];
+    unearnedFreeLineKeys?: string[];
+};
+
 export type EvaluatePromotionData = {
     lines: EvaluatePromotionLine[];
     applications?: EvaluatePromotionApplication[];
@@ -743,6 +753,9 @@ export type EvaluatePromotionData = {
     count?: number;
     rows?: PromotionDetails[];
     skippedLines?: { lineKey: string; reason: string; stockDispositionId?: string }[];
+    // Free lines sent by the client that the basket no longer earns.
+    warnings?: EvaluatePromotionWarning[];
+    unearnedFreeLineKeys?: string[];
     // Backend-authoritative VAT for the evaluated basket. Never calculated on the client.
     taxAmount?: number | string | null;
     vatAmount?: number | string | null;
@@ -1071,6 +1084,17 @@ export function collectPromotionRewardItems(
     );
 }
 
+// Request line keys of free lines the backend says the basket has not earned.
+export function getUnearnedFreeLineKeys(evaluation: EvaluatePromotionData | null | undefined): Set<string> {
+    const keys = [...(evaluation?.unearnedFreeLineKeys ?? [])];
+    for (const warning of evaluation?.warnings ?? []) {
+        if (warning?.code !== 'FREE_LINE_NOT_EARNED') continue;
+        keys.push(...(warning.unearnedFreeLineKeys ?? []), ...(warning.lineKeys ?? []));
+        if (warning.lineKey) keys.push(warning.lineKey);
+    }
+    return new Set(keys);
+}
+
 // Some evaluate responses describe free reward lines only in `lines` / `applications`
 // (via `isFree` or a rewarded allocation) and leave `freeItemOffers` empty. The cart,
 // payment screen and print payload all read offers, so rebuild them from the engine's
@@ -1088,17 +1112,23 @@ export function withDerivedFreeItemOffers(
     );
     const applications = evaluation.applications ?? [];
     const grouped = new Map<string, EvaluatePromotionFreeItemOffer>();
+    const unearned = getUnearnedFreeLineKeys(evaluation);
 
     for (const line of evaluation.lines ?? []) {
         const allocation =
             (line.allocations ?? []).find((candidate) => candidate.lineKey === line.lineKey) ?? line.allocations?.[0];
+        // A volume discount is a price reduction on the paid line, never a free reward.
+        if (allocation?.quantityDiscountId || (line.quantityDiscountId && !line.promotionId)) continue;
+        // Only a line the engine marked free under a promotion is a reward. A rewarded
+        // quantity on its own does not make one.
+        const promotionId = line.promotionId ?? allocation?.promotionId ?? '';
+        if (!line.isFree || !promotionId || unearned.has(line.lineKey)) continue;
         const rewardedQuantity = Number(allocation?.rewardedQuantity ?? 0);
-        const freeQuantity = Number(line.isFree ? line.quantity || rewardedQuantity : rewardedQuantity);
+        const freeQuantity = Number(line.quantity || rewardedQuantity);
         const stockDetailId = line.companyStockDetailId ?? allocation?.companyStockDetailId;
         if (!freeQuantity || !stockDetailId) continue;
         if (coveredRewards.has(`${stockDetailId}::${freeQuantity}`)) continue;
 
-        const promotionId = line.promotionId ?? allocation?.promotionId ?? '';
         const application =
             applications.find((item) =>
                 (!!item.promotionId && item.promotionId === promotionId) ||
@@ -1166,25 +1196,71 @@ function promotionRewardItemsFingerprint(items: EvaluatePromotionRewardItem[]): 
     );
 }
 
-// Grow-only merge of reward lines for one cart composition. A response that no longer
-// lists the offer (because the free line is already in the request) keeps the lines we
-// already sent, so the request never oscillates between "with free line" and "without".
+const rewardIdentity = (item: EvaluatePromotionRewardItem) =>
+    `${item.companyStockDetailId}::${item.companyStockPricingId ?? ''}`;
+
+// Rewards already refused for one cart state. They are not added again until the cart (or
+// another pricing input) changes, so add -> refused -> add can never loop.
+export type RejectedPromotionRewards = { scope: string; keys: Set<string> };
+
+export function rejectedRewardsFor(holder: { current: RejectedPromotionRewards }, scope: string): Set<string> {
+    if (holder.current.scope !== scope) holder.current = { scope, keys: new Set() };
+    return holder.current.keys;
+}
+
+// The reward lines to send next: only those the latest response confirms. `previous` must be
+// the list the request was built from, because its Nth entry was sent as `line-free-N`.
+// A line is confirmed when an offer still lists it, or the engine priced it as a free
+// promotion line (it may stop listing the offer once the free line is in the request).
+// `prune: false` is for a 409 body, whose line keys need not be the evaluate ones: it only
+// removes lines the backend explicitly reports as unearned.
 export function mergePromotionRewardItems(
     previous: EvaluatePromotionRewardItem[],
-    next: EvaluatePromotionRewardItem[],
+    evaluation: EvaluatePromotionData | null | undefined,
+    rejected: Set<string>,
+    { prune = true }: { prune?: boolean } = {},
 ): EvaluatePromotionRewardItem[] {
-    if (!next.length) return previous;
+    if (!evaluation) return previous;
 
-    const keyOf = (item: EvaluatePromotionRewardItem) =>
-        `${item.companyStockDetailId}::${item.companyStockPricingId ?? ''}`;
-    const merged = new Map(previous.map((item) => [keyOf(item), item]));
-    for (const item of next) {
+    const offered = collectPromotionRewardItems(evaluation.freeItemOffers);
+    const offeredKeys = new Set(offered.map(rewardIdentity));
+    const unearned = getUnearnedFreeLineKeys(evaluation);
+    const pricedFreeKeys = new Set(
+        (evaluation.lines ?? [])
+            .filter(
+                (line) =>
+                    line.isFree &&
+                    !!(
+                        line.promotionId ||
+                        line.allocations?.some((allocation) => allocation.promotionId) ||
+                        evaluation.applications?.some((application) =>
+                            application.allocations?.some((allocation) => allocation.lineKey === line.lineKey),
+                        )
+                    ),
+            )
+            .map((line) => line.lineKey),
+    );
+
+    const merged = new Map<string, EvaluatePromotionRewardItem>();
+    previous.forEach((item, index) => {
+        const key = rewardIdentity(item);
+        const lineKey = `line-free-${index + 1}`;
+        if (unearned.has(lineKey) || (prune && !offeredKeys.has(key) && !pricedFreeKeys.has(lineKey))) {
+            rejected.add(key);
+            return;
+        }
+        merged.set(key, item);
+    });
+
+    for (const item of offered) {
+        const key = rewardIdentity(item);
+        if (rejected.has(key)) continue;
         // A later response can omit the reward's identity fields (e.g. once the free line is
         // already in the basket). Keep what the offer gave us instead of losing the code,
         // description, pricing or tax of the configured reward product.
-        const prior = merged.get(keyOf(item));
+        const prior = merged.get(key);
         merged.set(
-            keyOf(item),
+            key,
             prior
                 ? {
                       ...item,
@@ -1200,6 +1276,7 @@ export function mergePromotionRewardItems(
     }
     const mergedList = Array.from(merged.values());
 
+    // Same content must keep the same array, or it would feed back into the evaluate key.
     return promotionRewardItemsFingerprint(mergedList) === promotionRewardItemsFingerprint(previous)
         ? previous
         : mergedList;
@@ -1337,7 +1414,15 @@ export async function evaluatePromotion(data: EvaluatePromotionInput): Promise<E
         })
     ).data;
     if (!result?.data) return result;
-    return { ...result, data: (withDerivedFreeItemOffers(result.data) ?? result.data) as EvaluatePromotionData };
+    // Accept the free-line warnings beside `data` as well as inside it.
+    const envelope = result as EvaluatePromotionResponse &
+        Pick<EvaluatePromotionData, 'warnings' | 'unearnedFreeLineKeys'>;
+    const evaluated: EvaluatePromotionData = {
+        ...result.data,
+        warnings: result.data.warnings ?? envelope.warnings,
+        unearnedFreeLineKeys: result.data.unearnedFreeLineKeys ?? envelope.unearnedFreeLineKeys,
+    };
+    return { ...result, data: (withDerivedFreeItemOffers(evaluated) ?? evaluated) as EvaluatePromotionData };
 }
 
 export const useEvaluatePromotion = () => {

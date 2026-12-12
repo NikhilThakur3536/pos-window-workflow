@@ -70,7 +70,8 @@ import {
     isPromotionMismatchError,
     getPromotionMismatchEvaluation,
     PromotionSelection,
-    collectPromotionRewardItems,
+    rejectedRewardsFor,
+    type RejectedPromotionRewards,
     mergePromotionRewardItems,
     toEvaluateRewardItem,
     getEvaluatedFreeLineDetails,
@@ -701,6 +702,7 @@ export default function POSScreen() {
     // Current key is kept in a ref so a response arriving during the next debounce window
     // cannot overwrite the display with numbers for a basket the cashier already changed.
     const cartEvaluateKeyRef = useRef<string>('');
+    const rejectedRewardsRef = useRef<RejectedPromotionRewards>({ scope: '', keys: new Set() });
     // AUTO lets the backend pick rules. Selecting/removing an offer switches to MANUAL and
     // sends the exact selected/excluded rule keys back on both evaluate and checkout.
     const [promotionSelection, setPromotionSelection] = useState<PromotionSelection>({
@@ -856,6 +858,7 @@ export default function POSScreen() {
                 unitPrices: cartItems?.map((item) => item.unitPrice) ?? [],
                 selection: promotionSelection,
                 companyDebtorId: selectedDebtor?.id,
+                companyWarehouseId: sellingWarehouseId ?? null,
                 customerId: evaluateCustomerId,
                 redeemPoints,
                 documentDiscountAmount: paymentDocumentDiscount,
@@ -865,6 +868,7 @@ export default function POSScreen() {
             cartItems,
             promotionSelection,
             selectedDebtor?.id,
+            sellingWarehouseId,
             evaluateCustomerId,
             redeemPoints,
             paymentDocumentDiscount,
@@ -936,11 +940,8 @@ export default function POSScreen() {
                         const result: EvaluatePromotionData | null = data?.data ?? null;
                         setCartEvaluation(result);
                         setSettledCartEvaluationKey(key);
-                        const derived = collectPromotionRewardItems(result?.freeItemOffers);
-                        setCartRewardLines((prev) => {
-                            const merged = mergePromotionRewardItems(prev, derived);
-                            return merged === prev ? prev : merged;
-                        });
+                        const rejected = rejectedRewardsFor(rejectedRewardsRef, cartPricingInputKey);
+                        setCartRewardLines((prev) => mergePromotionRewardItems(prev, result, rejected));
                     },
                     onError: () => {
                         // Do not mark the stale result as settled: checkout must stay blocked
