@@ -3151,8 +3151,6 @@ export default function POSScreen() {
     );
 
     // Cart Columns
-    const deviceType = process.env.NEXT_PUBLIC_APP_TYPE;
-
     const cartColumns = useMemo(() => {
         // NST columns only make sense once the basket actually carries a discounted-stock line.
         // A plain sale must not show them at all.
@@ -3841,13 +3839,13 @@ export default function POSScreen() {
                                     </SelectContent>
                                 </Select>
                             )}
-                            {deviceType === 'WAREHOUSE-USER' && (
-                                <DebtorSelection
-                                    selectedDebtor={selectedDebtor}
-                                    onSelectDebtor={setSelectedDebtor}
-                                    isOnline={isOnline}
-                                />
-                            )}
+                            {/* Debtor Customer (credit charge). Shown for every login; the Loyalty
+                                button in the cart header is the separate loyalty customer. */}
+                            <DebtorSelection
+                                selectedDebtor={selectedDebtor}
+                                onSelectDebtor={setSelectedDebtor}
+                                isOnline={isOnline}
+                            />
 
                             {selectedDebtor && (
                                 <CreditCharge

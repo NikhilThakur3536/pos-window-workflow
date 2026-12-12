@@ -40,7 +40,10 @@ const GroupActions = ({ initialGroupId }: GroupActionsProps) => {
     const { data: actionsTreeRes, isLoading: actionsLoading } = useGetSecurityActionsTree();
     const actionsTree = actionsTreeRes?.data || [];
 
-    const groupActionsQuery = useGetGroupActions(groupId || null, debouncedSearch);
+    // The search box filters the action tree on the client, so the group's permissions are
+    // fetched once per group. Sending the search to the API re-queried (and re-showed the
+    // full-page loader, unmounting the search box) after every pause in typing.
+    const groupActionsQuery = useGetGroupActions(groupId || null);
     const groupActions: GroupActionPermissionItem[] = groupActionsQuery?.data?.data || [];
 
     const updateMutation = useUpdateGroupActions();

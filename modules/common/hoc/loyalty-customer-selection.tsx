@@ -126,12 +126,12 @@ export default function LoyaltyCustomerSelection({ value, onChange, disabled }: 
                         <div className="font-medium">{selected.name}</div>
                         <div className="text-xs text-gray-500">{selected.phone}</div>
                     </div>
-                    <Badge className="bg-green-100 text-green-700">Customer</Badge>
+                    <Badge className="bg-green-100 text-green-700">Loyalty Customer</Badge>
                     <Button
                         variant="ghost"
                         size="icon"
                         className="h-6 w-6 text-red-500 hover:text-red-700"
-                        title="Clear customer"
+                        title="Clear loyalty customer"
                         onClick={handleClear}
                         disabled={disabled}
                     >
@@ -141,7 +141,7 @@ export default function LoyaltyCustomerSelection({ value, onChange, disabled }: 
             ) : (
                 <Button variant="outline" onClick={() => setOpen(true)} disabled={disabled} className="gap-2">
                     <Search className="h-4 w-4" />
-                    Select Customer
+                    Loyalty Customer
                 </Button>
             )}
 

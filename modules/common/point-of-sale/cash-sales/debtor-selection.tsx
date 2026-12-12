@@ -34,7 +34,7 @@ export function DebtorSelection({ selectedDebtor, onSelectDebtor, isOnline }: De
                 onClick={() => setIsDialogOpen(true)}
             >
                 <UserIcon className="h-6 w-6" />
-                Customer:
+                Debtor Customer:
             </Label>
 
             <div
@@ -55,7 +55,7 @@ export function DebtorSelection({ selectedDebtor, onSelectDebtor, isOnline }: De
                         onClick={handleRemoveDebtor}
                     >
                         <XIcon className="ml-2" />
-                        <span className="sr-only">Remove Customer</span>
+                        <span className="sr-only">Remove Debtor Customer</span>
                     </Button>
                 ) : (
                     <ChevronDownIcon className="ml-2 h-5 w-5 opacity-50" />
