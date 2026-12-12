@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Edit, Trash2, Plus, UserCog, Check, X, ShieldCheck } from 'lucide-react';
 import UserGroupForm from './user-group-form';
@@ -64,8 +64,25 @@ const UserGroups = () => {
         ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
     });
 
-    const { data: userGroups, isLoading } = query;
-    const totalRowCount = query?.data?.count || 0;
+    // Keep showing the last loaded page while a new search is fetching. Otherwise every search
+    // sets isLoading, the page loader replaces the whole screen and the search box is unmounted
+    // (losing focus) before the next character can be typed. The cache is per company.
+    const lastLoadedRef = useRef<{ companyId?: string | null; data: typeof query.data } | null>(null);
+    if (query.data) lastLoadedRef.current = { companyId, data: query.data };
+    const previousData = lastLoadedRef.current?.companyId === companyId ? lastLoadedRef.current?.data : undefined;
+    const userGroups = query.data ?? previousData;
+    const isLoading = query.isLoading && !previousData;
+    const totalRowCount = userGroups?.count || 0;
+
+    // Search as you type, debounced so a request is only sent once typing pauses. Enter and
+    // the Apply button still search immediately.
+    const filtersRef = useRef(filters);
+    filtersRef.current = filters;
+    useEffect(() => {
+        if ((filters.search || '') === (appliedFilters.search || '')) return;
+        const timer = setTimeout(() => handleFilters(filtersRef.current), 500);
+        return () => clearTimeout(timer);
+    }, [filters.search, appliedFilters.search, handleFilters]);
 
     const columns: ColumnDef<UserGroupDetails>[] = [
         {

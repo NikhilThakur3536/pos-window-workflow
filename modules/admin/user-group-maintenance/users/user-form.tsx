@@ -592,7 +592,8 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
                                                     <FormItem className="relative max-w-72">
                                                         <Select onValueChange={field.onChange} value={field.value}>
                                                             <FormControl>
-                                                                <SelectTrigger>
+                                                                {/* Right padding keeps the group name clear of the X and the chevron. */}
+                                                                <SelectTrigger className={field.value ? 'w-full pr-14' : 'w-full'}>
                                                                     <SelectValue placeholder="Select user group" />
                                                                 </SelectTrigger>
                                                             </FormControl>
@@ -612,7 +613,7 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
                                                                         e.stopPropagation();
                                                                         field.onChange('');
                                                                     }}
-                                                                    className="absolute top-1/2 right-5 z-10 -translate-y-1/2 cursor-pointer text-xs text-red-500"
+                                                                    className="absolute top-1/2 right-9 z-10 -translate-y-1/2 cursor-pointer text-xs text-red-500"
                                                                     size={16}
                                                                 />
                                                             )}
