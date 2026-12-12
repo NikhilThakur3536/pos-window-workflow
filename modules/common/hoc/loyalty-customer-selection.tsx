@@ -122,9 +122,9 @@ export default function LoyaltyCustomerSelection({ value, onChange, disabled }: 
         <div className="flex items-center gap-2">
             {selected ? (
                 <div className="flex items-center gap-2 rounded-md border bg-gray-50 px-2 py-1 text-sm">
-                    <div>
-                        <div className="font-medium">{selected.name}</div>
-                        <div className="text-xs text-gray-500">{selected.phone}</div>
+                    <div className="max-w-[140px] min-w-0 leading-tight" title={`${selected.name} ${selected.phone ?? ''}`}>
+                        <div className="truncate font-medium">{selected.name}</div>
+                        <div className="truncate text-xs font-normal text-gray-500">{selected.phone}</div>
                     </div>
                     <Badge className="bg-green-100 text-green-700">Loyalty Customer</Badge>
                     <Button

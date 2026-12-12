@@ -30,19 +30,22 @@ export function DebtorSelection({ selectedDebtor, onSelectDebtor, isOnline }: De
         <>
             <Label
                 htmlFor="customer-select"
-                className="cursor-pointer text-sm font-medium whitespace-nowrap"
+                className="shrink-0 cursor-pointer text-sm font-medium whitespace-nowrap"
                 onClick={() => setIsDialogOpen(true)}
             >
-                <UserIcon className="h-6 w-6" />
+                <UserIcon className="h-4 w-4" />
                 Debtor Customer:
             </Label>
 
             <div
                 id="customer-select"
-                className="border-input bg-background ring-offset-background placeholder:text-muted-foreground focus:ring-ring relative flex flex-1 cursor-pointer items-center justify-between rounded-md border px-3 py-2 text-sm focus:ring-2 focus:ring-offset-2 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                className="border-input bg-background ring-offset-background placeholder:text-muted-foreground focus:ring-ring relative flex h-9 min-w-0 flex-1 cursor-pointer items-center justify-between rounded-md border px-3 text-sm focus:ring-2 focus:ring-offset-2 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                 onClick={() => setIsDialogOpen(true)}
             >
-                <span className="flex-1 truncate">
+                <span
+                    className="min-w-0 flex-1 truncate"
+                    title={selectedDebtor ? `${selectedDebtor.accountNumber} ${selectedDebtor.name ?? ''}` : undefined}
+                >
                     {selectedDebtor
                         ? `${selectedDebtor.accountNumber} ${selectedDebtor.name ? ':' : ''} ${selectedDebtor.name}`
                         : 'None Selected'}

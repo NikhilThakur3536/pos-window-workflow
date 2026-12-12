@@ -1948,11 +1948,14 @@ const AccountSales = () => {
     // ----------------- Modals End -----------------
 
     const companyDebtorId = watch('companyDebtorId');
-    // Selling location: the warehouse picked on the document, else this login's warehouse.
+    // Selling location, same rules as Cash Sale: a warehouse login is fixed to its warehouse
+    // and a store login cannot choose one; otherwise the warehouse picked on the document,
+    // else Company/DC. A warehouse copied from a source order never overrides an assignment.
     // It is the seller's location only; companyDebtorId above stays the actual buyer.
     // NST allocations are limited to it and the same id goes to evaluate and the sale API.
     const formWarehouseId = watch('warehouseId' as any) as string | undefined;
-    const sellingWarehouseId = formWarehouseId || authUser?.warehouseId || null;
+    const sellingWarehouseId =
+        authUser?.warehouseId || (authUser?.userType === 'COMPANY-DEBTOR-USER' ? null : formWarehouseId || null);
 
     useEffect(() => {
         setIsDebtorSelected(!!companyDebtorId);
@@ -3960,6 +3963,11 @@ const AccountSales = () => {
         if (!selectedDebtor) return;
 
         const cleanedPayload: Partial<AnyAccountSale> = cleanDataPayload(values);
+        // The locked field does not write the form value, so sales orders and quotations
+        // from a warehouse login get their location here.
+        if (authUser?.warehouseId) {
+            (cleanedPayload as { warehouseId?: string }).warehouseId = authUser.warehouseId;
+        }
         delete (cleanedPayload as any).terminalId;
 
         // The server evaluation is authoritative. The manual "Apply Promotion" dialog is

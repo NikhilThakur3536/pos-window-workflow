@@ -3748,13 +3748,13 @@ export default function POSScreen() {
                 }}
             />
             <div className="flex w-full gap-4 p-2">
-                <div className={`flex ${screenHeight} w-1/2 flex-col rounded-lg bg-white p-4`}>
-                    <h2 className="mb-4 flex items-center justify-between text-xl font-semibold">
-                        Tax Invoice (Inclusive)
+                <div className={`flex ${screenHeight} w-1/2 min-w-0 flex-col rounded-lg bg-white p-4`}>
+                    <h2 className="mb-4 flex flex-wrap items-center justify-between gap-2 text-xl font-semibold">
+                        <span className="whitespace-nowrap">Tax Invoice (Inclusive)</span>
                         {cartItems?.length === 0 ? (
                             <SuspendedCashSales onResumption={handleResumeSuspendedSale} />
                         ) : (
-                            <div className="flex gap-2">
+                            <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
                                 <LoyaltyCustomerSelection
                                     value={loyaltyCustomer?.id}
                                     onChange={setLoyaltyCustomer}
@@ -3781,8 +3781,8 @@ export default function POSScreen() {
                         )}
                     </h2>
 
-                    <div className="flex-1 overflow-hidden">
-                        <div className="h-full overflow-y-auto">
+                    <div className="min-h-0 flex-1 overflow-hidden">
+                        <div className="h-full overflow-auto">
                             <ListOnlyTable
                                 columns={cartColumns}
                                 data={cartDisplayRows}
@@ -3814,8 +3814,9 @@ export default function POSScreen() {
                         </div>
                     )}
 
-                    <div className="mt-4 flex items-center justify-between border-t pt-4">
-                        <div className="flex items-center gap-2">
+                    <div className="mt-4 shrink-0 border-t pt-4">
+                        {/* Wraps onto a second row on narrow screens instead of overflowing. */}
+                        <div className="flex w-full flex-wrap items-center gap-2">
                             {canChooseSellingWarehouse && (
                                 <Select
                                     value={chosenSellingWarehouseId || COMPANY_DC_LOCATION}
@@ -3825,7 +3826,7 @@ export default function POSScreen() {
                                     disabled={showPaymentScreen}
                                 >
                                     <SelectTrigger
-                                        className="h-9 w-44 text-xs"
+                                        className="h-9 w-44 shrink-0 text-xs"
                                         title="Selling location: discounted stock and promotions are evaluated for it"
                                     >
                                         <SelectValue placeholder="Selling location" />
@@ -3842,11 +3843,13 @@ export default function POSScreen() {
                             )}
                             {/* Debtor Customer (credit charge). Shown for every login; the Loyalty
                                 button in the cart header is the separate loyalty customer. */}
-                            <DebtorSelection
-                                selectedDebtor={selectedDebtor}
-                                onSelectDebtor={setSelectedDebtor}
-                                isOnline={isOnline}
-                            />
+                            <div className="flex min-w-[260px] flex-1 items-center gap-2">
+                                <DebtorSelection
+                                    selectedDebtor={selectedDebtor}
+                                    onSelectDebtor={setSelectedDebtor}
+                                    isOnline={isOnline}
+                                />
+                            </div>
 
                             {selectedDebtor && (
                                 <CreditCharge
@@ -3887,7 +3890,7 @@ export default function POSScreen() {
                     />
                 ) : (
                     <div
-                        className={`flex ${screenHeight} w-1/2 flex-col justify-between rounded-lg bg-white p-4 shadow-md`}
+                        className={`flex ${screenHeight} w-1/2 min-w-0 flex-col justify-between rounded-lg bg-white p-4 shadow-md`}
                     >
                         <div className="mb-4 grid grid-cols-2 gap-x-4 gap-y-2">
                             <div className="col-span-2 flex items-center gap-2">

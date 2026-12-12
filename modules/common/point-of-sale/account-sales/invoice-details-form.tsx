@@ -1773,7 +1773,9 @@ const sourceDocuments: DebtorSourceDocumentItem[] = debtorSourceDocumentData?.da
                                                 field.onChange(value === COMPANY_DC_LOCATION ? '' : value)
                                             }
                                             value={
-                                                loginWarehouseId || field.value || COMPANY_DC_LOCATION
+                                                loginWarehouseId ||
+                                                (locationLocked ? '' : field.value) ||
+                                                COMPANY_DC_LOCATION
                                             }
                                             disabled={locationLocked}
                                         >
