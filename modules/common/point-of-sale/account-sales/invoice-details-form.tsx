@@ -1088,6 +1088,9 @@ export const ACCOUNT_SALES_TYPES: { label: string; value: AccountSalesType }[] =
     { label: 'Quotation', value: 'QUOTATION' },
 ];
 
+// Select items cannot hold an empty value, so Company/DC is represented by this marker.
+const COMPANY_DC_LOCATION = '__COMPANY_DC__';
+
 const InvoiceDetailsForm = ({
     control,
     setValue,
@@ -1131,6 +1134,12 @@ const sourceDocuments: DebtorSourceDocumentItem[] = debtorSourceDocumentData?.da
         ? useGetWarehouses({ limit: 1000, offset: 0 })?.data?.data
         : useGetWarehousesOffline(false)?.data?.data;
         console.log("waraehouses",warehouses)
+
+    // Selling location rules (same as Cash Sale): a warehouse login always sells from its
+    // warehouse and a store login from its store, so only a Company login can choose.
+    const accountSaleUser = useAuthUser((state) => state.user);
+    const loginWarehouseId = accountSaleUser?.warehouseId || null;
+    const locationLocked = !!loginWarehouseId || accountSaleUser?.userType === 'COMPANY-DEBTOR-USER';
 
     const { data: _ } = isOnline ? useDebtorList({}) : useGetDebtorsOffline(false);
 
@@ -1749,7 +1758,7 @@ const sourceDocuments: DebtorSourceDocumentItem[] = debtorSourceDocumentData?.da
 
                     <div className="flex items-center gap-2">
                         <Label htmlFor="warehouseId" className="w-28 shrink-0 text-xs">
-                            Warehouse
+                            Selling Location
                         </Label>
                         <FormField
                             control={control}
@@ -1757,16 +1766,27 @@ const sourceDocuments: DebtorSourceDocumentItem[] = debtorSourceDocumentData?.da
                             render={({ field }) => (
                                 <FormItem className="flex-grow">
                                     <FormControl>
-                                        <Select onValueChange={field.onChange} value={field.value}>
+                                        {/* Optional. Company/DC (the default) or one warehouse. A login bound to a
+                                            warehouse or a store keeps its assigned location. */}
+                                        <Select
+                                            onValueChange={(value) =>
+                                                field.onChange(value === COMPANY_DC_LOCATION ? '' : value)
+                                            }
+                                            value={
+                                                loginWarehouseId || field.value || COMPANY_DC_LOCATION
+                                            }
+                                            disabled={locationLocked}
+                                        >
                                             <SelectTrigger className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs">
-                                                <SelectValue placeholder="Select a warehouse" />
+                                                <SelectValue placeholder="Company/DC" />
                                             </SelectTrigger>
                                             <SelectContent>
+                                                <SelectItem value={COMPANY_DC_LOCATION}>Company/DC</SelectItem>
                                                 {warehouses &&
                                                 //@ts-ignore
                                                     warehouses?.rows?.map((ws: WarehouseDetails) => (
                                                         <SelectItem key={ws.id} value={ws.id}>
-                                                            {ws.warehouse}
+                                                            {ws.warehouse || ws.name}
                                                         </SelectItem>
                                                     ))}
                                             </SelectContent>
