@@ -185,7 +185,7 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
         {
             accessorKey: 'location',
             header: 'Location',
-            cell: ({ row }) => <div>{row.getValue('location') || 'N/A'}</div>,
+            cell: ({ row }) => <div>{row.original.location || row.original.locationId || 'N/A'}</div>,
         },
         {
             accessorKey: 'batchNumber',

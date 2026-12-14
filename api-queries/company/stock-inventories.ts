@@ -36,6 +36,8 @@ export interface StockInventoryDetails {
     companyDebtorId: string;
     companyDebtor: CompanyCreditor;
     location: string;
+    // The column `location` is stored in; responses return both with the same text.
+    locationId?: string | null;
     batchNumber: string;
     expiryDate: string;
     stockOnHand: number;

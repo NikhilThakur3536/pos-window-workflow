@@ -144,7 +144,7 @@ const StockInventoryForm = ({
             companyStockDetailId: editData ? editData.companyStockDetailId : companyStockDetailId,
             companyDebtorId: editData?.companyDebtorId || (tab === 'store' ? presetDebtorId || undefined : undefined),
             warehouseId: editData?.warehouseId || undefined,
-            location: editData?.location || undefined,
+            location: editData?.location || editData?.locationId || '',
             batchNumber: editData?.batchNumber || undefined,
             expiryDate: editData?.expiryDate ? moment(editData.expiryDate).format('YYYY-MM-DD') : '',
             lastRestockDate: editData?.lastRestockDate ? moment(editData.lastRestockDate).format('YYYY-MM-DD') : '',
@@ -180,6 +180,11 @@ const StockInventoryForm = ({
 
     function onSubmit(values: StockInventoryCreateSchema | StockInventoryUpdateSchema) {
         const payload = cleanDataPayload(values);
+        // cleanDataPayload drops empty strings, which would leave the old location saved when
+        // the user clears the field.
+        if (editData && !values.location && (editData.location || editData.locationId)) {
+            payload.location = '';
+        }
         if (editData) {
             if (!editData.id) return toast.error('Stock ID is required');
 

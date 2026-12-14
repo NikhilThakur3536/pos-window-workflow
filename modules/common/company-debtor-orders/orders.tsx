@@ -254,6 +254,12 @@ const Orders = () => {
         return debtorNameById[debtorId] || '—';
     };
 
+    // Used only when a list row carries a warehouseId without the embedded warehouse.
+    const { data: listWarehousesRes } = useGetWarehouses({ limit: 1000, offset: 0 });
+    const listRawWarehouses = (listWarehousesRes?.data || []) as
+        WarehouseDetails[] | { count?: number; rows?: WarehouseDetails[] };
+    const listWarehouses = Array.isArray(listRawWarehouses) ? listRawWarehouses : listRawWarehouses?.rows || [];
+
     const openLifecycle = (record: CompanyDebtorOrder, kind: string) => {
         setActionTarget(record);
         setActionKind(kind);
@@ -276,6 +282,14 @@ const Orders = () => {
             accessorKey: 'companyDebtorName',
             header: 'Debtor / Store',
             cell: ({ row }) => row.original.companyDebtorName || storeName(row.original.companyDebtorId),
+        },
+        {
+            accessorKey: 'warehouseName',
+            header: 'Warehouse',
+            cell: ({ row }) =>
+                row.original.warehouseName ||
+                listWarehouses.find((w) => w.id === row.original.warehouseId)?.warehouse ||
+                '—',
         },
         {
             accessorKey: 'orderSource',
