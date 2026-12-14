@@ -128,7 +128,10 @@ const SupplierInvoicesTab = () => {
             accessorKey: 'goodsTotal',
             header: (data) => (
                 <div className="flex justify-end">
-                    <TableHeaderToggle {...data}>Goods Total</TableHeaderToggle>
+                    {/* Sort icon first, so the label ends exactly where the numbers end. */}
+                    <TableHeaderToggle {...data} className="flex-row-reverse">
+                        Goods Total
+                    </TableHeaderToggle>
                 </div>
             ),
             cell: ({ row }) => {
@@ -140,7 +143,10 @@ const SupplierInvoicesTab = () => {
             accessorKey: 'discountAmount',
             header: (data) => (
                 <div className="flex justify-end">
-                    <TableHeaderToggle {...data}>Discount</TableHeaderToggle>
+                    {/* Sort icon first, so the label ends exactly where the numbers end. */}
+                    <TableHeaderToggle {...data} className="flex-row-reverse">
+                        Discount
+                    </TableHeaderToggle>
                 </div>
             ),
             cell: ({ row }) => {
@@ -152,7 +158,10 @@ const SupplierInvoicesTab = () => {
             accessorKey: 'taxAmount',
             header: (data) => (
                 <div className="flex justify-end">
-                    <TableHeaderToggle {...data}>Tax</TableHeaderToggle>
+                    {/* Sort icon first, so the label ends exactly where the numbers end. */}
+                    <TableHeaderToggle {...data} className="flex-row-reverse">
+                        Tax
+                    </TableHeaderToggle>
                 </div>
             ),
             cell: ({ row }) => {
@@ -164,7 +173,10 @@ const SupplierInvoicesTab = () => {
             accessorKey: 'grandTotal',
             header: (data) => (
                 <div className="flex justify-end">
-                    <TableHeaderToggle {...data}>Grand Total</TableHeaderToggle>
+                    {/* Sort icon first, so the label ends exactly where the numbers end. */}
+                    <TableHeaderToggle {...data} className="flex-row-reverse">
+                        Grand Total
+                    </TableHeaderToggle>
                 </div>
             ),
             cell: ({ row }) => {
@@ -180,7 +192,10 @@ const SupplierInvoicesTab = () => {
             accessorKey: 'totalQuantity',
             header: (data) => (
                 <div className="flex justify-end">
-                    <TableHeaderToggle {...data}>Quantity</TableHeaderToggle>
+                    {/* Sort icon first, so the label ends exactly where the numbers end. */}
+                    <TableHeaderToggle {...data} className="flex-row-reverse">
+                        Quantity
+                    </TableHeaderToggle>
                 </div>
             ),
             cell: ({ row }) => (

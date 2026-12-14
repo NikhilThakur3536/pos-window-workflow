@@ -1082,7 +1082,9 @@ function GRVDetailsForm() {
                 />
             </div> */}
             <div className="flex items-center gap-2">
-                <FormLabel className="w-28 shrink-0 text-xs">Supplier Invoice ID</FormLabel>
+                <FormLabel className="w-28 shrink-0 gap-1 text-xs">
+                    Supplier Invoice <MandatoryField />
+                </FormLabel>
                 <FormField
                     control={form.control}
                     name="supplierInvoiceId"
