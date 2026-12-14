@@ -148,12 +148,13 @@ export const useGetXReport = (payload: XReportPayload, enabled: boolean = true) 
 };
 
 export async function downloadXCsvReport(
-  payload: XReportPayload & { isPdf?: boolean }
-): Promise<void> {
+  // returnBlob: hand the file back (for printing) instead of downloading it.
+  payload: XReportPayload & { isPdf?: boolean; returnBlob?: boolean }
+): Promise<Blob | void> {
   const isPdf = payload.isPdf === true;
 
   // Remove isPdf from the rest of the payload so it doesn't get spread
-  const { isPdf: _ignored, ...restPayload } = payload;
+  const { isPdf: _ignored, returnBlob, ...restPayload } = payload;
 
   const response = await axiosInstance({
     url: apiUrls.company.reports.xReport.url,
@@ -175,6 +176,14 @@ export async function downloadXCsvReport(
       ? 'application/pdf'
       : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   });
+
+  // With responseType 'blob' an error message also arrives as a blob; do not treat it as a file.
+  if (response.data?.type?.includes('application/json')) {
+    const body = JSON.parse(await response.data.text());
+    throw new Error(body?.message || 'Could not generate the report');
+  }
+
+  if (returnBlob) return blob;
 
   const url = window.URL.createObjectURL(blob);
 

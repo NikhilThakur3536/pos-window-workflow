@@ -220,7 +220,7 @@ const DateFilter: React.FC<DateRangeSelectorProps> = ({
                                 id="to-date"
                                 variant="outline"
                                 className={cn(
-                                    'w-[165px] justify-start gap-2 px-3 text-left text-xs font-semibold',
+                                    'min-w-[165px] justify-start gap-2 px-3 text-left text-xs font-semibold',
                                     !dateRange.to && 'text-muted-foreground',
                                 )}
                             >
@@ -243,7 +243,15 @@ const DateFilter: React.FC<DateRangeSelectorProps> = ({
 
             {selectedOption && (
                 <div
-                    className="absolute top-1/2 right-1 -translate-y-1/2 cursor-pointer"
+                    // With the From/To buttons showing, the X gets its own space after them;
+                    // otherwise it sits inside the dropdown (which reserves room with pr-5).
+                    className={cn(
+                        'cursor-pointer',
+                        selectedOption === 'custom'
+                            ? 'shrink-0 self-center'
+                            : 'absolute top-1/2 right-1 -translate-y-1/2',
+                    )}
+                    title="Clear date filter"
                     onClick={() => {
                         setSelectedOption('');
                         onClear();

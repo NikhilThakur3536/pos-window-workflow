@@ -517,6 +517,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import TableDateFilter from '@/components/table/table-date-filter';
+import { toast } from 'sonner';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { MultiSelect } from '@/components/ui/Multi-select';
 import {
@@ -668,20 +669,18 @@ const UtilityReport = ({ type = 'x-report' }: { type?: UtilityReportType }) => {
     try {
       const blob =
         type === 'x-report'
-        //@ts-ignore
           ? await downloadXCsvReport({ ...xPayload, isPdf: true, returnBlob: true })
-          //@ts-ignore
           : await downloadCsvReport({ ...posPayload, isPdf: true, returnBlob: true });
+      if (!blob) throw new Error('No PDF was returned');
 
       if (isElectron) {
-        //@ts-ignore
         await printPDFViaElectron(blob);
       } else {
-        //@ts-ignore
         await printPDFViaBrowser(blob);
       }
     } catch (error) {
       console.error('Error preparing PDF for print:', error);
+      toast.error(error instanceof Error ? error.message : 'Could not print the report');
     } finally {
       setIsPreparingPrint(false);
     }
