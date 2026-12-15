@@ -16,7 +16,7 @@ import useTableFilters from '@/components/list-only-table/use-table-filters';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { Input } from '@/components/ui/input';
 import UserTills from '../user-tills';
-import { useGetWarehouses } from '@/api-queries/warehouse';
+import { useGetWarehouses, type WarehouseDetails } from '@/api-queries/warehouse';
 import { useDebtorList } from '@/api-queries/debtor';
 import SelectPopover from '@/components/select-popover';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
@@ -230,7 +230,11 @@ const Users = () => {
 
     // Filters
 
-    const warehouses = useGetWarehouses({})?.data?.data;
+    const warehousesRes = useGetWarehouses({})?.data?.data as unknown;
+    // The list comes back either as a bare array or as { rows }.
+    const warehouses: WarehouseDetails[] | undefined = Array.isArray(warehousesRes)
+        ? (warehousesRes as WarehouseDetails[])
+        : (warehousesRes as { rows?: WarehouseDetails[] } | undefined)?.rows;
     const companyDebtors = useDebtorList({})?.data?.data?.rows;
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {

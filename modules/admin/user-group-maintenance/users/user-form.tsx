@@ -166,7 +166,11 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
 
     // User Types
 
-    const warehouses = useGetWarehouses({})?.data?.data;
+    const warehousesRes = useGetWarehouses({})?.data?.data as unknown;
+    // The list comes back either as a bare array or as { rows }.
+    const warehouses: WarehouseDetails[] | undefined = Array.isArray(warehousesRes)
+        ? (warehousesRes as WarehouseDetails[])
+        : (warehousesRes as { rows?: WarehouseDetails[] } | undefined)?.rows;
     const companyDebtors = useDebtorList({ companyDebtorType: 'COMPANY_OWNED' })?.data?.data?.rows;
 
     return (
