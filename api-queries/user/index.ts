@@ -74,7 +74,7 @@ export interface UserDetails {
     enableSystemNotifications?: boolean;
     systemLanguageId?: string;
     systemCharacterSetId?: string;
-    companyUserGroups: { groupId: string; group: UserGroupDetails }[];
+    companyUserGroups: { id?: string; groupId: string; group: UserGroupDetails }[];
     userType: UserTypesType;
     companyDebtorId: string;
     warehouseId: string;
@@ -166,6 +166,8 @@ export const userBaseSchema = z.object({
 
 export const userCreateSchema = userBaseSchema
     .extend({
+        // A user must belong to a group; the API answers 400 GROUP_REQUIRED without one.
+        groupId: z.string().min(1, 'User group is required'),
         timezone: z.string(),
         password: z.string().min(6, 'Password must be at least 6 characters long'),
         companyId: z.string().min(1, 'Company id is required'),
@@ -228,7 +230,11 @@ export const useCreateUser = () => {
 
 // User Update
 
-export const userUpdateSchema = userBaseSchema.extend({ id: z.string() });
+export const userUpdateSchema = userBaseSchema.extend({
+    id: z.string(),
+    // Which assignment the new group replaces; needed when the user has more than one.
+    companyUserGroupsId: z.string().optional(),
+});
 
 export type UserUpdateSchema = z.infer<typeof userUpdateSchema>;
 
@@ -289,7 +295,7 @@ export async function getUsersPermissions(
         const response = await axiosNetworkInstance({
             url: apiUrls.userGroupPermissions.list.url,
             method: apiUrls.userGroupPermissions.list.method,
-            params: { companyUserGroupId },
+            params: { companyUserGroupId, status: 'ACTIVE' },
         });
 
         // The company changed while this was in flight: discard it rather than caching

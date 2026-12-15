@@ -26,10 +26,11 @@ import { useGetLanguages } from '@/api-queries/system/languages';
 import { useGetCharacterSets } from '@/api-queries/system/character-sets';
 import { useGetUserGroups } from '@/api-queries/user-groups';
 import { useAuthUser } from '@/stores/auth-user.store';
+import { useQueryClient } from '@tanstack/react-query';
+import { refreshLoggedInUserAccess } from '@/lib/refresh-user-access';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 import { useGetWarehouses, WarehouseDetails } from '@/api-queries/warehouse';
 import { useDebtorList } from '@/api-queries/debtor';
-import { X } from 'lucide-react';
 import { CompanyCreditor } from '@/types';
 
 interface UserFormProps {
@@ -41,6 +42,7 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
     const userDetails = useAuthUser((state) => state.user);
     const authUserType = useAuthUser((state) => state.user?.userType);
 
+    const queryClient = useQueryClient();
     const createItemData = useCreateUser();
     const updateItemData = useUpdateUser();
 
@@ -115,10 +117,24 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
     function onSubmit(values: UserCreateSchema | UserUpdateSchema) {
         if (editData) {
             if (!editData.id) return toast.error('User ID is required');
-            return updateItemData.mutate(values as UserUpdateSchema, {
+            // With more than one assignment the API needs to know which one is replaced.
+            const assignments = editData.companyUserGroups ?? [];
+            const assignmentId = assignments.length > 1 ? assignments[0]?.id : undefined;
+            const payload = {
+                ...(values as UserUpdateSchema),
+                ...(assignmentId ? { companyUserGroupsId: assignmentId } : {}),
+            };
+            const groupChanged = !!payload.groupId && payload.groupId !== assignments[0]?.groupId;
+            return updateItemData.mutate(payload, {
                 onSuccess: (data) => {
                     if (data.success) {
                         toast.success('User updated successfully');
+                        // Changing your own group must change your permissions and menus now.
+                        if (groupChanged && editData.id === useAuthUser.getState().user?.id) {
+                            refreshLoggedInUserAccess(queryClient).catch((error) =>
+                                toast.error(error?.message || 'Could not refresh your permissions. Please log in again.'),
+                            );
+                        }
                         form.reset();
                         onClose();
                     } else {
@@ -143,7 +159,7 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
             },
             onError: (error) => {
                 // @ts-ignore
-                toast.error(error?.response.data.message || 'Internal Server Error!');
+                toast.error(error?.response?.data?.message || 'Internal Server Error!');
             },
         });
     }
@@ -581,7 +597,7 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
 
                                 <div className="flex items-center gap-4">
                                     <Label htmlFor="groupId" className="min-w-[120px] text-sm font-medium">
-                                        User Group:
+                                        User Group <MandatoryField />:
                                     </Label>
                                     <div className="flex-1">
                                         {userGroups && (
@@ -593,7 +609,7 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
                                                         <Select onValueChange={field.onChange} value={field.value}>
                                                             <FormControl>
                                                                 {/* Right padding keeps the group name clear of the X and the chevron. */}
-                                                                <SelectTrigger className={field.value ? 'w-full pr-14' : 'w-full'}>
+                                                                <SelectTrigger className="w-full">
                                                                     <SelectValue placeholder="Select user group" />
                                                                 </SelectTrigger>
                                                             </FormControl>
@@ -606,17 +622,6 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
                                                                 ))}
                                                             </SelectContent>
 
-                                                            {field.value && (
-                                                                <X
-                                                                    onClick={(e) => {
-                                                                        e.preventDefault();
-                                                                        e.stopPropagation();
-                                                                        field.onChange('');
-                                                                    }}
-                                                                    className="absolute top-1/2 right-9 z-10 -translate-y-1/2 cursor-pointer text-xs text-red-500"
-                                                                    size={16}
-                                                                />
-                                                            )}
                                                         </Select>
                                                         <FormMessage />
                                                     </FormItem>
