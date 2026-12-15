@@ -39,6 +39,12 @@ export interface POSReportRow {
   remarks: string | null;
   createdAt: string;
   signedAmount: number;
+  // Readable references; the UUIDs above are for internal actions only.
+  documentReference?: string | null;
+  documentNumber?: string | null;
+  tillNumber?: string | number | null;
+  createdByName?: string | null;
+  originalInvoiceNumber?: string | null;
 }
 
 export interface POSReportData {

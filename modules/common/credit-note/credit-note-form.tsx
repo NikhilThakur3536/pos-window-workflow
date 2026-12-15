@@ -151,6 +151,21 @@ const CreditNoteForm = ({ onClose }: { onClose: () => void }) => {
     // change-effect while the initial all-lines quote is still in flight.
     const lastQuotedSignatureRef = useRef<string | null>(null);
     const isInitialQuotePendingRef = useRef(false);
+    // Set when the backend answers NO_RETURNABLE_QUANTITY (HTTP 409): the invoice is already
+    // fully credited, so nothing may be submitted for it.
+    const noReturnableQuantityRef = useRef(false);
+    const handleReturnQuoteError = (error: unknown, fallback: string): boolean => {
+        const response = (error as { response?: { status?: number; data?: { message?: string; code?: string } } })
+            ?.response;
+        toast.error(response?.data?.message || fallback);
+        if (response?.status === 409 && response?.data?.code === 'NO_RETURNABLE_QUANTITY') {
+            noReturnableQuantityRef.current = true;
+            setCartItems([]);
+            setQuoteCreditAmount(null);
+            return true;
+        }
+        return false;
+    };
 
     // Stable idempotency key: generated on the first submit attempt and reused for every
     // retry of the same credit note, so the backend never posts a duplicate. Cleared once
@@ -951,6 +966,10 @@ function QuantityCell({
 
     function onSubmit(values: CreditNoteCreateSchema) {
         if (!selectedDebtor) return;
+        if (noReturnableQuantityRef.current) {
+            toast.error('This invoice has no returnable quantity left.');
+            return;
+        }
 
         // A loyalty credit note reverses points, which only the central backend can compute.
         // Offline it would be queued and then rejected on sync, so block it and say why.
@@ -1169,6 +1188,7 @@ function QuantityCell({
         }
 
         lastQuotedSignatureRef.current = null;
+        noReturnableQuantityRef.current = false;
         setQuoteCreditAmount(null);
 
         if (!isOnline) {
@@ -1193,6 +1213,11 @@ function QuantityCell({
                         return;
                     }
                     const rows = buildRowsFromQuote(data.data, invoice);
+                    // The document's own inclusive/exclusive setting comes from the quote.
+                    const inclusive = (data.data as { creditNoteInclusive?: unknown } | null | undefined)
+                        ?.creditNoteInclusive;
+                    if (inclusive === 'Yes' || inclusive === 'No') setValue('creditNoteInclusive', inclusive);
+                    else if (typeof inclusive === 'boolean') setValue('creditNoteInclusive', inclusive ? 'Yes' : 'No');
                     setCartItems(rows);
                     lastQuotedSignatureRef.current = buildSelectionSignature(rows);
                     const credit = getReturnPreviewCreditAmount(data.data);
@@ -1201,8 +1226,7 @@ function QuantityCell({
                 onError: (error) => {
                     if (cancelled) return;
                     isInitialQuotePendingRef.current = false;
-                    // @ts-ignore
-                    toast.error(error?.response?.data?.message || 'Could not load return quantities');
+                    handleReturnQuoteError(error, 'Could not load return quantities');
                 },
             },
         );
@@ -1241,8 +1265,7 @@ function QuantityCell({
                     applyQuoteValues(data.data);
                 },
                 onError: (error) => {
-                    // @ts-ignore
-                    toast.error(error?.response?.data?.message || 'Could not update the return quote');
+                    handleReturnQuoteError(error, 'Could not update the return quote');
                 },
             },
         );

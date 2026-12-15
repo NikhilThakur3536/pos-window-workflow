@@ -765,9 +765,17 @@ const UtilityReport = ({ type = 'x-report' }: { type?: UtilityReportType }) => {
       header: 'Seq / Ref No',
       cell: ({ row }) => (
         <div>
-          <div className="font-semibold">{row.original.sequenceNo || '-'}</div>
+          <div className="font-semibold">
+            {row.original.documentReference ||
+              row.original.documentNumber ||
+              row.original.referenceNumber ||
+              row.original.sequenceNo ||
+              '-'}
+          </div>
+          {/* Split payments keep their own sequence number. */}
           <div className="text-xs text-gray-500">
-            {row.original.referenceNumber || row.original.sourceDocumentId || '-'}
+            {row.original.sequenceNo ? `Seq ${row.original.sequenceNo}` : ''}
+            {row.original.originalInvoiceNumber ? ` · Invoice ${row.original.originalInvoiceNumber}` : ''}
           </div>
         </div>
       ),
@@ -785,6 +793,16 @@ const UtilityReport = ({ type = 'x-report' }: { type?: UtilityReportType }) => {
       accessorKey: 'tenderType',
       header: 'Tender Type',
       cell: ({ row }) => row.original.tenderType || '-',
+    },
+    {
+      id: 'tillNumber',
+      header: 'Till',
+      cell: ({ row }) => row.original.tillNumber ?? '-',
+    },
+    {
+      id: 'createdByName',
+      header: 'Created By',
+      cell: ({ row }) => row.original.createdByName || '-',
     },
     {
       accessorKey: 'amount',
@@ -832,7 +850,9 @@ const UtilityReport = ({ type = 'x-report' }: { type?: UtilityReportType }) => {
   });
 
   const voidColumns: ColumnDef<POSReportRow>[] = [
-    column('Number', (r) => plain(pick(r, 'voidNumber', 'invoiceNumber', 'referenceNumber', 'sequenceNo'))),
+    column('Number', (r) =>
+      plain(pick(r, 'documentReference', 'documentNumber', 'voidNumber', 'invoiceNumber', 'referenceNumber', 'sequenceNo')),
+    ),
     column('Void Type', (r) => {
       const voidType = plain(pick(r, 'voidType'));
       return voidType === 'POSTED_SALE' ? 'Posted sale' : voidType === 'UNPAID_CART' ? 'Unpaid cart' : voidType;
@@ -840,13 +860,13 @@ const UtilityReport = ({ type = 'x-report' }: { type?: UtilityReportType }) => {
     column('Date & Time', (r) => dateTime(pick(r, 'createdAt', 'date'))),
     column('Amount', (r) => amountCell(pick(r, 'amount', 'totalAmount', 'total'))),
     column('Terminal', (r) => plain(pick(r, 'terminal', 'terminalName', 'terminalId'))),
-    column('Till', (r) => plain(pick(r, 'till', 'tillName', 'tillNumber'))),
-    column('Done by', (r) => plain(pick(r, 'addedByUser', 'addedBy', 'createdBy'))),
+    column('Till', (r) => plain(pick(r, 'tillNumber', 'till', 'tillName'))),
+    column('Done by', (r) => plain(pick(r, 'createdByName', 'addedByUser', 'addedBy', 'createdBy'))),
     column('Reason', (r) => plain(pick(r, 'reason'))),
   ];
 
   const refundColumns: ColumnDef<POSReportRow>[] = [
-    column('Refund No', (r) => plain(pick(r, 'refundNumber'))),
+    column('Refund No', (r) => plain(pick(r, 'documentReference', 'refundNumber', 'documentNumber'))),
     column('Original Invoice', (r) => plain(pick(r, 'originalInvoiceNumber'))),
     column('Date & Time', (r) => dateTime(pick(r, 'createdAt', 'date'))),
     column('Total', (r) => amountCell(pick(r, 'refundTotal', 'amount'))),
@@ -854,7 +874,8 @@ const UtilityReport = ({ type = 'x-report' }: { type?: UtilityReportType }) => {
     column('Method', (r) => plain(pick(r, 'refundMethod'))),
     column('Status', (r) => plain(pick(r, 'refundStatus', 'status'))),
     column('Reason', (r) => plain(pick(r, 'refundReason', 'reason'))),
-    column('Done by', (r) => plain(pick(r, 'addedByUser', 'createdBy', 'addedById'))),
+    column('Till', (r) => plain(pick(r, 'tillNumber', 'till', 'tillName'))),
+    column('Done by', (r) => plain(pick(r, 'createdByName', 'addedByUser', 'createdBy'))),
   ];
 
   const renderFilterBar = () => (

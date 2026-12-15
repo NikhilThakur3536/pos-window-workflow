@@ -256,6 +256,11 @@ export default function SalesCloseSections({ data, currencySymbol }: { data: unk
                     <div className="font-semibold">Information only — not included in any total above</div>
                     <div className="mt-2">
                         {infoLine('Carts voided before payment', info.unpaidCartVoids)}
+                        {infoLine('Suspended sales', info.suspendedSales)}
+                        {infoLine(
+                            'Older suspended sales with no terminal',
+                            pick(info, 'unassignedSuspendedSales.documentCount') ?? info.unassignedSuspendedSales,
+                        )}
                         {infoLine('Documents with no terminal', info.unassignedDocuments)}
                         {infoLine('Documents with unresolved warehouse', info.warehouseUnresolved)}
                     </div>
