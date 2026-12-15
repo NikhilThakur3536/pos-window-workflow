@@ -63,12 +63,20 @@ export interface EndOfDaySnapshot {
     cashVariance?: number | null;
     varianceApproved?: boolean;
     varianceReason?: string | null;
+    id?: string;
+    eodId?: string;
+    zReportSnapshot?: unknown;
+    reconciliationStatus?: 'PENDING' | 'RECONCILED' | 'MISMATCH' | null;
+    reconciledAt?: string | null;
+    reconciledCloseVersion?: number | null;
+    reconciliationDetails?: unknown;
     [key: string]: unknown;
 }
 
 // --------------------------------------- Preview ---------------------------------------
 
 export interface EndOfDayPreviewInput {
+    terminalId: string;
     tradingDate: string;
     companyDebtorId?: string | null;
     companyWarehouseId?: string | null;
@@ -85,6 +93,8 @@ export interface EndOfDayCashUp {
     expectedCash?: number;
     declaredCash?: number;
     variance?: number;
+    cashVoidPaidOut?: number;
+    voidPayoutsTenderUnknown?: unknown;
 }
 
 export interface EndOfDayBlockers {
@@ -107,6 +117,7 @@ export interface EndOfDayPreviewData {
     scope?: EndOfDayPreviewScope;
     sales?: EndOfDayCountSummary;
     refunds?: EndOfDayCountSummary;
+    voids?: EndOfDayCountSummary;
     netSalesAmount?: number;
     tenders?: EndOfDayTenderTotals[];
     cashUp?: EndOfDayCashUp;
@@ -148,8 +159,8 @@ export async function getEndOfDayPreview(props: EndOfDayPreviewInput): Promise<E
 
 export const useGetEndOfDayPreview = (props: EndOfDayPreviewInput | null) => {
     return useQuery({
-        queryKey: [getApiKey(apiUrls.endOfDay.preview.url), props],
-        enabled: !!props?.tradingDate,
+        queryKey: [getApiKey(apiUrls.endOfDay), 'preview', props],
+        enabled: !!(props?.tradingDate && props?.terminalId),
         queryFn: async () => await getEndOfDayPreview(props as EndOfDayPreviewInput),
     });
 };
@@ -157,12 +168,13 @@ export const useGetEndOfDayPreview = (props: EndOfDayPreviewInput | null) => {
 // --------------------------------------- Close ---------------------------------------
 
 export interface CloseEndOfDayInput {
+    terminalId: string;
     tradingDate: string;
     clientDocumentId?: string;
     closeVersion?: number;
     approveVariance?: boolean;
     varianceReason?: string;
-    reason?: string;
+    remarks?: string;
     companyDebtorId?: string | null;
     companyWarehouseId?: string | null;
     approvalToken?: string;
@@ -198,8 +210,11 @@ export const useCloseEndOfDay = () => {
 
 // --------------------------------------- Get (single) ---------------------------------------
 
+// Either eodId, or terminalId with tradingDate.
 export interface GetEndOfDayInput {
-    tradingDate: string;
+    eodId?: string;
+    terminalId?: string;
+    tradingDate?: string;
 }
 
 export interface GetEndOfDayResponse {
@@ -220,8 +235,10 @@ export async function getEndOfDay(props: GetEndOfDayInput): Promise<GetEndOfDayR
 
 export const useGetEndOfDay = (props: GetEndOfDayInput | null) => {
     return useQuery({
-        queryKey: [getApiKey(apiUrls.endOfDay.get.url), props],
-        enabled: !!props?.tradingDate,
+        queryKey: [getApiKey(apiUrls.endOfDay), 'get', props],
+        enabled: !!(props?.eodId || (props?.terminalId && props?.tradingDate)),
+        // The reconciliation status changes in the cloud, so reload whenever a screen opens.
+        refetchOnMount: 'always',
         queryFn: async () => await getEndOfDay(props as GetEndOfDayInput),
     });
 };
@@ -229,6 +246,7 @@ export const useGetEndOfDay = (props: GetEndOfDayInput | null) => {
 // --------------------------------------- All (list of Z-reports) ---------------------------------------
 
 export interface EndOfDayListInput {
+    terminalId?: string;
     closeStatus?: EndOfDayCloseStatus;
     fromDate?: string;
     toDate?: string;
@@ -258,11 +276,11 @@ export async function getEndOfDayList(props: EndOfDayListInput): Promise<EndOfDa
     ).data;
 }
 
-export const useGetEndOfDayList = (props: EndOfDayListInput | null) => {
+export const useGetEndOfDayList = (props: EndOfDayListInput) => {
     return useQuery({
-        queryKey: [getApiKey(apiUrls.endOfDay.all.url), props],
-        enabled: !!(props?.fromDate && props?.toDate),
-        queryFn: async () => await getEndOfDayList(props as EndOfDayListInput),
+        queryKey: [getApiKey(apiUrls.endOfDay), 'all', props],
+        refetchOnMount: 'always',
+        queryFn: async () => await getEndOfDayList(props),
     });
 };
 
@@ -276,9 +294,10 @@ export function toEndOfDayRows(data: EndOfDayListResponse['data']): EndOfDaySnap
 // --------------------------------------- Reopen ---------------------------------------
 
 export interface ReopenEndOfDayInput {
+    terminalId: string;
     tradingDate: string;
     closeVersion: number;
-    reason?: string;
+    reason: string;
     approvalToken?: string;
 }
 

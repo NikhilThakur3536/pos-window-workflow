@@ -19,6 +19,10 @@ export interface POSReportPayload {
   dateTo: string;
   limit: number;
   offset: number;
+  // Omitted for the tender report; 'voids' and 'refunds' return those records instead.
+  reportType?: "voids" | "refunds";
+  terminalIds?: string[];
+  cashierId?: string;
 }
 
 export interface POSReportRow {

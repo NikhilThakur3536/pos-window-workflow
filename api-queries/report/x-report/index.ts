@@ -18,6 +18,7 @@ export interface XReportPayload {
   sourceTypes:  SourceType[];
   dateFrom: string;
   dateTo: string;
+  cashierId?: string;
 }
 
 export interface XReportCountAmount {
@@ -50,7 +51,10 @@ export interface XReportTaxBreakdown {
   TotalAmountIncl: number;
   TaxOnSales: number;
   TaxTotal: number;
-  TaxRate: string;
+  // The backend no longer assumes one fixed rate; per-rate figures are in ByRate.
+  TaxRate?: string;
+  TaxOnReversals?: number;
+  ByRate?: Record<string, unknown>[];
   EstimatedGP: number;
 }
 
@@ -89,6 +93,14 @@ export interface XReportData {
   reconciliationWarnings: XReportReconciliationWarning[];
 
   appliedFilters: XReportAppliedFilters;
+
+  salesSection?: Record<string, unknown>;
+  reversalsSection?: Record<string, unknown>;
+  netSalesAfterReversals?: unknown;
+  collectionsSection?: Record<string, unknown>;
+  vatByRate?: Record<string, unknown>[];
+  infoSection?: Record<string, unknown>;
+  documentLists?: Record<string, unknown>;
 }
 
 export interface XReportResponse {

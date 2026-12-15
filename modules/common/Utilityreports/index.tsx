@@ -509,7 +509,7 @@
 // };
 
 // export default UtilityReport;
-import React, { useState } from 'react';
+import React, { useState, type ReactNode } from 'react';
 import { useAuthUser } from '@/stores/auth-user.store';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import { DataTable } from '@/components/dynamic-table/data-table';
@@ -518,6 +518,11 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import TableDateFilter from '@/components/table/table-date-filter';
 import { toast } from 'sonner';
+import SalesCloseSections from '@/modules/common/report-sections/sales-close-sections';
+import CashierFilter from '@/modules/common/report-sections/cashier-filter';
+import { dateTime, money, plain } from '@/modules/common/report-sections/record-table';
+import { asRows, Block, pick } from '@/modules/common/report-sections/values';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { MultiSelect } from '@/components/ui/Multi-select';
 import {
@@ -563,6 +568,7 @@ export interface UtilityFilterProps {
   terminalIds?: string[];
   tenderTypeIds?: string[];
   sourceTypes?: (SourceType | POSReportSourceType)[];
+  cashierId?: string;
 }
 
 const deviceType = process.env.NEXT_PUBLIC_APP_TYPE;
@@ -617,6 +623,7 @@ const UtilityReport = ({ type = 'x-report' }: { type?: UtilityReportType }) => {
 
   // NEW: tracks whether a PDF is currently being fetched/prepared for printing
   const [isPreparingPrint, setIsPreparingPrint] = useState(false);
+  const [posMode, setPosMode] = useState<'tenders' | 'voids' | 'refunds'>('tenders');
 
   const xPayload: XReportPayload = {
     companyIds: appliedFilters?.companyIds || [],
@@ -625,10 +632,16 @@ const UtilityReport = ({ type = 'x-report' }: { type?: UtilityReportType }) => {
     sourceTypes: (appliedFilters?.sourceTypes as SourceType[]) || [],
     dateFrom: appliedFilters?.fromDate || '',
     dateTo: appliedFilters?.toDate || '',
+    ...(appliedFilters?.cashierId ? { cashierId: appliedFilters.cashierId } : {}),
   };
 
   const posPayload: POSReportPayload = {
-    sourceTypes: (appliedFilters?.sourceTypes as POSReportSourceType[]) || [],
+    sourceTypes: posMode === 'tenders' ? (appliedFilters?.sourceTypes as POSReportSourceType[]) || [] : [],
+    ...(posMode !== 'tenders' ? { reportType: posMode } : {}),
+    ...(posMode === 'voids' && appliedFilters?.terminalIds?.length
+      ? { terminalIds: appliedFilters.terminalIds }
+      : {}),
+    ...(posMode === 'voids' && appliedFilters?.cashierId ? { cashierId: appliedFilters.cashierId } : {}),
     dateFrom: appliedFilters?.fromDate || '',
     dateTo: appliedFilters?.toDate || '',
     limit: pagination.pageSize,
@@ -809,16 +822,92 @@ const UtilityReport = ({ type = 'x-report' }: { type?: UtilityReportType }) => {
     },
   ];
 
+  const amountCell = (value: unknown) => (
+    <div className="text-right tabular-nums">{money(currencySymbol, value)}</div>
+  );
+  const column = (header: string, render: (row: Block) => ReactNode): ColumnDef<POSReportRow> => ({
+    id: header,
+    header,
+    cell: ({ row }) => render(row.original as unknown as Block),
+  });
+
+  const voidColumns: ColumnDef<POSReportRow>[] = [
+    column('Number', (r) => plain(pick(r, 'voidNumber', 'invoiceNumber', 'referenceNumber', 'sequenceNo'))),
+    column('Void Type', (r) => {
+      const voidType = plain(pick(r, 'voidType'));
+      return voidType === 'POSTED_SALE' ? 'Posted sale' : voidType === 'UNPAID_CART' ? 'Unpaid cart' : voidType;
+    }),
+    column('Date & Time', (r) => dateTime(pick(r, 'createdAt', 'date'))),
+    column('Amount', (r) => amountCell(pick(r, 'amount', 'totalAmount', 'total'))),
+    column('Terminal', (r) => plain(pick(r, 'terminal', 'terminalName', 'terminalId'))),
+    column('Till', (r) => plain(pick(r, 'till', 'tillName', 'tillNumber'))),
+    column('Done by', (r) => plain(pick(r, 'addedByUser', 'addedBy', 'createdBy'))),
+    column('Reason', (r) => plain(pick(r, 'reason'))),
+  ];
+
+  const refundColumns: ColumnDef<POSReportRow>[] = [
+    column('Refund No', (r) => plain(pick(r, 'refundNumber'))),
+    column('Original Invoice', (r) => plain(pick(r, 'originalInvoiceNumber'))),
+    column('Date & Time', (r) => dateTime(pick(r, 'createdAt', 'date'))),
+    column('Total', (r) => amountCell(pick(r, 'refundTotal', 'amount'))),
+    column('Qty', (r) => plain(pick(r, 'refundQuantity', 'quantity'))),
+    column('Method', (r) => plain(pick(r, 'refundMethod'))),
+    column('Status', (r) => plain(pick(r, 'refundStatus', 'status'))),
+    column('Reason', (r) => plain(pick(r, 'refundReason', 'reason'))),
+    column('Done by', (r) => plain(pick(r, 'addedByUser', 'createdBy', 'addedById'))),
+  ];
+
   const renderFilterBar = () => (
     <div className="flex w-full flex-wrap items-center gap-2">
       <TableDateFilter filters={filters} setFilters={setFilters} />
 
-      <MultiSelect
-        options={sourceTypeOptions}
-        value={filters.sourceTypes || []}
-        onChange={(val) => setFilters({ ...filters, sourceTypes: val as any })}
-        placeholder="Source Types"
-      />
+      {type === 'pos-report' && (
+        <Select
+          value={posMode}
+          onValueChange={(value) => {
+            setPosMode(value as 'tenders' | 'voids' | 'refunds');
+            setPagination((previous) => ({ ...previous, pageIndex: 0 }));
+          }}
+        >
+          <SelectTrigger className="h-7 w-32 text-xs font-semibold">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="tenders">Tenders</SelectItem>
+            <SelectItem value="voids">Voids</SelectItem>
+            <SelectItem value="refunds">Refunds</SelectItem>
+          </SelectContent>
+        </Select>
+      )}
+
+      {(type === 'x-report' || posMode === 'tenders') && (
+        <MultiSelect
+          options={sourceTypeOptions}
+          value={filters.sourceTypes || []}
+          onChange={(val) => setFilters({ ...filters, sourceTypes: val as any })}
+          placeholder="Source Types"
+        />
+      )}
+
+      {type === 'pos-report' && posMode === 'voids' && (
+        <>
+          <MultiSelect
+            options={
+              tillsData?.data?.rows?.map((t: any) => ({
+                label: t.name || `Till ${t.tillNumber}`,
+                value: t.terminalId || t.id,
+              })) || []
+            }
+            value={filters.terminalIds || []}
+            onChange={(val) => setFilters({ ...filters, terminalIds: val })}
+            placeholder="Select Terminals / Tills"
+          />
+          <CashierFilter
+            value={filters.cashierId}
+            onChange={(cashierId) => setFilters({ ...filters, cashierId })}
+          />
+        </>
+      )}
 
       {type === 'x-report' && (
         <>
@@ -859,6 +948,10 @@ const UtilityReport = ({ type = 'x-report' }: { type?: UtilityReportType }) => {
             value={filters.tenderTypeIds || []}
             onChange={(val) => setFilters({ ...filters, tenderTypeIds: val })}
             placeholder="Select Tender Types"
+          />
+          <CashierFilter
+            value={filters.cashierId}
+            onChange={(cashierId) => setFilters({ ...filters, cashierId })}
           />
         </>
       )}
@@ -908,9 +1001,8 @@ const UtilityReport = ({ type = 'x-report' }: { type?: UtilityReportType }) => {
       TotalAmountIncl: 0,
       TaxOnSales: 0,
       TaxTotal: 0,
-      TaxRate: '0%',
       EstimatedGP: 0,
-    };
+    } as XReportData['taxBreakdown'];
     const otherTx = xData?.otherTransactions?.CashTransferOut || { count: 0, amount: 0 };
     const warnings = xData?.reconciliationWarnings || [];
 
@@ -1050,11 +1142,27 @@ const UtilityReport = ({ type = 'x-report' }: { type?: UtilityReportType }) => {
                 </span>
               </div>
               <div className="flex justify-between border-b pb-2 text-sm">
-                <span className="text-gray-600">Tax Rate / Tax Total:</span>
+                <span className="text-gray-600">Tax on Reversals:</span>
                 <span className="font-semibold text-gray-900">
-                  {tax.TaxRate || '0%'} ({currencySymbol} {Number(tax.TaxTotal || 0).toFixed(2)})
+                  {money(currencySymbol, tax.TaxOnReversals)}
                 </span>
               </div>
+              <div className="flex justify-between border-b pb-2 text-sm">
+                <span className="text-gray-600">Tax Total:</span>
+                <span className="font-semibold text-gray-900">
+                  {currencySymbol} {Number(tax.TaxTotal || 0).toFixed(2)}
+                </span>
+              </div>
+              {asRows(tax.ByRate).map((row, index) => (
+                <div key={index} className="flex justify-between border-b pb-2 pl-3 text-xs">
+                  <span className="text-gray-500">
+                    Tax at {plain(pick(row, 'rate', 'taxRate', 'vatRate', 'TaxRate')).replace(/%$/, '')}%:
+                  </span>
+                  <span className="text-gray-900">
+                    {money(currencySymbol, pick(row, 'netVat', 'TaxTotal', 'taxTotal', 'taxAmount', 'vat', 'tax'))}
+                  </span>
+                </div>
+              ))}
               <div className="flex justify-between text-sm">
                 <span className="text-gray-600">Estimated Gross Profit (GP):</span>
                 <span className="font-semibold text-green-700">
@@ -1064,6 +1172,8 @@ const UtilityReport = ({ type = 'x-report' }: { type?: UtilityReportType }) => {
             </CardContent>
           </Card>
         </div>
+
+        <SalesCloseSections data={xData} currencySymbol={currencySymbol} />
       </div>
     );
   };
@@ -1079,7 +1189,7 @@ const UtilityReport = ({ type = 'x-report' }: { type?: UtilityReportType }) => {
       <DataTable
         query={posReportQuery}
         data={rows}
-        columns={posReportColumns}
+        columns={posMode === 'voids' ? voidColumns : posMode === 'refunds' ? refundColumns : posReportColumns}
         pagination={pagination}
         setPagination={setPagination}
         totalRowCount={totalRowCount}
@@ -1087,7 +1197,9 @@ const UtilityReport = ({ type = 'x-report' }: { type?: UtilityReportType }) => {
         <Card className="mb-3 border border-gray-200 bg-white p-3 shadow-sm">
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
             <div>
-              <h2 className="text-xl font-bold tracking-tight text-gray-900">POS Detailed Tender Report</h2>
+              <h2 className="text-xl font-bold tracking-tight text-gray-900">
+                {posMode === 'voids' ? 'Void Report' : posMode === 'refunds' ? 'Refund Report' : 'POS Detailed Tender Report'}
+              </h2>
               <div className="mt-1 flex items-center gap-4 text-xs text-gray-500">
                 <span>
                   Total Records: <strong className="text-gray-800">{totalRowCount}</strong>
