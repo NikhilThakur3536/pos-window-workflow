@@ -48,6 +48,7 @@ import {
 import { SalesRepresentativeDetails } from '@/api-queries/sales-representatives';
 import { useNetworkStore } from '@/stores/network.store';
 import { generateUUIDForData, getApiKey, getIDBKey } from '@/utils/helpers';
+import { getTaxRatePercent } from '@/utils/tax-rate';
 import { getDBData, setDBData } from '@/offline/db';
 import { apiUrls } from '@/api-queries';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -1262,8 +1263,7 @@ export default function POSScreen() {
             console.log('selected:', product, companyStockPrice); // fires once per selection
 
             const sameProduct = formProductIdRef.current === product.id;
-            const { priceInclusive, priceExclusive } = companyStockPrice;
-            const taxRate = ((priceInclusive - priceExclusive) / priceExclusive) * 100;
+            const taxRate = getTaxRatePercent(companyStockPrice, product);
 
             setFormProduct(product);
             setFormQuantity((prev) => (sameProduct ? prev || 1 : 1));
@@ -1385,8 +1385,7 @@ export default function POSScreen() {
                 return;
             }
 
-            const { priceInclusive, priceExclusive } = pricing;
-            const taxRate = ((priceInclusive - priceExclusive) / priceExclusive) * 100;
+            const taxRate = getTaxRatePercent(pricing, product);
 
             setQuickAddProduct(product);
             setQuickAddPrice(pricing);

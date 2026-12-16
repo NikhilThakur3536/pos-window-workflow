@@ -34,6 +34,7 @@ import { ProductSearchSelection } from '../../hoc/product-search-selection';
 import { SalesRepresentativeDetails } from '@/api-queries/sales-representatives';
 import { useNetworkStore } from '@/stores/network.store';
 import { generateUUIDForData, getIDBKey } from '@/utils/helpers';
+import { getTaxRatePercent } from '@/utils/tax-rate';
 import { getDBData, setDBData } from '@/offline/db';
 import { apiUrls } from '@/api-queries';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -251,8 +252,7 @@ export default function CashRefundScreen() {
                 return;
             }
             const selectedPrice = sourceItem?.selectedPricing || companyStockPrice;
-            const { priceInclusive, priceExclusive } = selectedPrice;
-            const taxRate = ((priceInclusive - priceExclusive) / priceExclusive) * 100;
+            const taxRate = getTaxRatePercent(selectedPrice, product);
 
             setFormProduct(product);
             setFormQuantity(quantity);
