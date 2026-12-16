@@ -20,6 +20,8 @@ export type FilterProps = {
     status?: string;
     companyId?:string;
     sortBy?:'asc'|'desc'
+    /** Only groups that allow this user type. */
+    userType?: string;
 };
 
 export interface UserGroupDetails {
@@ -34,6 +36,7 @@ export interface UserGroupDetails {
     timezone: string;
     approvalLevel?: number;
     canSupervisorLogin?: boolean;
+    userTypes?: ('WAREHOUSE-USER' | 'COMPANY-USER' | 'COMPANY-DEBTOR-USER')[];
     createdAt: string;
     updatedAt: string;
 }
@@ -167,6 +170,10 @@ export const userGroupBaseSchema = z.object({
     description: z.string().optional(),
     approvalLevel: z.number().min(0).max(99).optional(),
     canSupervisorLogin: z.boolean().optional(),
+    // Which user types may be assigned to this group.
+    userTypes: z
+        .array(z.enum(['WAREHOUSE-USER', 'COMPANY-USER', 'COMPANY-DEBTOR-USER']))
+        .min(1, 'Select at least one allowed user type'),
 });
 
 export const userGroupCreateSchema = userGroupBaseSchema

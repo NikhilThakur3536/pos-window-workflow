@@ -23,6 +23,7 @@ import { useAuthUser } from '@/stores/auth-user.store';
 import { useSelectedCompanyId } from '@/hooks/use-selected-company';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 import { Checkbox } from '@/components/ui/checkbox';
+import { userTypeMenu } from '@/api-queries/user';
 
 interface UserGroupFormProps {
     open: boolean;
@@ -51,6 +52,7 @@ const UserGroupForm = ({ open, editData, onClose }: UserGroupFormProps) => {
             isTerminalLock: editData?.isTerminalLock || false,
             approvalLevel: editData?.approvalLevel ?? 0,
             canSupervisorLogin: editData?.canSupervisorLogin ?? false,
+            userTypes: editData?.userTypes ?? [],
             ...(editData ? { id: editData.id } : { timezone: moment.tz.guess(), companyId, domainId }),
         },
     });
@@ -90,7 +92,7 @@ const UserGroupForm = ({ open, editData, onClose }: UserGroupFormProps) => {
             },
             onError: (error) => {
                 // @ts-ignore
-                toast.error(error?.response.data.message || 'Internal Server Error!');
+                toast.error(error?.response?.data?.message || 'Internal Server Error!');
             },
         });
     }
@@ -169,6 +171,46 @@ const UserGroupForm = ({ open, editData, onClose }: UserGroupFormProps) => {
                                                         {...field}
                                                     />
                                                 </FormControl>
+                                                <FormMessage />
+                                            </FormItem>
+                                        )}
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="flex items-start gap-4">
+                                <Label className="min-w-[120px] text-sm font-medium">
+                                    Allowed User Types <MandatoryField />
+                                </Label>
+                                <div className="flex-1">
+                                    <FormField
+                                        control={control}
+                                        name="userTypes"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <div className="flex flex-wrap gap-4">
+                                                    {userTypeMenu.map((type) => {
+                                                        const selected = (field.value ?? []) as string[];
+                                                        return (
+                                                            <label
+                                                                key={type.value}
+                                                                className="flex items-center gap-2 text-sm"
+                                                            >
+                                                                <Checkbox
+                                                                    checked={selected.includes(type.value)}
+                                                                    onCheckedChange={(checked) =>
+                                                                        field.onChange(
+                                                                            checked === true
+                                                                                ? [...selected, type.value]
+                                                                                : selected.filter((v) => v !== type.value),
+                                                                        )
+                                                                    }
+                                                                />
+                                                                {type.label}
+                                                            </label>
+                                                        );
+                                                    })}
+                                                </div>
                                                 <FormMessage />
                                             </FormItem>
                                         )}

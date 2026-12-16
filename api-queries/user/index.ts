@@ -232,6 +232,8 @@ export const useCreateUser = () => {
 
 export const userUpdateSchema = userBaseSchema.extend({
     id: z.string(),
+    // Required on edit too: changing the user type clears the group.
+    groupId: z.string({ error: 'User group is required' }).min(1, 'User group is required'),
     // Which assignment the new group replaces; needed when the user has more than one.
     companyUserGroupsId: z.string().optional(),
 });

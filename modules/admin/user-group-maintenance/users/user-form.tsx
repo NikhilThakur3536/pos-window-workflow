@@ -1,4 +1,5 @@
 import moment from 'moment-timezone';
+import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -49,7 +50,6 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
     const companyId = useAuthUser((state) => state?.company?.id);
     const domainId = useAuthUser((state) => state?.user?.domainId);
 
-    const userGroups = useGetUserGroups({})?.data?.data;
     const reportAccessLevels = useGetReportLevels({})?.data?.data;
     const languages = useGetLanguages({})?.data?.data;
     const characterSets = useGetCharacterSets({})?.data?.data;
@@ -113,6 +113,17 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
     });
 
     const { handleSubmit, control, watch } = form;
+
+    // Only the groups that allow the selected user type can be assigned.
+    const selectedUserType = watch('userType');
+    const userGroups = useGetUserGroups({ userType: selectedUserType, status: 'ACTIVE' })?.data?.data;
+    const selectedGroupId = watch('groupId');
+
+    // A group the selected user type does not allow must not stay selected (and unseen).
+    useEffect(() => {
+        if (!userGroups || !selectedGroupId) return;
+        if (!userGroups.some((group) => group.id === selectedGroupId)) form.setValue('groupId', '');
+    }, [userGroups, selectedGroupId, form]);
 
     function onSubmit(values: UserCreateSchema | UserUpdateSchema) {
         if (editData) {
@@ -486,6 +497,7 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
                                                                 field.onChange(val);
                                                                 form.setValue('companyDebtorId', undefined);
                                                                 form.setValue('warehouseId', undefined);
+                                                                form.setValue('groupId', '');
                                                             }}
                                                             value={field.value}
                                                             disabled={!!editData}
@@ -610,9 +622,12 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
                                                 name="groupId"
                                                 render={({ field }) => (
                                                     <FormItem className="relative max-w-72">
-                                                        <Select onValueChange={field.onChange} value={field.value}>
+                                                        {/* Radix can emit '' while options load; that must not wipe the value. */}
+                                                        <Select
+                                                            onValueChange={(value) => value && field.onChange(value)}
+                                                            value={field.value ?? ''}
+                                                        >
                                                             <FormControl>
-                                                                {/* Right padding keeps the group name clear of the X and the chevron. */}
                                                                 <SelectTrigger className="w-full">
                                                                     <SelectValue placeholder="Select user group" />
                                                                 </SelectTrigger>
@@ -627,6 +642,12 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
                                                             </SelectContent>
 
                                                         </Select>
+                                                        {userGroups.length === 0 && (
+                                                            <p className="text-muted-foreground mt-1 text-xs">
+                                                                No group allows this user type. Set Allowed User Types in
+                                                                Groups / Profiles.
+                                                            </p>
+                                                        )}
                                                         <FormMessage />
                                                     </FormItem>
                                                 )}
