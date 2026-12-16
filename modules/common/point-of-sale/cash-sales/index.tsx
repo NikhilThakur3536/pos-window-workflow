@@ -2618,7 +2618,7 @@ export default function POSScreen() {
                 ...(loyaltyPointRes
                     ? {
                           // Issue 368: the card number and a stable sale id travel with a
-                          // loyalty sale so the backend debits the prepared allowance once.
+                          // loyalty sale so a retry can never debit or earn twice.
                           id: (loyaltySaleIdRef.current ??= generateUUIDForData()),
                           ...(loyaltyPointRes.loyaltyCardNumber
                               ? { loyaltyCardNumber: loyaltyPointRes.loyaltyCardNumber }

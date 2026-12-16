@@ -2822,21 +2822,6 @@ export const apiUrls = {
                 url: '/api/company/loyalty/loyaltyCard/adjust-points',
                 method: 'post',
             },
-            // Issue 368: offline loyalty redemption. These run on the local POS backend.
-            offlineRedemption: {
-                status: {
-                    url: '/api/company/loyalty/loyaltyCard/offline-redemption/status',
-                    method: 'post',
-                },
-                prepare: {
-                    url: '/api/company/loyalty/loyaltyCard/offline-redemption/prepare',
-                    method: 'post',
-                },
-                release: {
-                    url: '/api/company/loyalty/loyaltyCard/offline-redemption/release',
-                    method: 'post',
-                },
-            },
         },
         debtorLoyaltyCards: {
             list: {

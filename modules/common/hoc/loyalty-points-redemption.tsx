@@ -7,19 +7,6 @@ import {
     useGetCashSaleLoyalty,
 } from '@/api-queries/loyalty';
 import {
-    getOfflineRedemptionMessage,
-    getOfflineRedemptionStatus,
-    getPendingPrepare,
-    isLocalPosBackend,
-    offlineRedemptionStatusKey,
-    prepareOfflineRedemption,
-    releaseOfflineGrant,
-    useOfflineRedemptionStatus,
-    type OfflineRedemptionCardRef,
-    type OfflineRedemptionStatus,
-} from '@/api-queries/loyalty/offline-redemption';
-import { useQueryClient } from '@tanstack/react-query';
-import {
     getUsableAssignment,
     useResolveLoyaltyCard,
     type ResolvedLoyaltyCard,
@@ -50,8 +37,7 @@ export interface LoyaltyPointsRedemptionProps {
     multiTax?: boolean;
 }
 
-const PREPARATION_REQUIRED_MESSAGE =
-    'Connect and prepare points on this terminal to redeem offline. Earning is still available.';
+const REDEMPTION_UNAVAILABLE_MESSAGE = 'Redemption is not available right now. Earning still applies.';
 
 /**
  * Cashier-facing loyalty dialog.
@@ -73,10 +59,6 @@ const LoyaltyPointsRedemption = ({
     multiTax = false,
 }: LoyaltyPointsRedemptionProps) => {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
-    const companyId = useAuthUser((state) => state.company?.id);
-    const queryClient = useQueryClient();
-    // Prepare / Status / Release exist only on the local POS backend (EXE).
-    const isLocalBackend = isLocalPosBackend();
 
     const [cardInput, setCardInput] = useState(initialCardNumber || '');
     const [resolvedCard, setResolvedCard] = useState<ResolvedLoyaltyCard | null>(null);
@@ -94,17 +76,22 @@ const LoyaltyPointsRedemption = ({
     const accountPreview = useGetAccountSaleLoyalty();
     const accountPreviewMt = useGetAccountSaleLoyaltyMt();
     const previewMutation = saleType === 'ACCOUNT_SALE' ? (multiTax ? accountPreviewMt : accountPreview) : cashPreview;
-    // Bumped after prepare / refresh / release so the checkout preview is recalculated.
-    const [previewNonce, setPreviewNonce] = useState(0);
-    const [preparePointsInput, setPreparePointsInput] = useState('');
-    const [isPreparing, setIsPreparing] = useState(false);
-    const [isRefreshing, setIsRefreshing] = useState(false);
-    const [isReleasing, setIsReleasing] = useState(false);
-    const [offlineNotice, setOfflineNotice] = useState('');
-
     const assignment = useMemo(() => getUsableAssignment(resolvedCard), [resolvedCard]);
     const membership = assignment?.membership;
-    const preview = previewMutation.data?.data;
+    // Redemption is decided by the backend alone (cloud only): being online is not enough on a
+    // local backend. When it says no, nothing is redeemed whatever else the preview carries.
+    const rawPreview = previewMutation.data?.data;
+    const preview =
+        rawPreview?.redemptionAvailable === false
+            ? {
+                  ...rawPreview,
+                  redeemPointsApplied: 0,
+                  redeemPoints: 0,
+                  loyaltyDiscountAmount: 0,
+                  redeemableValue: 0,
+                  finalPayableAmount: totalAmount,
+              }
+            : rawPreview;
 
     const holderId = saleType === 'ACCOUNT_SALE' ? debtorId : customerId;
     const assignmentHolderId = saleType === 'ACCOUNT_SALE' ? assignment?.debtorId : assignment?.customerId;
@@ -121,39 +108,10 @@ const LoyaltyPointsRedemption = ({
     const holderMatches = !holderId || !assignmentHolderId || holderId === assignmentHolderId;
     const canUseCard = usable && holderMatches && !!holderId;
 
-    // Offline redemption status for the selected card (local backend only). It is read
-    // fresh for every card / holder / company and never cached as authority.
-    const ownerType = saleType === 'ACCOUNT_SALE' ? 'DEBTOR' : 'CUSTOMER';
-    const offlineCard = useMemo<OfflineRedemptionCardRef | null>(
-        () => (canUseCard && resolvedCardNumber ? { ownerType, loyaltyCardNumber: resolvedCardNumber } : null),
-        [canUseCard, resolvedCardNumber, ownerType],
-    );
-    const statusQuery = useOfflineRedemptionStatus(companyId, offlineCard, open && isLocalBackend && !!holderId);
-    const status: OfflineRedemptionStatus | undefined = statusQuery.data?.data;
-    const pendingPrepare = companyId && offlineCard ? getPendingPrepare(companyId, offlineCard) : null;
-
-    // Wallet points: the backend wallet total. Prepared: remaining offline allowance on this
-    // terminal. Maximum redeemable now: only the current checkout preview decides it.
-    const availablePoints = Number(
-        status?.availablePoints ?? preview?.availablePoints ?? assignment?.availablePoints ?? 0,
-    );
-    const preparedRemaining = status?.offlineAllowanceRemaining ?? preview?.offlineAllowanceRemaining;
+    const availablePoints = Number(preview?.availablePoints ?? assignment?.availablePoints ?? 0);
     const maxRedeemable = Math.max(0, Number(preview?.maxRedeemablePoints ?? 0));
     const redemptionAvailable = preview?.redemptionAvailable !== false;
-    const redemptionReasonCode = preview?.redemptionReasonCode || status?.redemptionReasonCode || null;
-    const preparationRequired =
-        preview?.redemptionPreparationRequired === true ||
-        status?.preparationRequired === true ||
-        redemptionReasonCode === 'OFFLINE_ALLOWANCE_PREPARATION_REQUIRED';
-    const grantIds = Array.from(new Set([...(status?.grantIds ?? []), ...(preview?.offlineGrantIds ?? [])]));
-    const redemptionUnavailableMessage = preparationRequired
-        ? PREPARATION_REQUIRED_MESSAGE
-        : redemptionReasonCode
-          ? getOfflineRedemptionMessage(
-                { code: redemptionReasonCode },
-                `Redemption is not available (${redemptionReasonCode}). Earning still applies.`,
-            )
-          : 'Redemption is not available right now. Earning still applies.';
+    const redemptionUnavailableMessage = preview?.redemptionMessage || REDEMPTION_UNAVAILABLE_MESSAGE;
     const requestedRedeemPoints = Number(redeemPointsInput || 0);
     const canRedeem = canUseCard && redemptionAvailable && maxRedeemable > 0;
     previewClampRef.current = { canRedeem, maxRedeemable };
@@ -167,117 +125,12 @@ const LoyaltyPointsRedemption = ({
               ? 'No points are available for redemption.'
               : '';
 
-    const refreshAfterOfflineChange = async () => {
-        await queryClient.invalidateQueries({ queryKey: offlineRedemptionStatusKey(companyId, offlineCard) });
-        setPreviewNonce((n) => n + 1);
-    };
-
-    const handlePrepare = async () => {
-        if (!companyId || !offlineCard || isPreparing) return;
-        const points = Number(preparePointsInput);
-        if (!pendingPrepare && (!Number.isInteger(points) || points <= 0)) {
-            toast.error('Enter a positive whole number of points to prepare.');
-            return;
-        }
-        setIsPreparing(true);
-        setOfflineNotice('');
-        try {
-            const result = await prepareOfflineRedemption(companyId, offlineCard, points);
-            if (result.success) {
-                const capacity = result.data?.grant?.capacityPoints ?? result.pending.points;
-                toast.success(
-                    result.replayedPending
-                        ? `The earlier preparation of ${result.pending.points} points was completed.`
-                        : `${capacity} points prepared for offline use on this terminal.`,
-                );
-                setPreparePointsInput('');
-            } else {
-                setOfflineNotice(getOfflineRedemptionMessage(result, 'Points could not be prepared.'));
-            }
-        } catch (error) {
-            setOfflineNotice(
-                getOfflineRedemptionMessage(error, 'Points could not be prepared. Retry to resend the same request.'),
-            );
-        } finally {
-            setIsPreparing(false);
-            await refreshAfterOfflineChange();
-        }
-    };
-
-    const handleRefreshPrepared = async () => {
-        if (!offlineCard || isRefreshing) return;
-        setIsRefreshing(true);
-        setOfflineNotice('');
-        try {
-            const result = await getOfflineRedemptionStatus(offlineCard, true);
-            if (result?.success && result.data) {
-                const next = { ...result.data };
-                // A refresh that could not reach the cloud must never raise the usable allowance.
-                if (
-                    next.refreshStatus === 'OFFLINE_CACHE' &&
-                    preparedRemaining != null &&
-                    Number(next.offlineAllowanceRemaining ?? 0) > Number(preparedRemaining)
-                ) {
-                    next.offlineAllowanceRemaining = Number(preparedRemaining);
-                }
-                queryClient.setQueryData(offlineRedemptionStatusKey(companyId, offlineCard), {
-                    ...result,
-                    data: next,
-                });
-                if (next.refreshStatus === 'OFFLINE_CACHE') {
-                    setOfflineNotice('Cloud connection failed; showing the existing prepared points on this terminal.');
-                } else if (next.refreshStatus === 'REFRESHED') {
-                    toast.success('Prepared points refreshed.');
-                }
-                setPreviewNonce((n) => n + 1);
-            } else {
-                setOfflineNotice(getOfflineRedemptionMessage(result, 'Prepared points could not be refreshed.'));
-            }
-        } catch (error) {
-            setOfflineNotice(getOfflineRedemptionMessage(error, 'Prepared points could not be refreshed.'));
-        } finally {
-            setIsRefreshing(false);
-        }
-    };
-
-    const handleRelease = async () => {
-        if (!companyId || !grantIds.length || isReleasing) return;
-        setIsReleasing(true);
-        setOfflineNotice('');
-        const failures: string[] = [];
-        try {
-            // Every active grant (including exhausted ones) must close before another
-            // terminal can prepare this card.
-            for (const grantId of grantIds) {
-                try {
-                    const result = await releaseOfflineGrant(companyId, grantId);
-                    if (!result?.success) failures.push(getOfflineRedemptionMessage(result, 'Release failed.'));
-                } catch (error) {
-                    failures.push(
-                        getOfflineRedemptionMessage(error, 'Release failed. Retry to resend the same release.'),
-                    );
-                }
-            }
-            if (failures.length) {
-                // Spending stays fenced on the backend; nothing is re-enabled here.
-                setOfflineNotice(Array.from(new Set(failures)).join(' '));
-            } else {
-                toast.success('Offline allowance released on this terminal.');
-            }
-        } finally {
-            setIsReleasing(false);
-            await refreshAfterOfflineChange();
-        }
-    };
-
     const reset = () => {
         setCardInput(initialCardNumber || '');
         setResolvedCard(null);
         setResolvedCardNumber('');
         setRedeemPointsInput('0');
         setHolderError('');
-        setPreparePointsInput('');
-        setOfflineNotice('');
         previewMutation.reset();
         resolveMutation.reset();
     };
@@ -313,8 +166,6 @@ const LoyaltyPointsRedemption = ({
             setResolvedCard(card);
             setResolvedCardNumber(card.cardNumber);
             setRedeemPointsInput('0');
-            setPreparePointsInput('');
-            setOfflineNotice('');
         };
 
         resolveMutation.mutate(
@@ -383,7 +234,6 @@ const LoyaltyPointsRedemption = ({
         debtorId,
         customerId,
         multiTax,
-        previewNonce,
     ]);
 
     const appliedRedeemPoints = Number(preview?.redeemPointsApplied ?? 0);
@@ -472,90 +322,6 @@ const LoyaltyPointsRedemption = ({
                                     <p className="text-lg font-semibold text-blue-600">{maxRedeemable}</p>
                                 </div>
 
-                                {isLocalBackend && canUseCard && (
-                                    <div className="col-span-2 space-y-2 rounded-xl border p-3">
-                                        <div className="flex items-center justify-between">
-                                            <p className="text-xs font-medium tracking-wide text-gray-500 uppercase">
-                                                Prepared on this terminal
-                                            </p>
-                                            <p className="text-lg font-semibold text-purple-600">
-                                                {statusQuery.isLoading ? (
-                                                    <Loader2 className="h-4 w-4 animate-spin" />
-                                                ) : (
-                                                    `${Number(preparedRemaining ?? 0)} pts`
-                                                )}
-                                            </p>
-                                        </div>
-                                        {pendingPrepare ? (
-                                            <p className="rounded-md bg-amber-50 p-2 text-xs text-amber-800">
-                                                A preparation of {pendingPrepare.points} points has no confirmed result
-                                                yet. Prepare resends that same request.
-                                            </p>
-                                        ) : (
-                                            <Input
-                                                type="number"
-                                                min={1}
-                                                step={1}
-                                                placeholder="Points to prepare"
-                                                value={preparePointsInput}
-                                                disabled={isPreparing}
-                                                onChange={(event) => setPreparePointsInput(event.target.value)}
-                                            />
-                                        )}
-                                        <div className="flex flex-wrap gap-2">
-                                            <Button
-                                                type="button"
-                                                size="sm"
-                                                onClick={() => void handlePrepare()}
-                                                disabled={isPreparing || (!pendingPrepare && !preparePointsInput)}
-                                            >
-                                                {isPreparing ? (
-                                                    <Loader2 className="h-4 w-4 animate-spin" />
-                                                ) : pendingPrepare ? (
-                                                    'Retry preparation'
-                                                ) : (
-                                                    'Prepare for offline use'
-                                                )}
-                                            </Button>
-                                            <Button
-                                                type="button"
-                                                size="sm"
-                                                variant="outline"
-                                                onClick={() => void handleRefreshPrepared()}
-                                                disabled={isRefreshing}
-                                            >
-                                                {isRefreshing ? (
-                                                    <Loader2 className="h-4 w-4 animate-spin" />
-                                                ) : (
-                                                    'Refresh prepared points'
-                                                )}
-                                            </Button>
-                                            <Button
-                                                type="button"
-                                                size="sm"
-                                                variant="outline"
-                                                onClick={() => void handleRelease()}
-                                                disabled={isReleasing || grantIds.length === 0}
-                                            >
-                                                {isReleasing ? (
-                                                    <Loader2 className="h-4 w-4 animate-spin" />
-                                                ) : (
-                                                    'Release allowance'
-                                                )}
-                                            </Button>
-                                        </div>
-                                        {statusQuery.isError && (
-                                            <p className="text-xs text-red-600">
-                                                {getOfflineRedemptionMessage(
-                                                    statusQuery.error,
-                                                    'Could not read the offline redemption status.',
-                                                )}
-                                            </p>
-                                        )}
-                                        {offlineNotice && <p className="text-xs text-red-600">{offlineNotice}</p>}
-                                    </div>
-                                )}
-
                                 <div className="col-span-2">
                                     <label className="text-xs font-medium text-gray-600">Redeem Points</label>
                                     <Input
@@ -563,7 +329,7 @@ const LoyaltyPointsRedemption = ({
                                         min={0}
                                         max={maxRedeemable}
                                         step={1}
-                                        value={redeemPointsInput}
+                                        value={redemptionAvailable ? redeemPointsInput : '0'}
                                         disabled={!canRedeem}
                                         onChange={(event) => setRedeemPointsInput(event.target.value)}
                                     />

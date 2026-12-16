@@ -40,12 +40,8 @@ export interface LoyaltyPointRedemptionDetails {
     balanceAfterSale?: number;
     /** False when the connected backend does not permit redemption right now. */
     redemptionAvailable?: boolean;
-    /** Why redemption is unavailable, e.g. OFFLINE_ALLOWANCE_PREPARATION_REQUIRED. */
-    redemptionReasonCode?: string | null;
-    /** Remaining prepared offline allowance on this terminal (local backend). */
-    offlineAllowanceRemaining?: number;
-    offlineGrantIds?: string[];
-    redemptionPreparationRequired?: boolean;
+    /** Backend's explanation to show when redemption is unavailable. */
+    redemptionMessage?: string | null;
     membership: MembershipDetails;
 }
 

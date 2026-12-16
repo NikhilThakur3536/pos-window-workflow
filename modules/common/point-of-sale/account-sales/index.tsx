@@ -4067,7 +4067,7 @@ const AccountSales = () => {
                 // (companyDebtorId) is already on the payload; the backend finds that
                 // holder's one active card and membership and posts the earned points.
                 // A sale that used the Loyalty popup also sends the card number and a stable
-                // sale id so the backend debits the prepared allowance exactly once (368).
+                // sale id so a retry can never debit or earn twice (368).
                 ...(loyaltyPointRes
                     ? {
                           id: (loyaltySaleIdRef.current ??= generateUUIDForData()),
