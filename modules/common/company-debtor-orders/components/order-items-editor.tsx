@@ -171,6 +171,7 @@ const OrderItemsEditor = ({
                     companyDebtorId={skipDebtorProductFilter ? null : companyDebtorId}
                     warehouseId={warehouseId || undefined}
                     isOnline={isOnline}
+                    skipPricingFilter
                     scannedBarcode={scannedBarcode}
                     setScannedBarcode={setScannedBarcode}
                     onSelectProduct={(product, price, scannedBaseQuantity = 1) => {

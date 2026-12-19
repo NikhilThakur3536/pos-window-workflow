@@ -414,7 +414,7 @@ const Orders = () => {
                     'CANCELLED',
                 ].includes(status);
                 // Picklist is offered only once stock is (part) allocated; before that there is no source inventory to walk.
-                const canShowPicklist = !['REQUESTED', 'SCHEDULED', 'CANCELLED', 'DELETED'].includes(status);
+                const canShowPicklist = !isStoreUser && !['REQUESTED', 'SCHEDULED', 'CANCELLED', 'DELETED'].includes(status);
 
                 return (
                     <div className="flex items-center justify-center gap-1">

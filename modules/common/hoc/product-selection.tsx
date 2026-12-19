@@ -46,6 +46,8 @@ interface ProductSelectionProps {
     scannedBarcode?: string;
     setScannedBarcode?: Dispatch<SetStateAction<string>>;
     isGRV?: boolean;
+    /** Skip the pricing=true filter (e.g. Store Order: show products without store-specific selling prices). */
+    skipPricingFilter?: boolean;
     isReportToItem?: boolean;
     autoSelectWithPrice?: boolean;
     companyCreditorId?: string;
@@ -66,6 +68,7 @@ export function ProductSelection({
     scannedBarcode,
     setScannedBarcode,
     isGRV = false,
+    skipPricingFilter = false,
     isReportToItem = false,
 }: ProductSelectionProps) {
     const initialFilters = {
@@ -141,7 +144,7 @@ export function ProductSelection({
               limit: pagination.pageSize,
               offset: pagination.pageIndex * pagination.pageSize,
               ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
-              ...(isGRV ? {} : { pricing: true }),
+              ...(isGRV || skipPricingFilter ? {} : { pricing: true }),
               ...(isReportToItem ? { isReportToItem: false } : {}),
               ...(companyDebtorId ? { companyCreditorId: companyDebtorId } : {}),
               ...(warehouseId ? { warehouseId } : {}),
