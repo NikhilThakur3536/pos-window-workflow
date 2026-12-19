@@ -36,6 +36,7 @@ const InventorySummaryReport = () => {
 
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
     const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
+    const [detailRow, setDetailRow] = useState<InventorySummaryItem | null>(null);
 
     const initialFilters: Partial<InventorySummaryReportPayload> = {
         reportType: 'COMBINED' as InventorySummaryReportType,
@@ -163,7 +164,7 @@ const InventorySummaryReport = () => {
             id: 'view',
             header: () => <div className="text-center">Actions</div>,
             cell: ({ row }) => (
-                <Button variant="ghost" size="sm" onClick={() => console.log('View details', row.original)}>
+                <Button variant="ghost" size="sm" onClick={() => setDetailRow(row.original)}>
                     <Eye className="h-4 w-4" />
                 </Button>
             ),
@@ -480,6 +481,54 @@ const InventorySummaryReport = () => {
                                 Cancel
                             </Button>
                             <Button onClick={applyFilters}>Apply Filters</Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
+
+                <Dialog open={!!detailRow} onOpenChange={(open) => !open && setDetailRow(null)}>
+                    <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+                        <DialogHeader>
+                            <DialogTitle>
+                                {detailRow?.itemCode ? `${detailRow.itemCode} - ` : ''}
+                                {detailRow?.description || 'Inventory details'}
+                            </DialogTitle>
+                        </DialogHeader>
+                        <div className="grid grid-cols-1 gap-x-6 gap-y-1 sm:grid-cols-2">
+                            {Object.entries(detailRow || {})
+                                // Plain values only; ids and nested objects are not useful here.
+                                .filter(
+                                    ([key, value]) =>
+                                        value !== null &&
+                                        value !== undefined &&
+                                        value !== '' &&
+                                        typeof value !== 'object' &&
+                                        !/(^id$|Id$)/.test(key),
+                                )
+                                .map(([key, value]) => {
+                                    const label = key
+                                        .replace(/([A-Z])/g, ' $1')
+                                        .replace(/^./, (c) => c.toUpperCase())
+                                        .trim();
+                                    const isMoney = /cost|value|price/i.test(key) && !isNaN(Number(value));
+                                    const isDate = /expiry|date|At$/.test(key) && moment(String(value)).isValid() && isNaN(Number(value));
+                                    return (
+                                        <div key={key} className="flex justify-between gap-3 border-b py-1 text-sm">
+                                            <span className="text-muted-foreground">{label}</span>
+                                            <span className="text-right font-medium">
+                                                {isMoney
+                                                    ? `${currencySymbol} ${Number(value).toFixed(2)}`
+                                                    : isDate
+                                                      ? moment(String(value)).format('DD MMM YYYY')
+                                                      : String(value)}
+                                            </span>
+                                        </div>
+                                    );
+                                })}
+                        </div>
+                        <DialogFooter>
+                            <Button variant="outline" onClick={() => setDetailRow(null)}>
+                                Close
+                            </Button>
                         </DialogFooter>
                     </DialogContent>
                 </Dialog>

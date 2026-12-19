@@ -120,8 +120,15 @@ export function ProductSearchSelection({
         let defaultPriceType = fallbackPriceType;
 
         const rows = priceData?.data?.rows || [];
+        // When the default-price call has nothing (or fails), use the pricing already loaded
+        // with the product row rather than showing and selling at 0.00.
+        const listPricing = selectedProduct.pricingTypes;
         defaultPriceType =
-            rows.length > 0 && rows[0].pricingTypes.length > 0 ? rows[0].pricingTypes[0] : fallbackPriceType;
+            rows.length > 0 && rows[0].pricingTypes.length > 0
+                ? rows[0].pricingTypes[0]
+                : listPricing && listPricing.length > 0
+                  ? listPricing.find((type) => type?.isDefault) || listPricing[0]
+                  : fallbackPriceType;
 
         onSelectProduct(selectedProduct, defaultPriceType, scannedBaseQuantityRef.current, scannedPackageRef.current);
         scannedBaseQuantityRef.current = 1;

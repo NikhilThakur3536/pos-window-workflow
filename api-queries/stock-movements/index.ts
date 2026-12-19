@@ -98,6 +98,9 @@ const normalizeStockMovement = (raw: Record<string, unknown>): StockMovementReco
         ? rawItems
               .filter((item): item is Record<string, unknown> => !!item && typeof item === 'object')
               .map((item) => ({
+                  // Keep everything the API sent (stockDetail, batch, expiry, cost, ...): the
+                  // movements list shows those columns.
+                  ...item,
                   id: item.id ? String(item.id) : undefined,
                   companyStockDetailId: item.companyStockDetailId ? String(item.companyStockDetailId) : undefined,
                   salesOrderItemId: item.salesOrderItemId ? String(item.salesOrderItemId) : undefined,

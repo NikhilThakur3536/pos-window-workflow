@@ -536,7 +536,6 @@ const StockMovements = () => {
             header: 'Items',
             cell: ({ row }) => {
                 const items = row.original.items || [];
-                console.log("items",row)
                 if (!items.length) return <span className="text-muted-foreground">—</span>;
                 return (
                     <table className="w-full text-xs">
