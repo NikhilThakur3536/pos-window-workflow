@@ -187,6 +187,11 @@ const StockInventoryForm = ({
         }
         if (editData) {
             if (!editData.id) return toast.error('Stock ID is required');
+            // The update API needs the selected store's companyDebtorId alongside the ids.
+            if (tab !== 'warehouse') {
+                const storeId = values.companyDebtorId || editData.companyDebtorId || presetDebtorId;
+                if (storeId) payload.companyDebtorId = storeId;
+            }
 
             return updateItemData.mutate(payload as StockInventoryUpdateSchema, {
                 onSuccess: (data) => {
