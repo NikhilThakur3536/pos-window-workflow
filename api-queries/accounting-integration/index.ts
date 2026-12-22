@@ -154,3 +154,166 @@ export const useDisableAccountingConnection = () => {
         onSuccess: () => queryClient.invalidateQueries({ queryKey: [CONNECTIONS_QUERY] }),
     });
 };
+
+// --------------------------------------- Return API Keys (POS -> Accounting reverse integration) ---------------------------------------
+
+export const RETURN_KEY_TYPES = [
+    'RECEIPT',
+    'ADJUSTMENT',
+    'REVERSAL',
+    'ALLOCATION',
+    'ALLOCATION_REVERSAL',
+] as const;
+
+export type ReturnKeyType = (typeof RETURN_KEY_TYPES)[number];
+
+export interface AccountingReturnApiKey {
+    id: string;
+    permissions?: ReturnKeyType[] | string[];
+    types?: ReturnKeyType[] | string[];
+    status: ApiKeyStatus | string;
+    expiresAt?: string | null;
+    createdAt?: string | null;
+    lastUsedAt?: string | null;
+}
+
+export interface ReturnKeysListData {
+    rows?: AccountingReturnApiKey[];
+    keys?: AccountingReturnApiKey[];
+    count?: number;
+}
+
+const RETURN_KEYS_QUERY = 'accounting-integration-return-keys';
+
+export const useGetAccountingReturnKeys = (connectionId: string, limit = 25, offset = 0) =>
+    useQuery({
+        queryKey: [RETURN_KEYS_QUERY, connectionId, limit, offset],
+        queryFn: () =>
+            post<ReturnKeysListData | AccountingReturnApiKey[]>(urls.returns.keys.list.url, {
+                connectionId,
+                limit,
+                offset,
+            }),
+        enabled: !!connectionId,
+    });
+
+function useReturnKeyMutation<TVariables extends object, TData>(url: string) {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: (variables: TVariables) => post<TData>(url, variables),
+        gcTime: 0,
+        onSettled: () => {
+            queryClient.invalidateQueries({ queryKey: [RETURN_KEYS_QUERY] });
+        },
+    });
+}
+
+export const useGenerateAccountingReturnKey = () =>
+    useReturnKeyMutation<{ connectionId: string; types: ReturnKeyType[]; expiresInDays: number }, { apiKey: string }>(
+        urls.returns.keys.generate.url,
+    );
+
+export const useRegenerateAccountingReturnKey = () =>
+    useReturnKeyMutation<{ connectionId: string; id: string; expiresInDays: number }, { apiKey: string }>(
+        urls.returns.keys.regenerate.url,
+    );
+
+export const useRevokeAccountingReturnKey = () =>
+    useReturnKeyMutation<{ connectionId: string; id: string }, unknown>(urls.returns.keys.revoke.url);
+
+// --------------------------------------- Customer Mapping ---------------------------------------
+
+export interface AccountingCustomerMapping {
+    id: string;
+    companyDebtorId?: string;
+    accountingCustomerId?: string;
+    debtorName?: string;
+    debtorCode?: string;
+    accountingCustomerName?: string;
+    status?: string;
+    enabled?: boolean;
+    createdAt?: string | null;
+}
+
+export interface CustomerMappingsListData {
+    rows?: AccountingCustomerMapping[];
+    mappings?: AccountingCustomerMapping[];
+    count?: number;
+}
+
+const RETURN_CUSTOMERS_QUERY = 'accounting-integration-return-customers';
+
+export const useGetAccountingCustomerMappings = (connectionId: string, limit = 25, offset = 0) =>
+    useQuery({
+        queryKey: [RETURN_CUSTOMERS_QUERY, connectionId, limit, offset],
+        queryFn: () =>
+            post<CustomerMappingsListData | AccountingCustomerMapping[]>(urls.returns.customers.list.url, {
+                connectionId,
+                limit,
+                offset,
+            }),
+        enabled: !!connectionId,
+    });
+
+export const useSaveAccountingCustomerMapping = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: (payload: {
+            connectionId: string;
+            mappings: { companyDebtorId: string; accountingCustomerId: string }[];
+        }) => post<unknown>(urls.returns.customers.save.url, payload),
+        onSuccess: () => {
+            toast.success('Customer mapping saved');
+            return queryClient.invalidateQueries({ queryKey: [RETURN_CUSTOMERS_QUERY] });
+        },
+        onError: (error) => toast.error(getAccountingError(error)),
+    });
+};
+
+export const useDisableAccountingCustomerMapping = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: (payload: { connectionId: string; id: string }) =>
+            post<unknown>(urls.returns.customers.disable.url, payload),
+        onSuccess: () => {
+            toast.success('Customer mapping disabled');
+            return queryClient.invalidateQueries({ queryKey: [RETURN_CUSTOMERS_QUERY] });
+        },
+        onError: (error) => toast.error(getAccountingError(error)),
+    });
+};
+
+// --------------------------------------- Incoming Transaction History ---------------------------------------
+
+export interface AccountingReference {
+    id?: string;
+    documentNumber?: string;
+    referenceNumber?: string;
+    documentNo?: string;
+    type?: string;
+    transactionType?: string;
+    amount?: number | string | null;
+    totalAmount?: number | string | null;
+    date?: string | null;
+    transactionDate?: string | null;
+    createdAt?: string | null;
+    status?: string;
+    postingStatus?: string;
+    [key: string]: unknown;
+}
+
+export interface ReferencesListData {
+    rows?: AccountingReference[];
+    references?: AccountingReference[];
+    count?: number;
+}
+
+const REFERENCES_QUERY = 'accounting-integration-references';
+
+export const useGetAccountingReferences = (limit = 20, offset = 0, enabled = true) =>
+    useQuery({
+        queryKey: [REFERENCES_QUERY, limit, offset],
+        queryFn: () => post<ReferencesListData | AccountingReference[]>(urls.references.list.url, { limit, offset }),
+        enabled,
+    });
+

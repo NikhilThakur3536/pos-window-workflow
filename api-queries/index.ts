@@ -148,6 +148,22 @@ export const apiUrls = {
             save: { url: '/api/company/integrations/accounting/connections/save', method: 'post' },
             disable: { url: '/api/company/integrations/accounting/connections/disable', method: 'post' },
         },
+        returns: {
+            keys: {
+                list: { url: '/api/company/integrations/accounting/returns/keys/list', method: 'post' },
+                generate: { url: '/api/company/integrations/accounting/returns/keys/generate', method: 'post' },
+                regenerate: { url: '/api/company/integrations/accounting/returns/keys/regenerate', method: 'post' },
+                revoke: { url: '/api/company/integrations/accounting/returns/keys/revoke', method: 'post' },
+            },
+            customers: {
+                list: { url: '/api/company/integrations/accounting/returns/customers/list', method: 'post' },
+                save: { url: '/api/company/integrations/accounting/returns/customers/save', method: 'post' },
+                disable: { url: '/api/company/integrations/accounting/returns/customers/disable', method: 'post' },
+            },
+        },
+        references: {
+            list: { url: '/api/company/integrations/accounting/references/list', method: 'post' },
+        },
     },
     auth: {
         company: {
