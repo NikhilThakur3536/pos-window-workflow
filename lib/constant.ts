@@ -173,6 +173,7 @@ export const SYSTEM_MODULES = {
     },
     UTILITIES: {
         code: '11000',
+        ACCOUNTING_INTEGRATION: { code: '11099' },
         SETUP: {
             code: '40000',
             TENDER_SETUP: { code: '60500' },
