@@ -2563,6 +2563,16 @@ export const getMenuData = (
                                             },
                                         ],
                                     },
+                                    // Company Admin only: null permissions = administrator of the selected company.
+                                    ...(authUserType === 'COMPANY-USER' && userGroupPermissions === null
+                                        ? [
+                                              {
+                                                  label: 'Accounting Integration',
+                                                  href: '/utilities/accounting-integration',
+                                                  icon: ArrowRightLeft,
+                                              },
+                                          ]
+                                        : []),
                                     {
                                         label: 'Data Import Center',
                                         href: '/utilities/data-import-center',

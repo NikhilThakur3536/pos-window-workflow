@@ -135,6 +135,20 @@ export const queryKeys = {
 } as const;
 
 export const apiUrls = {
+    accountingIntegration: {
+        keys: {
+            list: { url: '/api/company/integrations/accounting/keys/list', method: 'post' },
+            generate: { url: '/api/company/integrations/accounting/keys/generate', method: 'post' },
+            regenerate: { url: '/api/company/integrations/accounting/keys/regenerate', method: 'post' },
+            revoke: { url: '/api/company/integrations/accounting/keys/revoke', method: 'post' },
+        },
+        connections: {
+            list: { url: '/api/company/integrations/accounting/connections/list', method: 'post' },
+            test: { url: '/api/company/integrations/accounting/connections/test', method: 'post' },
+            save: { url: '/api/company/integrations/accounting/connections/save', method: 'post' },
+            disable: { url: '/api/company/integrations/accounting/connections/disable', method: 'post' },
+        },
+    },
     auth: {
         company: {
             users: {
