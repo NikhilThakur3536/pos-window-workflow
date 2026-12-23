@@ -10,6 +10,7 @@ import {
     ConnectionTestResult,
     getAccountingError,
     useDisableAccountingConnection,
+    useDiscoverAccountingDestination,
     useGetAccountingConnections,
     useGetAccountingKeys,
     useSaveAccountingConnection,
@@ -27,11 +28,8 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { LoadError, Warning, formatDateTime } from './shared';
 
+// The Accounting destination IDs and currency come from the discover API and are never typed in.
 const TEXT_FIELDS = [
-    { name: 'targetDomainId', label: 'Accounting Domain ID', placeholder: 'Provided by Accounting' },
-    { name: 'targetCompanyId', label: 'Accounting Company ID', placeholder: 'Provided by Accounting' },
-    { name: 'targetBranchId', label: 'Accounting Branch ID', placeholder: 'Provided by Accounting' },
-    { name: 'currency', label: 'Currency', placeholder: 'e.g. ZAR' },
     { name: 'timeZone', label: 'Time Zone', placeholder: 'e.g. Africa/Johannesburg' },
     { name: 'cutoverDate', label: 'Start Date', placeholder: '' },
 ] as const;
@@ -49,6 +47,8 @@ const toFormValues = (billingCompanyId: string, connection?: AccountingConnectio
     targetDomainId: connection?.targetDomainId ?? '',
     targetCompanyId: connection?.targetCompanyId ?? '',
     targetBranchId: connection?.targetBranchId ?? '',
+    targetCompanyName: connection?.targetCompanyName ?? '',
+    targetBranchName: connection?.targetBranchName ?? '',
     currency: connection?.currency ?? '',
     timeZone: connection?.timeZone ?? '',
     // The date input only accepts YYYY-MM-DD.
@@ -78,8 +78,9 @@ function ConnectionForm({ billingCompanyId, connection, settings }: ConnectionFo
     const test = useTestAccountingConnection();
     const save = useSaveAccountingConnection();
     const disable = useDisableAccountingConnection();
+    const discover = useDiscoverAccountingDestination();
 
-    const isBusy = test.isPending || save.isPending || disable.isPending;
+    const isBusy = test.isPending || save.isPending || disable.isPending || discover.isPending;
     const isFileManaged = settings.fileIssuers.includes(billingCompanyId);
     const isReadOnly = isFileManaged || !!connection?.unavailable;
     const canSubmit = settings.configured && !isReadOnly && !isBusy;
@@ -89,22 +90,81 @@ function ConnectionForm({ billingCompanyId, connection, settings }: ConnectionFo
         setTestResult(null);
     };
 
+    // Fetched details belong to one API key, so typing another key discards them.
+    const changeApiKey = (apiKey: string) =>
+        update({
+            apiKey,
+            ...(connection
+                ? {}
+                : {
+                      targetDomainId: '',
+                      targetCompanyId: '',
+                      targetBranchId: '',
+                      targetCompanyName: '',
+                      targetBranchName: '',
+                      currency: '',
+                  }),
+        });
+
+    const [verifiedKey, setVerifiedKey] = useState('');
+
+    const handleDiscover = () => {
+        const apiKey = values.apiKey.trim();
+        if (!apiKey) {
+            toast.error('Enter the Accounting Financial API Key first.');
+            return;
+        }
+        discover.mutate(
+            { billingCompanyId, apiKey },
+            {
+                onSuccess: (found) => {
+                    discover.reset();
+                    // A saved connection keeps its destination; a replacement key must point to the same one.
+                    if (
+                        connection &&
+                        (found.targetDomainId !== connection.targetDomainId ||
+                            found.targetCompanyId !== connection.targetCompanyId ||
+                            found.targetBranchId !== connection.targetBranchId)
+                    ) {
+                        toast.error('This key belongs to a different Accounting company or branch.');
+                        return;
+                    }
+                    setVerifiedKey(apiKey);
+                    update({
+                        targetDomainId: found.targetDomainId,
+                        targetCompanyId: found.targetCompanyId,
+                        targetBranchId: found.targetBranchId,
+                        targetCompanyName: found.targetCompanyName,
+                        targetBranchName: found.targetBranchName,
+                        currency: connection ? connection.currency : found.currency,
+                    });
+                },
+                onError: (error) => toast.error(getAccountingError(error)),
+            },
+        );
+    };
+
     // Returns null (after telling the user) when a mandatory field is empty.
     const buildPayload = (): ConnectionPayload | null => {
+        const newKey = values.apiKey.trim();
+        if (!connection && !newKey) {
+            toast.error('Enter the Accounting Financial API Key.');
+            return null;
+        }
+        if (newKey && newKey !== verifiedKey) {
+            toast.error('Click Fetch Accounting Details for this API key first.');
+            return null;
+        }
         const missing: string[] = TEXT_FIELDS.filter((f) => !values[f.name].trim()).map((f) => f.label);
-        if (!connection && !values.apiKey.trim()) missing.push('Accounting Financial API Key');
         if (missing.length) {
             toast.error(`Please fill in: ${missing.join(', ')}`);
             return null;
         }
 
-        const { apiKey, ...rest } = values;
+        // The names are for display only and are not part of the API payload.
+        const { apiKey, targetCompanyName, targetBranchName, ...rest } = values;
         return {
             ...rest,
-            targetDomainId: rest.targetDomainId.trim(),
-            targetCompanyId: rest.targetCompanyId.trim(),
-            targetBranchId: rest.targetBranchId.trim(),
-            currency: rest.currency.trim(),
             timeZone: rest.timeZone.trim(),
             ...(connection ? { id: connection.id } : {}),
             ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
@@ -163,7 +223,49 @@ function ConnectionForm({ billingCompanyId, connection, settings }: ConnectionFo
             )}
 
             <fieldset disabled={isReadOnly || isBusy} className="space-y-4">
+                {!isFileManaged && (
+                    <div className="flex flex-wrap items-end gap-3">
+                        <div className="w-full max-w-sm space-y-1">
+                            <Label htmlFor="financial-api-key">Accounting Financial API Key</Label>
+                            <Input
+                                id="financial-api-key"
+                                type="password"
+                                autoComplete="new-password"
+                                placeholder={
+                                    connection ? 'Leave blank to keep the saved key' : 'Provided by Accounting'
+                                }
+                                value={values.apiKey}
+                                onChange={(e) => changeApiKey(e.target.value)}
+                            />
+                        </div>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            disabled={!canSubmit || !values.apiKey.trim()}
+                            onClick={handleDiscover}
+                        >
+                            {discover.isPending ? 'Fetching…' : 'Fetch Accounting Details'}
+                        </Button>
+                    </div>
+                )}
+
                 <div className="grid gap-4 md:grid-cols-3">
+                    {[
+                        { label: 'Accounting Company', value: values.targetCompanyName, id: values.targetCompanyId },
+                        { label: 'Accounting Branch', value: values.targetBranchName, id: values.targetBranchId },
+                        { label: 'Currency', value: values.currency, id: values.currency },
+                    ].map((detail) => (
+                        <div key={detail.label} className="space-y-1">
+                            <Label>{detail.label}</Label>
+                            <Input
+                                readOnly
+                                aria-label={detail.label}
+                                className="bg-gray-100"
+                                placeholder="Fetched from Accounting"
+                                value={detail.value || (detail.id ? 'Saved with this connection' : '')}
+                            />
+                        </div>
+                    ))}
                     {TEXT_FIELDS.map((field) => (
                         <div key={field.name} className="space-y-1">
                             <Label htmlFor={field.name}>{field.label}</Label>
@@ -179,21 +281,6 @@ function ConnectionForm({ billingCompanyId, connection, settings }: ConnectionFo
                             />
                         </div>
                     ))}
-                    {!isFileManaged && (
-                        <div className="space-y-1">
-                            <Label htmlFor="financial-api-key">Accounting Financial API Key</Label>
-                            <Input
-                                id="financial-api-key"
-                                type="password"
-                                autoComplete="new-password"
-                                placeholder={
-                                    connection ? 'Leave blank to keep the saved key' : 'Provided by Accounting'
-                                }
-                                value={values.apiKey}
-                                onChange={(e) => update({ apiKey: e.target.value })}
-                            />
-                        </div>
-                    )}
                 </div>
 
                 <div className="flex flex-wrap gap-5">

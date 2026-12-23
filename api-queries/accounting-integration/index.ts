@@ -48,7 +48,18 @@ export interface ConnectionPayload {
 export type AccountingConnection = Omit<ConnectionPayload, 'apiKey' | 'id'> & {
     id: string;
     unavailable?: boolean;
+    targetCompanyName?: string;
+    targetBranchName?: string;
 };
+
+export interface AccountingDestination {
+    targetDomainId: string;
+    targetCompanyId: string;
+    targetCompanyName: string;
+    targetBranchId: string;
+    targetBranchName: string;
+    currency: string;
+}
 
 export interface AccountingConnectionsData {
     host: string | null;
@@ -66,7 +77,7 @@ export interface ConnectionTestResult {
     warningDays: number | null;
 }
 
-async function post<T>(url: string, body: object = {}): Promise<T> {
+export async function post<T>(url: string, body: object = {}): Promise<T> {
     const response = (await axiosInstance.post(url, body)).data;
     if (response?.success === false) {
         throw new Error(response.message || response.error || 'Request failed');
@@ -125,6 +136,14 @@ export const useGetAccountingConnections = (companyId: string) =>
     });
 
 // Variables carry the financial API key, so these are also dropped from the cache immediately.
+export const useDiscoverAccountingDestination = () =>
+    useMutation({
+        mutationKey: [CONNECTION_MUTATION],
+        mutationFn: (payload: { billingCompanyId: string; apiKey: string }) =>
+            post<AccountingDestination>(urls.connections.discover.url, payload),
+        gcTime: 0,
+    });
+
 export const useTestAccountingConnection = () =>
     useMutation({
         mutationKey: [CONNECTION_MUTATION],

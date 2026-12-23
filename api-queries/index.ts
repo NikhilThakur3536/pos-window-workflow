@@ -147,6 +147,19 @@ export const apiUrls = {
             test: { url: '/api/company/integrations/accounting/connections/test', method: 'post' },
             save: { url: '/api/company/integrations/accounting/connections/save', method: 'post' },
             disable: { url: '/api/company/integrations/accounting/connections/disable', method: 'post' },
+            discover: { url: '/api/company/integrations/accounting/connections/discover', method: 'post' },
+        },
+        reconciliation: {
+            documents: { url: '/api/company/integrations/accounting/reconciliation', method: 'post' },
+            openings: {
+                list: { url: '/api/company/integrations/accounting/reconciliation/openings/list', method: 'post' },
+                save: { url: '/api/company/integrations/accounting/reconciliation/openings/save', method: 'post' },
+            },
+            customers: {
+                run: { url: '/api/company/integrations/accounting/reconciliation/customers/run', method: 'post' },
+                list: { url: '/api/company/integrations/accounting/reconciliation/customers/list', method: 'post' },
+                review: { url: '/api/company/integrations/accounting/reconciliation/customers/review', method: 'post' },
+            },
         },
         returns: {
             keys: {
