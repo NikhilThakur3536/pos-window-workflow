@@ -20,6 +20,8 @@ export interface StockDetailsQuery {
     isCsv?: boolean;
     csvLabel?: string;
     pricing?: boolean;
+    /** JSON string filter, e.g. {"status":"ACTIVE"}. */
+    filters?: string;
     isReportToItem?: boolean;
 }
 

@@ -145,6 +145,7 @@ export function ProductSelection({
               offset: pagination.pageIndex * pagination.pageSize,
               ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
               ...(isGRV || skipPricingFilter ? {} : { pricing: true }),
+              ...(skipPricingFilter ? { filters: JSON.stringify({ status: 'ACTIVE' }) } : {}),
               ...(isReportToItem ? { isReportToItem: false } : {}),
               ...(companyDebtorId ? { companyCreditorId: companyDebtorId } : {}),
               ...(warehouseId ? { warehouseId } : {}),

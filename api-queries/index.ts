@@ -135,6 +135,49 @@ export const queryKeys = {
 } as const;
 
 export const apiUrls = {
+    accountingIntegration: {
+        keys: {
+            list: { url: '/api/company/integrations/accounting/keys/list', method: 'post' },
+            generate: { url: '/api/company/integrations/accounting/keys/generate', method: 'post' },
+            regenerate: { url: '/api/company/integrations/accounting/keys/regenerate', method: 'post' },
+            revoke: { url: '/api/company/integrations/accounting/keys/revoke', method: 'post' },
+        },
+        connections: {
+            list: { url: '/api/company/integrations/accounting/connections/list', method: 'post' },
+            test: { url: '/api/company/integrations/accounting/connections/test', method: 'post' },
+            save: { url: '/api/company/integrations/accounting/connections/save', method: 'post' },
+            disable: { url: '/api/company/integrations/accounting/connections/disable', method: 'post' },
+            discover: { url: '/api/company/integrations/accounting/connections/discover', method: 'post' },
+        },
+        reconciliation: {
+            documents: { url: '/api/company/integrations/accounting/reconciliation', method: 'post' },
+            openings: {
+                list: { url: '/api/company/integrations/accounting/reconciliation/openings/list', method: 'post' },
+                save: { url: '/api/company/integrations/accounting/reconciliation/openings/save', method: 'post' },
+            },
+            customers: {
+                run: { url: '/api/company/integrations/accounting/reconciliation/customers/run', method: 'post' },
+                list: { url: '/api/company/integrations/accounting/reconciliation/customers/list', method: 'post' },
+                review: { url: '/api/company/integrations/accounting/reconciliation/customers/review', method: 'post' },
+            },
+        },
+        returns: {
+            keys: {
+                list: { url: '/api/company/integrations/accounting/returns/keys/list', method: 'post' },
+                generate: { url: '/api/company/integrations/accounting/returns/keys/generate', method: 'post' },
+                regenerate: { url: '/api/company/integrations/accounting/returns/keys/regenerate', method: 'post' },
+                revoke: { url: '/api/company/integrations/accounting/returns/keys/revoke', method: 'post' },
+            },
+            customers: {
+                list: { url: '/api/company/integrations/accounting/returns/customers/list', method: 'post' },
+                save: { url: '/api/company/integrations/accounting/returns/customers/save', method: 'post' },
+                disable: { url: '/api/company/integrations/accounting/returns/customers/disable', method: 'post' },
+            },
+        },
+        references: {
+            list: { url: '/api/company/integrations/accounting/references/list', method: 'post' },
+        },
+    },
     auth: {
         company: {
             users: {
